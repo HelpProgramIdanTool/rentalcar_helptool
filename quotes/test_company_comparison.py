@@ -10,6 +10,17 @@ def option(pk, name):
 
 
 class ComparisonTests(SimpleTestCase):
+    def test_driver_guide_link_uses_configured_text_in_html_and_plain_email(self):
+        for language in ['Hebrew', 'English', 'Polish']:
+            self.content['offer_comparison'][language].update(
+                driver_guide_url='https://example.com/TEST-DRIVER-GUIDE',
+                driver_guide_label='TEST-DRIVER-LABEL-'+language)
+            data = comparison_data([option(1, 'TEST-ONE')], [self.summary], self.content, language)
+            for template in ['quotes/company_comparison.html', 'quotes/quote_email.txt']:
+                rendered = render_to_string(template, {'company_comparison': data})
+                self.assertIn(data['driver_guide_url'], rendered)
+                self.assertIn(data['driver_guide_label'], rendered)
+
     def test_comparison_cards_keep_each_company_fact_and_need_no_scroll_or_media_query(self):
         for language in ['Hebrew', 'English', 'Polish']:
             second=SimpleNamespace(supplier_id=2,name='TEST-TWO',facts={

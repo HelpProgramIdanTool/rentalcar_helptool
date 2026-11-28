@@ -13,6 +13,9 @@
   </div>
   <p style="margin:8px 0">{{ company_comparison.common }}</p>
   <p style="margin:6px 0;color:#52677b;font-size:11px">{{ company_comparison.note }}</p>
-  <a href="{{ company_comparison.url }}" style="color:#145f9e;text-decoration:underline;font-weight:bold">{{ company_comparison.link_label }}</a>
+  <div style="padding:10px 0 16px;line-height:1.8">
+    <a href="{{ company_comparison.url }}" style="color:#145f9e;text-decoration:underline;font-weight:bold">{{ company_comparison.link_label }}</a>
+    {% if company_comparison.driver_guide_url %}<br><a href="{{ company_comparison.driver_guide_url }}" style="display:inline-block;padding:5px 0;color:#145f9e;text-decoration:underline;font-weight:bold">{{ company_comparison.driver_guide_label }}</a>{% endif %}
+  </div>
 </section>
 {% endif %}
