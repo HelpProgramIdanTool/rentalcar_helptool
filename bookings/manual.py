@@ -75,10 +75,15 @@ def clone_initial(booking):
         initial[name] = getattr(booking, f"customer_{name}_snapshot")
     for name in ("wants_invoice", "invoice_name", "invoice_tax_id", "invoice_address", "invoice_email"):
         initial[name] = getattr(booking, f"{name}_snapshot")
-    for name in ("flight_number", "hotel_name", "return_hotel_name", "pickup_address", "return_address",
+    for name in ("flight_number", "hotel_name", "return_hotel_name",
                  "manual_adjustment_label", "manual_adjustment_amount"):
         initial[name] = getattr(booking, name)
     for side in ("pickup", "return"):
+        # Older/imported orders may keep the entire place in the text snapshot
+        # rather than the separate address field. Never lose it on opening edit.
+        address_key = f"{side}_address"
+        initial[address_key] = getattr(booking, address_key) or saved.get(address_key, '')
+        location_text = getattr(booking, f"{side}_location_text").strip()
         value = getattr(booking, f"{side}_datetime")
         if value:
             local = timezone.localtime(value)
@@ -89,11 +94,20 @@ def clone_initial(booking):
             initial[f"{side}_city"] = location.city
             initial[f"{side}_service"] = {"AIRPORT": "AIRPORT", "BRANCH": "CITY_BRANCH"}.get(
                 location.location_type, "ADDRESS")
-        elif " — " in getattr(booking, f"{side}_location_text"):
-            city, label = getattr(booking, f"{side}_location_text").split(" — ", 1)
+            if not initial[address_key]:
+                initial[address_key] = (location_text if location_text and ' — ' not in location_text
+                                        else location.address)
+        elif " — " in location_text:
+            city, label = location_text.split(" — ", 1)
             initial[f"{side}_city"] = city
             services = {label: code for code, label in ManualBookingForm.SERVICE_CHOICES}
-            initial[f"{side}_service"] = services.get(label, "ADDRESS")
+            service_label, separator, address = label.partition(': ')
+            initial[f"{side}_service"] = services.get(service_label, initial.get(f"{side}_service", "ADDRESS"))
+            if not initial[address_key]:
+                initial[address_key] = address if separator and service_label in services else (
+                    location_text if service_label not in services else '')
+        elif location_text and not initial[address_key]:
+            initial[address_key] = location_text
     for index, driver in enumerate(booking.drivers.all(), 1):
         initial[f'driver_{index}_age'] = driver.age_at_pickup
         initial[f'driver_{index}_license_months'] = driver.license_months_at_pickup

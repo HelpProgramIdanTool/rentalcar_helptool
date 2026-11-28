@@ -42,6 +42,42 @@ class AmendmentMessageTests(SimpleTestCase):
 
 
 class AmendmentTests(TestCase):
+    def test_edit_preserves_legacy_pickup_and_return_places_without_address_fields(self):
+        Booking.objects.filter(pk=self.booking.pk).update(
+            pickup_location=None, return_location=None,
+            pickup_address='', return_address='', source_quote_snapshot={},
+            pickup_location_text='TEST PICKUP AIRPORT TERMINAL',
+            return_location_text='TEST RETURN HOTEL STREET 42')
+        form = self.client.get(self.url).context['form']
+        self.assertEqual(form['pickup_address'].value(), 'TEST PICKUP AIRPORT TERMINAL')
+        self.assertEqual(form['return_address'].value(), 'TEST RETURN HOTEL STREET 42')
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.pickup_address, '')
+        self.assertEqual(self.booking.status, 'CONFIRMED')
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_edit_prefers_current_addresses_over_old_snapshot_and_keeps_saved_fallback(self):
+        saved = {'pickup_address':'TEST OLD PICKUP', 'return_address':'TEST SAVED RETURN'}
+        Booking.objects.filter(pk=self.booking.pk).update(
+            pickup_location=None, return_location=None,
+            pickup_address='TEST CURRENT PICKUP', return_address='',
+            source_quote_snapshot={'request':saved})
+        form = self.client.get(self.url).context['form']
+        self.assertEqual(form['pickup_address'].value(), 'TEST CURRENT PICKUP')
+        self.assertEqual(form['return_address'].value(), 'TEST SAVED RETURN')
+
+    def test_edit_restores_address_after_structured_place_label(self):
+        from .manual import ManualBookingForm
+        service_label = dict(ManualBookingForm.SERVICE_CHOICES)['ADDRESS']
+        Booking.objects.filter(pk=self.booking.pk).update(
+            pickup_location=None, pickup_address='', source_quote_snapshot={},
+            pickup_location_text=f'TEST CITY — {service_label}: TEST HOTEL STREET 17')
+        form = self.client.get(self.url).context['form']
+        self.assertEqual(form['pickup_city'].value(), 'OTHER')
+        self.assertEqual(form['pickup_other_city'].value(), 'TEST CITY')
+        self.assertEqual(form['pickup_service'].value(), 'ADDRESS')
+        self.assertEqual(form['pickup_address'].value(), 'TEST HOTEL STREET 17')
+
     def test_edited_update_is_saved_sent_exactly_and_cannot_be_silently_regenerated(self):
         amendment,url=self.prepare(flight_number='TEST')
         original=amendment.messages[0]['body']
