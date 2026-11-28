@@ -1,0 +1,33 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {JSDOM} = require('../../tmp/wordpress-qa/node_modules/jsdom');
+const Parser = require('../../tmp/wordpress-qa/node_modules/php-parser');
+const root = path.join(__dirname, '../gip-site-design');
+new Parser({parser:{php7:true}}).parseCode(fs.readFileSync(path.join(root,'gip-site-design.php'),'utf8'));
+const content = JSON.parse(fs.readFileSync(path.join(root,'content.json'),'utf8'));
+assert.equal(new Set(content.links.map(link => link.url)).size, content.links.length);
+const script = fs.readFileSync(path.join(root,'site.js'),'utf8');
+for (const width of [320, 390, 768, 1440]) {
+  const dom = new JSDOM('<body><div id="page-container"><header id="main-header"></header><main id="main-content"></main></div><div id="gip-site-shell" hidden><header><button class="gip-menu-toggle" aria-expanded="false"></button><nav class="gip-navigation"><a href="/articles/">TEST ARTICLE</a></nav></header></div><footer id="gip-footer" hidden></footer></body>', {url:'https://guideinpoland.com/articles/', runScripts:'outside-only'});
+  const w = dom.window, d = w.document;
+  w.innerWidth = width;
+  w.eval(script);
+  assert(d.body.classList.contains('gip-design-ready'));
+  assert.equal(d.body.firstElementChild.id, 'gip-site-shell');
+  assert.equal(d.querySelector('#gip-footer').hidden, false);
+  assert.equal(d.querySelector('.gip-navigation a').getAttribute('aria-current'), 'page');
+  const button = d.querySelector('button');
+  button.click(); assert.equal(button.getAttribute('aria-expanded'), 'true');
+  d.dispatchEvent(new w.KeyboardEvent('keydown', {key:'Escape'}));
+  assert.equal(button.getAttribute('aria-expanded'), 'false');
+  button.click(); d.querySelector('main').click();
+  assert.equal(button.getAttribute('aria-expanded'), 'false');
+  button.click(); w.innerWidth = 1440; w.dispatchEvent(new w.Event('resize'));
+  assert.equal(button.getAttribute('aria-expanded'), 'false');
+  w.close();
+}
+const missing = new JSDOM('<body><main></main></body>', {runScripts:'outside-only'});
+missing.window.eval(script);
+assert(!missing.window.document.body.classList.contains('gip-design-ready'));
+console.log('GIP design: PHP syntax, configuration, shell placement, current link, menu, Escape, outside click, resize and fallback passed.');

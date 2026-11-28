@@ -1,0 +1,28 @@
+{
+  "name": "עמותת מדריכי פולין",
+  "tagline": "מדריכים מקומיים · הדרכה בעברית · היכרות עם פולין",
+  "logo": "https://guideinpoland.com/wp-content/uploads/2019/03/Logo_-1-1.png",
+  "email": "info@guideinpoland.com",
+  "contact_label": "פנייה לעמותה",
+  "menu_label": "תפריט",
+  "navigation_label": "ניווט באתר",
+  "skip_label": "דילוג לתוכן",
+  "guide_label": "מדריכי העמותה",
+  "guide_url": "/team-of-guides/",
+  "home_label": "עמוד הבית",
+  "about_heading": "מכירים את פולין. מחברים אנשים למקום.",
+  "about_text": "עמותת מדריכים דוברי עברית החיים ופועלים בפולין. היכרות מקומית, ידע מקצועי וחיבור לתרבות, להיסטוריה ולמורשת היהודית.",
+  "footer_navigation": "מידע ותכנון הביקור",
+  "footer_contact": "קשר ושיתופי פעולה",
+  "footer_contact_text": "לשאלות על פעילות העמותה ולפניות של מוסדות וארגונים.",
+  "cooperation_label": "Współpraca z organizacjami",
+  "cooperation_url": "/zaproszenie-do-wspolpracy/",
+  "credit_label": "טיולים ונופש בפולין",
+  "credit_url": "https://trip2poland.co.il/",
+  "links": [
+    {"label": "מדריכי העמותה", "url": "/team-of-guides/"},
+    {"label": "מסלולים ואתרים", "url": "/routes-and-sites/"},
+    {"label": "לוח אירועים", "url": "/events-and-trips-calendar/"},
+    {"label": "כתבות ומידע", "url": "/articles/"}
+  ]
+}
