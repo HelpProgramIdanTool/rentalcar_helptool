@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Guide in Poland Site Design
  * Description: Shared accessible navigation, footer and responsive visual styling for the association.
- * Version: 1.0.0
+ * Version: 1.0.1
  */
 defined('ABSPATH') || exit;
 
@@ -21,8 +21,8 @@ function gip_design_editing() {
 
 add_action('wp_enqueue_scripts', function () {
     if (gip_design_editing()) { return; }
-    wp_enqueue_style('gip-site-design', plugin_dir_url(__FILE__) . 'site.css', [], '1.0.0');
-    wp_enqueue_script('gip-site-design', plugin_dir_url(__FILE__) . 'site.js', [], '1.0.0', true);
+    wp_enqueue_style('gip-site-design', plugin_dir_url(__FILE__) . 'site.css', [], '1.0.1');
+    wp_enqueue_script('gip-site-design', plugin_dir_url(__FILE__) . 'site.js', [], '1.0.1', true);
 }, 99);
 
 function gip_design_links($content) {

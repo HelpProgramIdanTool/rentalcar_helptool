@@ -30,4 +30,11 @@ for (const width of [320, 390, 768, 1440]) {
 const missing = new JSDOM('<body><main></main></body>', {runScripts:'outside-only'});
 missing.window.eval(script);
 assert(!missing.window.document.body.classList.contains('gip-design-ready'));
+const signatureDom = new JSDOM('<body class="home"><div id="page-container"><main id="main-content"><p data-start="1869" style="padding-right:760px">TEST MESSAGE<strong><br></strong>TEST GREETING<br>TEST TEAM</p></main></div><div id="gip-site-shell"><button class="gip-menu-toggle"></button><nav class="gip-navigation"></nav></div><footer id="gip-footer"></footer></body>', {url:'https://guideinpoland.com/',runScripts:'outside-only'});
+signatureDom.window.eval(script);
+const signature = signatureDom.window.document.querySelector('.gip-association-signature');
+assert(signature);
+assert.equal(signature.children.length, 3);
+assert.equal(signature.querySelector('.gip-signature-team').textContent, 'TEST TEAM');
+signatureDom.window.close();
 console.log('GIP design: PHP syntax, configuration, shell placement, current link, menu, Escape, outside click, resize and fallback passed.');

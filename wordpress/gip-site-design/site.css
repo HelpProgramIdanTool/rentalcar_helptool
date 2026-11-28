@@ -42,6 +42,11 @@ body.gip-design-ready #main-content .et_pb_button:after{display:none!important}
 body.gip-design-ready #main-content .et_pb_post{border-color:var(--gip-line);border-radius:8px;overflow:hidden}
 body.gip-design-ready #main-content img{max-width:100%}
 body.gip-design-ready #main-content .entry-title a{color:var(--gip-ink)}
+body.gip-design-ready #main-content p.gip-association-signature{padding:18px 24px 4px 0!important;margin:28px 0 12px!important;border-right:3px solid var(--gip-teal);text-align:right!important;max-width:100%;font-family:Georgia,"Times New Roman",serif!important}
+.gip-association-signature span{display:block}
+.gip-association-signature .gip-signature-message{font-family:Georgia,"Times New Roman",serif;font-size:25px;font-weight:700;line-height:1.5;color:var(--gip-blue);margin-bottom:13px}
+.gip-association-signature .gip-signature-greeting{font-family:Arial,sans-serif;font-size:14px;font-weight:400;line-height:1.6;color:var(--gip-muted);margin-bottom:3px}
+.gip-association-signature .gip-signature-team{font-family:Georgia,"Times New Roman",serif;font-size:28px;font-weight:700;line-height:1.4;color:var(--gip-ink)}
 .gip-footer{background:#153447;color:#d8e3e8;border-top:5px solid #278d91;margin:0;padding-top:50px}
 .gip-footer-grid{display:grid;grid-template-columns:1.5fr 1fr 1.15fr;gap:56px;padding-bottom:44px}
 .gip-footer h2{font-family:Arial,sans-serif;font-size:18px;font-weight:700;color:#fff;line-height:1.5;margin:0 0 18px;padding:0}
