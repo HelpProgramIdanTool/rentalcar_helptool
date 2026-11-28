@@ -2,7 +2,7 @@
 /**
  * Plugin Name: PRC Bilingual Form
  * Description: English presentation and saved client language for the existing PRC request form.
- * Version: 0.2.8
+ * Version: 0.2.9
  */
 defined('ABSPATH') || exit;
 require_once __DIR__ . '/driver-requirements.php';

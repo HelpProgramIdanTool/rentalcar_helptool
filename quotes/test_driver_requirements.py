@@ -1,10 +1,18 @@
 import json
 from decimal import Decimal
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from suppliers.models import SupplierExtra, SupplierExtraRate
 from . import test_price_preview as preview_data
 from .services import calculate_quote_options
 from .inquiry_import import parse_inquiry
+
+
+class StandardDriverImportTests(SimpleTestCase):
+    def test_standard_declaration_needs_no_json_in_customer_notes(self):
+        text = 'מספר פנייה: TEST\nכל נהג מעל גיל 24 ועם לפחות שנה רישיון: כן\nקבלת הרכב:\nעיר: קרקוב\nהערות הלקוח:\nTEST COMMENT'
+        data, _, warnings = parse_inquiry(text)
+        self.assertFalse(data.get('driver_requirements', {}).get('exception', False))
+        self.assertFalse(any('возраст и стаж' in warning for warning in warnings))
 
 
 class DriverRequirementsFlowTests(TestCase):

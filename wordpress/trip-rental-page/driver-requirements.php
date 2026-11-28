@@ -16,7 +16,13 @@ add_action('init', function () {
     // Both original handlers save notes before sending; retries retain the declaration.
     $notes = isset($_POST['notes']) && is_string($_POST['notes']) ? wp_unslash($_POST['notes']) : '';
     $notes = preg_replace('/^Driver requirements JSON:.*$/m', '', $notes);
-    $_POST['notes'] = wp_slash(trim($notes) . "\nDriver requirements JSON: " . wp_json_encode($data));
+    // The existing yes/no field already declares ordinary drivers. Do not put
+    // an empty technical declaration in the customer's own comments.
+    $notes = trim($notes);
+    if ($data['exception']) {
+        $notes = trim($notes . "\nDriver requirements JSON: " . wp_json_encode($data));
+    }
+    $_POST['notes'] = wp_slash($notes);
 }, 1);
 
 add_action('wp_enqueue_scripts', function () {
