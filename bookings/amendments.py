@@ -10,6 +10,7 @@ from django.contrib.auth.decorators import login_required
 from django.core import signing
 from django.core.mail import EmailMultiAlternatives
 from django.db import transaction
+from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -28,9 +29,18 @@ from .quote_conversion import calculate, create_draft, fingerprint, review_snaps
 
 class AmendmentForm(ManualBookingForm):
     def __init__(self, *args, **kwargs):
+        booking = kwargs.pop('booking', None)
         super().__init__(*args, **kwargs)
         self.fields.pop('entry_token')
         self.fields.pop('existing_customer')
+        if booking:
+            # Keep the order's existing choices visible even after a catalogue
+            # entry is retired. Other inactive entries remain unavailable.
+            for name, current_id in (('supplier', booking.supplier_id),
+                                     ('vehicle_group', booking.vehicle_group_id)):
+                field = self.fields[name]
+                field.queryset = field.queryset.model.objects.filter(
+                    Q(pk__in=field.queryset.values('pk')) | Q(pk=current_id))
 
 
 def current_snapshot(booking):
@@ -146,7 +156,7 @@ def edit_booking(request, pk):
     pending = next((a for a in booking.amendments.order_by('-pk') if any(m['status'] not in ('SENT', 'MANUAL') for m in a.messages)), None)
     if pending and any(m['status'] != 'DRAFT' for m in pending.messages):
         return redirect('quotes:booking_amendment', pk=pk, amendment_id=pending.pk)
-    form = AmendmentForm(request.POST or None, initial=initial_data(booking))
+    form = AmendmentForm(request.POST or None, initial=initial_data(booking), booking=booking)
     # Ownership is not reassigned while amending a customer's rental.
     for name in ('order_source', 'responsible', 'sub_agent'):
         form.fields[name].disabled = True

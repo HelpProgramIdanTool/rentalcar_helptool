@@ -42,6 +42,23 @@ class AmendmentMessageTests(SimpleTestCase):
 
 
 class AmendmentTests(TestCase):
+    def test_edit_keeps_existing_supplier_and_vehicle_selected(self):
+        form = self.client.get(self.url).context['form']
+        self.assertEqual(form['supplier'].value(), self.booking.supplier_id)
+        self.assertEqual(form['vehicle_group'].value(), self.booking.vehicle_group_id)
+        self.assertInHTML(f'<option value="{self.booking.supplier_id}" selected>{self.booking.supplier}</option>', str(form['supplier']))
+
+    def test_edit_keeps_retired_current_supplier_and_group_visible(self):
+        Supplier.objects.filter(pk=self.booking.supplier_id).update(status='INACTIVE')
+        VehicleGroup.objects.filter(pk=self.booking.vehicle_group_id).update(is_active=False, show_in_offers=False)
+        response = self.client.get(self.url)
+        form = response.context['form']
+        self.assertTrue(form.fields['supplier'].queryset.filter(pk=self.booking.supplier_id).exists())
+        self.assertTrue(form.fields['vehicle_group'].queryset.filter(pk=self.booking.vehicle_group_id).exists())
+        self.assertIn(f'value="{self.booking.supplier_id}" selected', str(form['supplier']))
+        self.assertIn(f'value="{self.booking.vehicle_group_id}" selected', str(form['vehicle_group']))
+        self.assertEqual(len(mail.outbox), 0)
+
     def test_edit_preserves_legacy_pickup_and_return_places_without_address_fields(self):
         Booking.objects.filter(pk=self.booking.pk).update(
             pickup_location=None, return_location=None,
