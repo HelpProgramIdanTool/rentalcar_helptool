@@ -553,6 +553,9 @@ msgstr "Found"
 msgid "Найти"
 msgstr "Find"
 
+msgid "Намеренная повторная отправка"
+msgstr "Intentional resend"
+
 msgid "Настройки"
 msgstr "Settings"
 
@@ -1179,6 +1182,9 @@ msgstr "Thu"
 
 msgid "Что написал клиент"
 msgstr "Customer message"
+
+msgid "Я проверил историю и почту и хочу повторно отправить это письмо."
+msgstr "I checked the history and mailbox and want to send this message again."
 
 msgid "Язык"
 msgstr "Language"

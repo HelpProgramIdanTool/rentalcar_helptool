@@ -20,6 +20,14 @@ class ConditionalBookingDriverTests(TestCase):
     def standard(self, **changes):
         return dict(driver_detail_mode='conditional',driver_count=2,driver_1_name='TEST FIRST',driver_2_name='TEST SECOND',**changes)
 
+    def test_initial_standard_driver_fields_are_disabled_and_not_required(self):
+        form = self.client.get(self.url).context['form']
+        self.assertFalse(form['driver_1_young'].value())
+        for suffix in ('age', 'license_months'):
+            field = form.fields[f'driver_1_{suffix}']
+            self.assertFalse(field.required)
+            self.assertTrue(field.disabled)
+
     def test_standard_drivers_need_names_without_age_or_experience(self):
         data,response=self.review(**self.standard())
         self.assertEqual(response.context['result']['extras_total'],0)

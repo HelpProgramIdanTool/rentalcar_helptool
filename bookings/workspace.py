@@ -20,7 +20,7 @@ from employees.models import Employee
 from config.email_addresses import parse_email_addresses
 from .models import Booking, BookingHistoryEvent, BookingVoucher, SupplierEmailDelivery
 from .message_content import booking_price_error
-from .supplier_format import render_supplier_booking, new_booking_html, has_new_booking_format
+from .supplier_format import render_supplier_booking, new_booking_html, has_new_booking_format, supplier_extra_name
 
 
 class ReservationForm(forms.Form):
@@ -325,7 +325,7 @@ def supplier_message(request, pk):
     extra_translations = {}
     for item in extras:
         original = item.supplier_visible_name
-        item.supplier_visible_name = translate_text(original, english)
+        item.supplier_visible_name = supplier_extra_name(item, english)
         if original != item.supplier_visible_name:
             extra_translations[original] = item.supplier_visible_name
     names = " // ".join(f"{driver.first_name} {driver.last_name}".strip() for driver in booking.drivers.all())
@@ -390,10 +390,12 @@ def supplier_message(request, pk):
             except (signing.BadSignature, KeyError):
                 form.add_error(None, "Страница устарела. Откройте письмо заново перед отправкой.")
             else:
-                delivery, created = SupplierEmailDelivery.objects.get_or_create(token=send_data["token"], defaults={
-                    "booking": booking, "created_by": request.user, **form.cleaned_data})
-                if not created:
-                    form.add_error(None, "Этот запрос уже обработан. Проверьте историю отправки ниже; повторное письмо не отправлено.")
+                from .supplier_delivery import reserve_supplier_delivery
+                delivery, blocked = reserve_supplier_delivery(
+                    booking, request.user, send_data['token'], form.cleaned_data,
+                    allow_resend=request.POST.get('confirm_resend') == 'yes')
+                if blocked:
+                    form.add_error(None, "Это письмо уже передавалось поставщику или отправляется сейчас. Проверьте историю ниже. Для намеренной повторной отправки отметьте подтверждение; повторное письмо сейчас не отправлено.")
                 else:
                     booking.log_history(BookingHistoryEvent.EventType.DETAILS_CHANGED,
                         draft_description, changes={"message": form.cleaned_data, "operator_user_id": request.user.pk},
@@ -434,7 +436,7 @@ def supplier_message(request, pk):
                                 created_by=Employee.objects.filter(login_user=request.user).first())
                         messages.success(request, "Письмо передано почтовому серверу для отправки поставщику.")
                         return redirect(("quotes:booking_detail" if change_mode else "quotes:supplier_message"), pk=booking.pk)
-    if request.method == "POST" and request.POST.get("action") != "send" and form.is_valid():
+    if request.method == "POST" and request.POST.get("action") in (None, "save") and form.is_valid():
         booking.log_history(BookingHistoryEvent.EventType.DETAILS_CHANGED,
             draft_description, changes={"message": form.cleaned_data, "operator_user_id": request.user.pk},
             created_by=Employee.objects.filter(login_user=request.user).first())

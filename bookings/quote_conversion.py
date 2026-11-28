@@ -78,8 +78,9 @@ class BookingFromOfferForm(FirstInquiryForm):
                 initial=index <= young_count,
                 widget=forms.CheckboxInput(attrs={'data-booking-exception': ''}),
             )
-            if self.is_bound and self.data.get('driver_detail_mode') == 'conditional':
-                marked = self.fields[f'driver_{index}_young'].to_python(self.data.get(f'driver_{index}_young'))
+            if not self.is_bound or self.data.get('driver_detail_mode') == 'conditional':
+                marked = (self.fields[f'driver_{index}_young'].to_python(self.data.get(f'driver_{index}_young'))
+                          if self.is_bound else index <= young_count)
                 for suffix in ('age', 'license_months'):
                     self.fields[f'driver_{index}_{suffix}'].required = marked
                     self.fields[f'driver_{index}_{suffix}'].disabled = not marked

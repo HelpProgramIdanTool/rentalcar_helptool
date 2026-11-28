@@ -13,6 +13,17 @@ from suppliers.booking_email_format import validate_booking_email_format
 from .message_content import price_breakdown, supplier_location, young_driver_names, amount_text
 
 
+def supplier_extra_name(extra, presentation):
+    """Use the English dictionary, with a service-code fallback for Hebrew names."""
+    import re
+    original = extra.supplier_visible_name
+    translated = translate_text(original, presentation)
+    if re.search(r'[\u0590-\u05ff]', translated):
+        code = getattr(getattr(extra, 'extra', None), 'extra_code', '')
+        translated = presentation.get('supplier_service_names', {}).get(code, translated)
+    return translated
+
+
 def has_new_booking_format(booking, kind):
     return kind == 'NEW' and bool(booking.supplier.new_booking_email_template.strip())
 
@@ -96,7 +107,7 @@ def render_supplier_booking(booking, *, kind='NEW', extras=None,driver_fallback=
     extras = list(booking.extras.all()) if extras is None else extras
     english = presentation_for('English')
     for extra in extras:
-        extra.supplier_visible_name = translate_text(extra.supplier_visible_name,english)
+        extra.supplier_visible_name = supplier_extra_name(extra, english)
     drivers = [' '.join(filter(None,(d.first_name,d.last_name))).strip() for d in booking.drivers.all()]
     if not has_new_booking_format(booking,kind):
         body = render_to_string('bookings/supplier_message.txt',dict(booking=booking,

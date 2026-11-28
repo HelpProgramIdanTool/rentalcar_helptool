@@ -553,6 +553,9 @@ msgstr "Znaleziono"
 msgid "Найти"
 msgstr "Znajdź"
 
+msgid "Намеренная повторная отправка"
+msgstr "Celowne ponowne wysłanie"
+
 msgid "Настройки"
 msgstr "Ustawienia"
 
@@ -1179,6 +1182,9 @@ msgstr "Czw"
 
 msgid "Что написал клиент"
 msgstr "Wiadomość klienta"
+
+msgid "Я проверил историю и почту и хочу повторно отправить это письмо."
+msgstr "Sprawdziłem historię i pocztę i chcę ponownie wysłać tę wiadomość."
 
 msgid "Язык"
 msgstr "Język"

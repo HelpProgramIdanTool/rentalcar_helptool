@@ -389,6 +389,50 @@ class BookingWorkspaceTests(TestCase):
         ).exists())
         self.assertEqual(self.client.get(url).context["body"], data["body"])
 
+    def test_reopened_page_does_not_send_same_message_twice(self):
+        url, data = self.send_data()
+        self.client.post(url, data)
+        new_token = self.client.get(url).context['send_token']
+        self.assertNotEqual(new_token, data['send_token'])
+        response = self.client.post(url, {**data, 'send_token':new_token})
+        self.assertContains(response, 'повторное письмо сейчас не отправлено')
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(self.booking.supplier_deliveries.count(), 1)
+
+    def test_explicit_resend_requires_new_token_and_confirmation(self):
+        url, data = self.send_data()
+        self.client.post(url, data)
+        new_token = self.client.get(url).context['send_token']
+        self.client.post(url, {**data,'send_token':new_token,'confirm_resend':'yes'})
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertEqual(self.booking.supplier_deliveries.count(), 2)
+
+    def test_pending_message_cannot_be_sent_again_even_with_confirmation(self):
+        from .models import SupplierEmailDelivery
+        from uuid import uuid4
+        url, data = self.send_data()
+        SupplierEmailDelivery.objects.create(booking=self.booking, token=uuid4(),
+            recipient=data['recipient'],subject=data['subject'],body=data['body'])
+        response = self.client.post(url, {**data,'confirm_resend':'yes'})
+        self.assertContains(response, 'повторное письмо сейчас не отправлено')
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertEqual(self.booking.supplier_deliveries.count(), 1)
+
+    def test_saved_draft_uses_code_fallback_translation(self):
+        from unittest.mock import patch
+        from quotes.models import QuoteTemplate
+        QuoteTemplate.objects.filter(language='English').update(is_active=False)
+        QuoteTemplate.objects.create(name='TEST',language='English',is_active=True,
+            presentation={'supplier_service_names':{'TEST-SEAT':'TEST-ENGLISH-SEAT'}})
+        extra=SimpleNamespace(supplier_visible_name='שם לבדיקה',included_in_total=True,
+            extra=SimpleNamespace(extra_code='TEST-SEAT'),quantity=1,calculation_complete=True,
+            calculated_price_gross=Decimal('0'))
+        url=reverse('quotes:supplier_message',args=[self.booking.pk])
+        with patch.object(Booking,'extras',new_callable=lambda:property(lambda instance:SimpleNamespace(all=lambda:[extra]))):
+            self.client.post(url,{'recipient':'supplier@example.com','subject':'TEST','body':'שם לבדיקה x 1'})
+            extra.supplier_visible_name='שם לבדיקה'
+            self.assertEqual(self.client.get(url).context['body'],'TEST-ENGLISH-SEAT x 1')
+
     def test_server_mail_block_does_not_mark_supplier_request_sent(self):
         from unittest.mock import patch
         from config.work_mail import WorkMailBlocked

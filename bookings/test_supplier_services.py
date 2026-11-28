@@ -5,6 +5,18 @@ from django.test import SimpleTestCase
 
 
 class SupplierServiceSummaryTests(SimpleTestCase):
+    def test_hebrew_extra_reads_english_label_from_service_code(self):
+        from .supplier_format import supplier_extra_name
+        extra = SimpleNamespace(supplier_visible_name='שם לבדיקה', extra=SimpleNamespace(extra_code='TEST-SEAT'))
+        self.assertEqual(supplier_extra_name(extra, {'supplier_service_names': {'TEST-SEAT':'TEST-ENGLISH-SEAT'}}), 'TEST-ENGLISH-SEAT')
+
+    def test_translated_custom_name_is_not_replaced_by_generic_code_label(self):
+        from .supplier_format import supplier_extra_name
+        extra = SimpleNamespace(supplier_visible_name='שם לבדיקה', extra=SimpleNamespace(extra_code='TEST-SEAT'))
+        result = supplier_extra_name(extra, {'translations': {'שם לבדיקה':'TEST-CUSTOM-NAME'},
+            'supplier_service_names': {'TEST-SEAT':'TEST-GENERIC-NAME'}})
+        self.assertEqual(result, 'TEST-CUSTOM-NAME')
+
     def test_all_selected_services_share_summary_line_and_keep_details(self):
         booking = SimpleNamespace(source_quote_snapshot={'request': {'cross_border_requested': True}},
             child_seat_details=[{'age': '3', 'height': '95', 'type_number': 'TEST-TYPE'}])
