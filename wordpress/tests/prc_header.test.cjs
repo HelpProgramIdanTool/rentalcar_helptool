@@ -1,0 +1,31 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {JSDOM} = require('../../tmp/wordpress-qa/node_modules/jsdom');
+const Parser = require('../../tmp/wordpress-qa/node_modules/php-parser');
+const root = path.join(__dirname, '../prc-early-styles');
+new Parser({parser:{php7:true}}).parseCode(fs.readFileSync(path.join(root,'prc-early-styles.php'),'utf8'));
+const code = fs.readFileSync(path.join(root,'header.js'),'utf8');
+const labels = JSON.parse(fs.readFileSync(path.join(root,'header-labels.json'),'utf8'));
+for (const en of [false,true]) {
+  const menu = `<ul class="${en?'prc-nav-list':'et-menu'}" id="original-menu"><li class="menu-item-has-children"><a href="/guide/">TEST-GUIDES</a><ul id="original-sub"><li id="original-article"><a href="/young-new-drivers/">TEST-ARTICLE</a></li></ul></li><li><a href="${en?'/english/request-quote/':'/request-form/'}">TEST-QUOTE</a></li><li class="prc-language-menu"><nav class="prc-language-switcher"><a href="/">HE</a><a href="/english/">EN</a></nav></li></ul>`;
+  const content = en ? `<header class="prc-english-header"><a class="prc-english-brand" href="/english/">TEST-BRAND</a>${menu}</header>` : `<header class="et-l--header"><div class="et_pb_image"><img src="/logo.png"></div><div class="et_pb_menu_0_tb_header">${menu}</div></header>`;
+  const dom = new JSDOM(`<body>${content}<main>TEST-CONTENT</main></body>`,{url:'https://example.test/article/',runScripts:'outside-only'});
+  const w=dom.window;w.prcHeaderLabels=labels;w.eval(code);w.document.dispatchEvent(new w.Event('DOMContentLoaded'));w.dispatchEvent(new w.Event('load'));
+  const header=w.document.getElementById('prc-mobile-header');assert(header);
+  assert.equal(w.document.querySelectorAll('#prc-mobile-header').length,1);
+  assert.equal(header.dir,en?'ltr':'rtl');
+  assert.equal(header.querySelector('.prc-header-quote').textContent,'TEST-QUOTE');
+  assert(header.querySelector('a[href="/young-new-drivers/"]'),'latest article remains in mobile menu');
+  assert.equal(header.querySelectorAll('.prc-language-switcher').length,1,'no duplicate switcher in expanded menu');
+  const ids=Array.from(w.document.querySelectorAll('[id]')).map(n=>n.id);assert.equal(ids.length,new Set(ids).size);
+  const button=header.querySelector('button'),panel=header.querySelector('nav#prc-mobile-nav');
+  assert(panel.hidden);button.click();assert(!panel.hidden);assert.equal(button.getAttribute('aria-expanded'),'true');
+  header.querySelector('details').open=true;
+  w.document.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape'}));assert(panel.hidden);assert(!header.querySelector('details').open);assert.equal(w.document.activeElement,button);
+  button.click();w.document.querySelector('main').click();assert(panel.hidden);
+  button.click();header.querySelector('a[href="/young-new-drivers/"]').click();assert(panel.hidden);
+  button.click();w.innerWidth=1200;w.dispatchEvent(new w.Event('resize'));assert(panel.hidden);
+  dom.window.close();
+}
+console.log('PRC header: Hebrew/English, current menu links, quote action, unique IDs, one switcher, submenu, Escape, outside click and resize passed.');

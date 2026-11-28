@@ -2,9 +2,22 @@
 /**
  * Plugin Name: PRC Early Styles
  * Description: Moves the existing homepage Divi layout styles into the document head without modifying their contents.
- * Version: 1.0.0
+ * Version: 1.1.1
  */
 defined('ABSPATH') || exit;
+
+// Keep the header shared by all public pages, including the English template.
+add_action('wp_enqueue_scripts', function () {
+    $base = plugin_dir_url(__FILE__);
+    wp_enqueue_style('prc-site-header', $base . 'header.css', [], '1.1.1');
+    wp_enqueue_script('prc-site-header', $base . 'header.js', [], '1.1.0', true);
+    $labels = get_option('prc_header_labels');
+    if (!is_array($labels)) {
+        $labels = json_decode(file_get_contents(__DIR__ . '/header-labels.json'), true);
+        add_option('prc_header_labels', $labels, '', false);
+    }
+    wp_add_inline_script('prc-site-header', 'window.prcHeaderLabels=' . wp_json_encode($labels) . ';', 'before');
+}, 30);
 
 function prc_early_styles_move($html) {
     // Change only a complete HTML document, with exactly one matching Divi layout style.
