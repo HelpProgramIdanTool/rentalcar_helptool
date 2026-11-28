@@ -11,11 +11,13 @@
     </div>
   {% endfor %}
   </div>
-  <p style="margin:8px 0">{{ company_comparison.common }}</p>
-  <p style="margin:6px 0;color:#52677b;font-size:11px">{{ company_comparison.note }}</p>
-  <div style="padding:10px 0 16px;line-height:1.8">
-    <a href="{{ company_comparison.url }}" style="color:#145f9e;text-decoration:underline;font-weight:bold">{{ company_comparison.link_label }}</a>
-    {% if company_comparison.driver_guide_url %}<br><a href="{{ company_comparison.driver_guide_url }}" style="display:inline-block;padding:5px 0;color:#145f9e;text-decoration:underline;font-weight:bold">{{ company_comparison.driver_guide_label }}</a>{% endif %}
+  <div class="comparison-explanation" style="margin-top:12px;padding:16px;background:#fff;border:1px solid #d3deea;border-radius:6px">
+    <p style="margin:0 0 10px;color:#263c50;font-family:Arial,sans-serif;font-size:14px;line-height:1.7">{{ company_comparison.common }}</p>
+    <p style="margin:0;color:#586b7c;font-family:Arial,sans-serif;font-size:13px;line-height:1.7">{{ company_comparison.note }}</p>
+    <div class="comparison-guide-links" style="margin-top:14px;padding-top:12px;border-top:1px solid #e0e7ef;line-height:1.6">
+      <a href="{{ company_comparison.url }}" style="display:inline-block;max-width:100%;box-sizing:border-box;margin:4px 0;padding:10px 14px;border:1px solid #b8ccdf;border-radius:5px;background:#eaf2fa;color:#163960;font-family:Arial,sans-serif;font-size:15px;font-weight:700;line-height:1.5;text-decoration:none;overflow-wrap:anywhere">{{ company_comparison.link_label }}</a>
+      {% if company_comparison.driver_guide_url %}<br><a href="{{ company_comparison.driver_guide_url }}" style="display:inline-block;max-width:100%;box-sizing:border-box;margin:4px 0;padding:10px 14px;border:1px solid #b8ccdf;border-radius:5px;background:#eaf2fa;color:#163960;font-family:Arial,sans-serif;font-size:15px;font-weight:700;line-height:1.5;text-decoration:none;overflow-wrap:anywhere">{{ company_comparison.driver_guide_label }}</a>{% endif %}
+    </div>
   </div>
 </section>
 {% endif %}
