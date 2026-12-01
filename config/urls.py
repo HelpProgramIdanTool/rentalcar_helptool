@@ -19,8 +19,10 @@ from django.urls import include, path
 from .cutover_upload import upload_package
 from .category_upload import category_upload
 from .operator_language import set_operator_language
+from .form_monitor import event as form_monitor_event
 
 urlpatterns = [
+    path('form-monitor/event/', form_monitor_event, name='form_monitor_event'),
     path('interface-language/', set_operator_language, name='operator_language'),
     path('partners/', include('partners.urls')),
     path('customers/', include('customers.urls')),

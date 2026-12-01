@@ -25,8 +25,17 @@ def main():
         ], cwd=root))
         if os.environ.get('BACKUP_ENABLED') == '1':
             children.append(subprocess.Popen([sys.executable, str(root / 'scripts/render_backup.py'), '--loop'], cwd=root))
+        monitor_command = [sys.executable, str(root / 'scripts/form_monitor.py'), '--loop']
+        monitor = subprocess.Popen(monitor_command, cwd=root)
+        children.append(monitor)
         while not stopping:
-            if any(child.poll() is not None for child in children):
+            if monitor.poll() is not None:
+                children.remove(monitor)
+                print('Form monitor exited; restarting monitor without stopping the application.', flush=True)
+                time.sleep(5)
+                monitor = subprocess.Popen(monitor_command, cwd=root)
+                children.append(monitor)
+            if any(child.poll() is not None for child in children if child is not monitor):
                 raise RuntimeError('Web or backup scheduler exited; restarting service is required.')
             time.sleep(1)
     finally:
