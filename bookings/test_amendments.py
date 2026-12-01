@@ -42,6 +42,55 @@ class AmendmentMessageTests(SimpleTestCase):
 
 
 class AmendmentTests(TestCase):
+    def test_saved_city_survives_blank_supplier_location_city(self):
+        from suppliers.models import SupplierLocation
+        location = SupplierLocation.objects.create(supplier=self.supplier,
+            location_code='TEST-EMPTY-CITY', location_name='TEST BRANCH', city='', location_type='BRANCH')
+        self.booking.pickup_location = location
+        self.booking.return_location = location
+        self.booking.save()
+        form = self.client.get(self.url).context['form']
+        self.assertEqual(form['pickup_city'].value(), self.data['pickup_city'])
+        self.assertEqual(form['return_city'].value(), self.data['pickup_city'])
+        self.booking.source_quote_snapshot = {}
+        self.booking.save()
+        form = self.client.get(self.url).context['form']
+        self.assertEqual(form['pickup_city'].value(), self.data['pickup_city'])
+        self.assertEqual(form['return_city'].value(), self.data['pickup_city'])
+
+    def test_repeated_edit_keeps_cities_and_services(self):
+        for iteration in range(2):
+            form = self.client.get(self.url).context['form']
+            for side in ('pickup', 'return'):
+                self.assertEqual(form[f'{side}_city'].value(), self.data[f'{side}_city'])
+                self.assertEqual(form[f'{side}_service'].value(), self.data[f'{side}_service'])
+            self.prepare(flight_number=f'TEST-{iteration}')
+
+    def test_edit_restores_seats_from_legacy_review_request(self):
+        from suppliers.models import SupplierExtra, SupplierExtraRate
+        from .models import BookingExtra
+        extra = SupplierExtra.objects.create(supplier=self.supplier, extra_code='CHILD_SEAT', name='TEST SEAT')
+        rate = SupplierExtraRate.objects.create(extra=extra, calculation_type='PER_RENTAL', amount_gross=10, valid_from='2026-01-01')
+        BookingExtra.objects.create(booking=self.booking, extra=extra, rate=rate, quantity=2)
+        saved = dict(self.booking.source_quote_snapshot)
+        saved['request'] = {**saved.get('request', {}),
+            'child_seat_1_age':'4', 'child_seat_1_height':'101',
+            'child_seat_2_type_number':'TEST BOOSTER'}
+        Booking.objects.filter(pk=self.booking.pk).update(child_seat_details=[], source_quote_snapshot=saved)
+        form = self.client.get(self.url).context['form']
+        self.assertEqual(form['child_seat_1_age'].value(), '4')
+        self.assertEqual(form['child_seat_1_height'].value(), '101')
+        self.assertEqual(form['child_seat_2_type_number'].value(), 'TEST BOOSTER')
+        saved['request'] = {'child_seat_details':[{'height':'111'}, {'type_number':'SNAPSHOT TYPE'}]}
+        Booking.objects.filter(pk=self.booking.pk).update(source_quote_snapshot=saved)
+        form = self.client.get(self.url).context['form']
+        self.assertEqual(form['child_seat_1_height'].value(), '111')
+        self.assertEqual(form['child_seat_2_type_number'].value(), 'SNAPSHOT TYPE')
+        Booking.objects.filter(pk=self.booking.pk).update(child_seat_details=[{'age':'6'}, {'type_number':'CURRENT TYPE'}])
+        form = self.client.get(self.url).context['form']
+        self.assertEqual(form['child_seat_1_age'].value(), '6')
+        self.assertEqual(form['child_seat_2_type_number'].value(), 'CURRENT TYPE')
+        self.assertEqual(len(mail.outbox), 0)
     def test_edit_keeps_existing_supplier_and_vehicle_selected(self):
         form = self.client.get(self.url).context['form']
         self.assertEqual(form['supplier'].value(), self.booking.supplier_id)

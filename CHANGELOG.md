@@ -1,5 +1,17 @@
 # Журнал версий RentalCar
 
+## 2026.12.01.1 - prepared, deployment not confirmed
+
+Booking amendments preserve saved cities when supplier locations have changed
+or contain an empty city. Repeated editing is covered by a regression test.
+Child-seat details also restore from legacy saved request data.
+
+Offer comparisons stack vertically at the available width, without relying
+on horizontal scrolling or email-client support for media queries.
+
+Employee orders automatically use the sole active employee (excluding the owner).
+Multiple active employees still require a choice. Amendment ownership is preserved.
+
 ## 2026.11.28.2 — подготовлен, установка не подтверждена
 
 Форма изменений сохраняет выбранную фирму и категорию действующего заказа,

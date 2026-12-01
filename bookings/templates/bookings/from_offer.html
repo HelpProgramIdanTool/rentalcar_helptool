@@ -181,7 +181,7 @@ document.getElementById('parse-booking').addEventListener('click',async function
 function filterGroups(){for(const option of groupSelect.options){if(option.value){option.hidden=groupSuppliers[option.value]!==supplierSelect.value;option.disabled=option.hidden;}}if(groupSelect.selectedOptions[0]?.disabled)groupSelect.value='';}
 supplierSelect.addEventListener('change',()=>{filterGroups();bookingForm.querySelectorAll('input[name^="deposit-"]').forEach(input=>input.value='');});filterGroups();
 const sourceSelect=document.getElementById('id_order_source');
-function showOwnerFields(){for(const [name,show] of [['sub_agent',sourceSelect.value==='SUBAGENT'],['responsible',sourceSelect.value!=='SELF']]){const box=document.querySelector('[data-field="'+name+'"]');box.hidden=!show;if(!show)box.querySelector('select').value='';}}
+function showOwnerFields(){for(const [name,show] of [['sub_agent',sourceSelect.value==='SUBAGENT'],['responsible',sourceSelect.value!=='SELF']]){const box=document.querySelector('[data-field="'+name+'"]'),select=box.querySelector('select');const automatic=name==='responsible'&&sourceSelect.value==='EMPLOYEE'&&select.dataset.onlyEmployee&&!select.disabled;if(automatic)select.value=select.dataset.onlyEmployee;box.hidden=!show||Boolean(automatic);if(!show&&!select.disabled)select.value='';}}
 sourceSelect.addEventListener('change',showOwnerFields);showOwnerFields();
 </script>{% endif %}
 {% endblock %}

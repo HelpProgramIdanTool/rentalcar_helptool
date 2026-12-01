@@ -12,6 +12,17 @@ from . import test_quote_conversion as conversion_test_data
 
 
 class ManualBookingTests(TestCase):
+    def test_only_employee_is_selected_without_submitted_choice(self):
+        Employee.objects.all().delete()
+        Employee.objects.create(first_name='TEST', last_name='OWNER', role='OWNER_ADMIN')
+        employee = Employee.objects.create(first_name='TEST', last_name='ONLY', role='SALES')
+        data, response = self.review(order_source='EMPLOYEE', responsible='')
+        self.assertEqual(response.context['form'].cleaned_data['responsible'], employee)
+        self.assertEqual(response.context['form'].fields['responsible'].widget.attrs['data-only-employee'], employee.pk)
+        Employee.objects.create(first_name='TEST', last_name='SECOND', role='SALES')
+        response = self.client.post(self.url, {**data, 'responsible':''})
+        self.assertIn('responsible', response.context['form'].errors)
+
     def test_clone_chain_preserves_offer_without_creating_more_offers(self):
         data,response=self.review()
         self.confirm(data,response)

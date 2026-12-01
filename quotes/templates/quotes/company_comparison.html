@@ -3,7 +3,7 @@
   <strong style="color:#163960">{{ company_comparison.title }}</strong>
   <div class="comparison-cards" style="margin:8px 0;font-size:0;text-align:{% if is_ltr %}left{% else %}right{% endif %}">
   {% for company in company_comparison.companies %}
-    <div class="comparison-company" style="display:inline-block;vertical-align:top;width:100%;max-width:280px;box-sizing:border-box;padding:0 4px 8px;font-size:13px;line-height:1.5">
+    <div class="comparison-company" style="display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;padding:0 4px 8px;font-size:13px;line-height:1.5">
       <table cellpadding="0" cellspacing="0" aria-label="{{ company.name }}" style="width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;line-height:1.5;text-align:{% if is_ltr %}left{% else %}right{% endif %};overflow-wrap:anywhere;word-wrap:break-word">
         <thead><tr><th colspan="2" scope="colgroup" style="background:#163960;color:#fff;padding:8px;border:1px solid #d3deea;font-size:14px"><bdi>{{ company.name }}</bdi></th></tr></thead>
         <tbody>{% for row in company.rows %}<tr><th scope="row" style="width:38%;padding:7px;border:1px solid #d3deea;vertical-align:top;font-weight:bold">{{ row.label }}</th><td style="padding:7px;border:1px solid #d3deea;vertical-align:top">{{ row.value }}</td></tr>{% endfor %}</tbody>

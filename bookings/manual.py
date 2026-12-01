@@ -37,6 +37,9 @@ class ManualBookingForm(BookingFromOfferForm):
         self.fields.pop("first_name", None)
         self.fields.pop("last_name", None)
         self.fields.pop("full_name", None)
+        employees = list(self.fields['responsible'].queryset.exclude(role=Employee.Role.OWNER_ADMIN)[:2])
+        if len(employees) == 1:
+            self.fields['responsible'].widget.attrs['data-only-employee'] = employees[0].pk
         self.order_fields(["entry_token", "existing_customer", "customer_name", "email", "phone_1", "phone_2", "phone_3"])
 
     def clean(self):
@@ -48,7 +51,11 @@ class ManualBookingForm(BookingFromOfferForm):
         if group and supplier and group.supplier_id != supplier.pk:
             self.add_error("vehicle_group", "Выберите группу указанной фирмы.")
         if data.get("order_source") == "EMPLOYEE" and not data.get("responsible"):
-            self.add_error("responsible", "Укажите сотрудника, чей это заказ.")
+            employees = list(self.fields['responsible'].queryset.exclude(role=Employee.Role.OWNER_ADMIN)[:2])
+            if len(employees) == 1:
+                data['responsible'] = employees[0]
+            else:
+                self.add_error("responsible", "Укажите сотрудника, чей это заказ.")
         if data.get("order_source") == "SUBAGENT" and not data.get("sub_agent"):
             self.add_error("sub_agent", "Выберите субагента.")
         if data.get("order_source") != "SUBAGENT" and data.get("sub_agent"):
@@ -91,7 +98,8 @@ def clone_initial(booking):
             initial[f"{side}_time"] = local.strftime("%H:%M")
         location = getattr(booking, f"{side}_location")
         if location:
-            initial[f"{side}_city"] = location.city
+            text_city = location_text.split(" — ", 1)[0].strip() if " — " in location_text else ""
+            initial[f"{side}_city"] = (saved.get(f"{side}_city") or text_city or location.city).strip()
             initial[f"{side}_service"] = {"AIRPORT": "AIRPORT", "BRANCH": "CITY_BRANCH"}.get(
                 location.location_type, "ADDRESS")
             if not initial[address_key]:
@@ -99,7 +107,7 @@ def clone_initial(booking):
                                         else location.address)
         elif " — " in location_text:
             city, label = location_text.split(" — ", 1)
-            initial[f"{side}_city"] = city
+            initial[f"{side}_city"] = city.strip() or initial.get(f"{side}_city", '')
             services = {label: code for code, label in ManualBookingForm.SERVICE_CHOICES}
             service_label, separator, address = label.partition(': ')
             initial[f"{side}_service"] = services.get(service_label, initial.get(f"{side}_service", "ADDRESS"))
@@ -120,9 +128,14 @@ def clone_initial(booking):
     initial["child_seat_quantity"] = extras.get("CHILD_SEAT", 0)
     initial["cross_border_requested"] = bool(extras.get("CROSS_BORDER") or saved.get("cross_border_requested"))
     initial["young_driver_quantity"] = 0
-    for index, seat in enumerate(booking.child_seat_details, 1):
+    # Older orders can keep these inputs only in the reviewed request snapshot.
+    # Current structured details take precedence; never guess from email text.
+    seat_details = booking.child_seat_details or saved.get("child_seat_details", [])
+    for index in range(1, initial["child_seat_quantity"] + 1):
+        seat = seat_details[index - 1] if index <= len(seat_details) else {}
         for key in ("age", "height", "type_number"):
-            initial[f"child_seat_{index}_{key}"] = seat.get(key, "")
+            name = f"child_seat_{index}_{key}"
+            initial[name] = seat.get(key, "") or saved.get(name, "")
     return initial
 
 
