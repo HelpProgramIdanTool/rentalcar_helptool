@@ -6,7 +6,7 @@ from django.utils import timezone
 from config.after_hours import needs_after_hours_charge
 from customers.models import Customer
 from suppliers.models import (
-    OfferCity, CityServiceRule, Supplier,
+    OfferCity, CityServiceRule, CountryServiceRule, Supplier,
     PriceList,
     SupplierLocation,
     SupplierExtraRate,
@@ -19,7 +19,7 @@ from .models import QuoteDocumentBlock, QuoteTemplate
 from .seasonal_benefits import seasonal_included_items
 from .one_way import automatic_route_extras
 from config.driver_fees import YOUNG_DRIVER_CODES
-from .country_rules import route_context
+from .country_rules import route_context, location_country
 from copy import copy
 
 
@@ -237,20 +237,28 @@ def _city_service_requests(quote, supplier, *, route=None):
     for side in ("pickup", "return"):
         if side in local_sides:
             continue
-        city = OfferCity.objects.filter(name=getattr(quote, f"{side}_city"), is_active=True).first()
-        if not city or not city.cross_border_required:
+        place = getattr(quote, f"{side}_city")
+        city = OfferCity.objects.filter(name__iexact=place.strip(), is_active=True).first()
+        country = location_country(place)
+        if city and not city.cross_border_required:
             continue
-        rule = CityServiceRule.objects.filter(city=city, supplier=supplier).select_related("extra").first()
+        if not city and (not country or country == 'PL'):
+            continue
+        label = city.label if city else place
+        rule = (CityServiceRule.objects.filter(city=city, supplier=supplier).select_related('extra').first()
+                if city else None)
+        if rule is None:
+            rule = CountryServiceRule.objects.filter(country__code=country, supplier=supplier).select_related('extra').first()
         if not rule:
-            missing.append(f"{city.label}: не настроена стоимость выдачи/возврата у поставщика.")
+            missing.append(f"{label}: не настроена стоимость выдачи/возврата у поставщика.")
         elif not getattr(rule, f"supports_{side}"):
             operation = "Получение" if side == "pickup" else "Возврат"
-            missing.append(f"{city.label}: {operation} у поставщика не подтверждено.")
+            missing.append(f"{label}: {operation} у поставщика не подтверждено.")
         elif rule.extra_id:
             event_date = timezone.localtime(getattr(quote, f"{side}_datetime")).date()
             rate = _active_extra_rate(rule.extra, event_date, quote.rental_days)
             if not rule.extra.is_active or not rate:
-                missing.append(f"{city.label}: нет действующего тарифа выдачи/возврата.")
+                missing.append(f"{label}: нет действующего тарифа выдачи/возврата.")
             else:
                 # Keep pickup and return rates separate: validity may differ.
                 key = (rule.extra.pk, rate.pk)

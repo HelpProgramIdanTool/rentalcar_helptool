@@ -219,6 +219,25 @@ class CityServiceRule(models.Model):
         return f"{self.supplier} — {self.city}"
 
 
+class CountryServiceRule(models.Model):
+    country = models.ForeignKey(RentalCountry, on_delete=models.PROTECT)
+    supplier = models.ForeignKey(Supplier, on_delete=models.PROTECT, related_name='country_service_rules')
+    extra = models.ForeignKey('SupplierExtra', on_delete=models.PROTECT)
+    supports_pickup = models.BooleanField(default=True)
+    supports_return = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['country', 'supplier'], name='unique_country_service_supplier')]
+
+    def clean(self):
+        super().clean()
+        if self.extra_id and self.extra.supplier_id != self.supplier_id:
+            raise ValidationError({'extra': 'Доплата должна принадлежать выбранному поставщику.'})
+
+    def __str__(self):
+        return f'{self.supplier} — {self.country}'
+
+
 class AirportPickupWording(models.Model):
     method_code = models.CharField(max_length=20, unique=True)
     text_he = models.CharField(max_length=250)

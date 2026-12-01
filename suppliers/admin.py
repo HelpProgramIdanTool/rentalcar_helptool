@@ -1,8 +1,13 @@
 from django.contrib import admin
 from .models import FormVehicleCategory
-from .models import RentalCountry, SupplierLocalBranch
+from .models import RentalCountry, SupplierLocalBranch, CountryServiceRule
 admin.site.register(RentalCountry)
 admin.site.register(SupplierLocalBranch)
+
+
+@admin.register(CountryServiceRule)
+class CountryServiceRuleAdmin(admin.ModelAdmin):
+    list_display = ('country', 'supplier', 'extra', 'supports_pickup', 'supports_return')
 
 
 @admin.register(FormVehicleCategory)
