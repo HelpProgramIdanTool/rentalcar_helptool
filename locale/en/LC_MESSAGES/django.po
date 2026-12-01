@@ -373,6 +373,9 @@ msgstr "Complete for new or young drivers. Each person is counted once."
 msgid "Заполнить"
 msgstr "Fill in"
 
+msgid "Запрос"
+msgstr "Request"
+
 msgid "Запрошен"
 msgstr "Requested"
 
@@ -508,6 +511,9 @@ msgstr "Referring contact"
 msgid "Лето"
 msgstr "Summer"
 
+msgid "Меню"
+msgstr "Menu"
+
 msgid "Меняется вручную. Страны получения и возврата определяются по городам отдельно."
 msgstr "Change manually. Pickup and return countries are determined separately from the cities."
 
@@ -537,6 +543,9 @@ msgstr "Home"
 
 msgid "Навигация"
 msgstr "Navigation"
+
+msgid "Навигация по оферте"
+msgstr "Offer navigation"
 
 msgid "Надбавка субагента"
 msgstr "Subagent markup"
@@ -739,6 +748,9 @@ msgstr "Sent versions"
 msgid "Отправлено"
 msgstr "Sent"
 
+msgid "Отчёты"
+msgstr "Reports"
+
 msgid "Оферта"
 msgstr "Offer"
 
@@ -870,6 +882,9 @@ msgstr "Application"
 
 msgid "Пт"
 msgstr "Fri"
+
+msgid "Работа"
+msgstr "Workspace"
 
 msgid "Рабочие заказы"
 msgstr "Current reservations"
@@ -1188,6 +1203,9 @@ msgstr "I checked the history and mailbox and want to send this message again."
 
 msgid "Язык"
 msgstr "Language"
+
+msgid "Язык интерфейса"
+msgstr "Interface language"
 
 msgid "Язык клиента"
 msgstr "Customer language"

@@ -373,6 +373,9 @@ msgstr "Wypełnij dla nowego lub młodego kierowcy. Każda osoba liczona jest ra
 msgid "Заполнить"
 msgstr "Wypełnij"
 
+msgid "Запрос"
+msgstr "Zapytanie"
+
 msgid "Запрошен"
 msgstr "Zamówiono"
 
@@ -508,6 +511,9 @@ msgstr "Osoba kontaktowa"
 msgid "Лето"
 msgstr "Lato"
 
+msgid "Меню"
+msgstr "Menu"
+
 msgid "Меняется вручную. Страны получения и возврата определяются по городам отдельно."
 msgstr "Zmieniane ręcznie. Kraje odbioru i zwrotu wynikają z miast."
 
@@ -537,6 +543,9 @@ msgstr "Strona główna"
 
 msgid "Навигация"
 msgstr "Nawigacja"
+
+msgid "Навигация по оферте"
+msgstr "Nawigacja oferty"
 
 msgid "Надбавка субагента"
 msgstr "Narzut subagenta"
@@ -739,6 +748,9 @@ msgstr "Wysłane wersje"
 msgid "Отправлено"
 msgstr "Wysłano"
 
+msgid "Отчёты"
+msgstr "Raporty"
+
 msgid "Оферта"
 msgstr "Oferta"
 
@@ -870,6 +882,9 @@ msgstr "Program"
 
 msgid "Пт"
 msgstr "Pt"
+
+msgid "Работа"
+msgstr "Praca"
 
 msgid "Рабочие заказы"
 msgstr "Bieżące rezerwacje"
@@ -1188,6 +1203,9 @@ msgstr "Sprawdziłem historię i pocztę i chcę ponownie wysłać tę wiadomoś
 
 msgid "Язык"
 msgstr "Język"
+
+msgid "Язык интерфейса"
+msgstr "Język interfejsu"
 
 msgid "Язык клиента"
 msgstr "Język klienta"

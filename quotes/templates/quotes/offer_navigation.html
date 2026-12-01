@@ -1,0 +1,14 @@
+{% load i18n %}
+<nav class="workflow" dir="ltr" aria-label="{% translate 'Навигация по оферте' %}">
+  <div class="workflow-actions">
+    <a class="workflow-home" href="{% url 'quotes:home' %}"><span aria-hidden="true">⌂</span> {% translate "На главную" %}</a>
+    <a href="{% url 'quotes:quote_list' %}">{% translate "Все оферты" %}</a>
+    <a class="workflow-book" href="{% url 'quotes:inquiry_saved' quote.quote_number %}">{% translate "Создать заказ" %}</a>
+  </div>
+  <ol class="workflow-steps">
+    <li><a href="/admin/customers/customer/{{ quote.customer_id }}/change/"><span>1</span> {% translate "Клиент" %}</a></li>
+    <li><a href="{% url 'quotes:inquiry_saved' quote.quote_number %}"><span>2</span> {% translate "Запрос" %}</a></li>
+    <li><a href="{% url 'quotes:calculate_quote' quote.quote_number %}"><span>3</span> {% translate "Расчёт" %}</a></li>
+    <li aria-current="step"><strong><span>4</span> {% translate "Оферта" %}</strong></li>
+  </ol>
+</nav>
