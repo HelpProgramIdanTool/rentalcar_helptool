@@ -160,7 +160,7 @@ class AttentionQueueTests(TestCase):
         response = self.client.get(reverse('quotes:home'))
         self.assertEqual(response.context['booking_attention_count'], 1)
         self.assertContains(response, reverse('quotes:attention_queue'))
-        self.assertContains(response, 'background:#b91c1c')
+        self.assertContains(response, '<strong class="app-attention-count has-attention">1</strong>', html=True)
 
     def test_queue_shows_order_email_and_all_driver_names(self):
         from .models import BookingDriver
