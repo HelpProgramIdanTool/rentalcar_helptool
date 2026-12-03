@@ -5,6 +5,32 @@ from django.test import SimpleTestCase
 
 
 class SupplierServiceSummaryTests(SimpleTestCase):
+    def test_two_seats_are_listed_individually_without_multiplying_types(self):
+        from .supplier_format import _services
+        booking = SimpleNamespace(child_seat_details=[{'type_number':'#2'}, {'type_number':'#4'}],
+            source_quote_snapshot={}, manual_adjustment_amount=0, drivers=SimpleNamespace(all=lambda: []))
+        extra = SimpleNamespace(extra=SimpleNamespace(extra_code='CHILD_SEAT'),
+            included_in_total=True, quantity=2, calculated_price_gross=100,
+            supplier_visible_name='TEST-SEAT')
+        text = _services(booking, [extra], {'service_names':{'CHILD_SEAT':'TEST-GROUP'}})
+        self.assertIn('- TEST-GROUP #2 x 1', text)
+        self.assertIn('- TEST-GROUP #4 x 1', text)
+        self.assertNotIn('x 2', text)
+        booking.child_seat_details = [{'type_number':'#2'}, {'type_number':'#2'}]
+        text = _services(booking, [extra], {'service_names':{'CHILD_SEAT':'TEST-GROUP'}})
+        self.assertIn('(seat 1 of 2)', text)
+        self.assertIn('(seat 2 of 2)', text)
+
+    def test_missing_seat_detail_still_lists_exact_requested_quantity(self):
+        from .supplier_format import _services
+        booking = SimpleNamespace(child_seat_details=[{'type_number':'#2'}],
+            source_quote_snapshot={}, manual_adjustment_amount=0, drivers=SimpleNamespace(all=lambda: []))
+        extra = SimpleNamespace(extra=SimpleNamespace(extra_code='CHILD_SEAT'),
+            included_in_total=True, quantity=2, calculated_price_gross=100,
+            supplier_visible_name='TEST-SEAT')
+        text = _services(booking, [extra], {})
+        self.assertIn('TEST-SEAT [please specify] x 1', text)
+
     def test_hebrew_extra_reads_english_label_from_service_code(self):
         from .supplier_format import supplier_extra_name
         extra = SimpleNamespace(supplier_visible_name='שם לבדיקה', extra=SimpleNamespace(extra_code='TEST-SEAT'))

@@ -150,6 +150,12 @@ class EmailEditorTests(TestCase):
         self.assertEqual(guide['path'].name,'Rules_for_transporting_children_KaizenRent_EN.pdf')
         self.client.post(reverse('quotes:send_quote',args=[self.quote.quote_number]))
         self.assertEqual(mail.outbox[0].attachments[0].content,b'%PDF-1.4 TEST-KAIZEN-UPDATED-GUIDE')
+        self.quote.refresh_from_db()
+        deadline = self.quote.valid_until
+        self.assertEqual(deadline, self.quote.sent_at + timedelta(days=7))
+        self.client.post(reverse('quotes:send_quote', args=[self.quote.quote_number]))
+        self.quote.refresh_from_db()
+        self.assertEqual(self.quote.valid_until, deadline)
 
     def test_mm_guide_is_attached_once_only_when_seats_and_mm_are_included(self):
         from pathlib import Path

@@ -190,6 +190,17 @@ def _parse_other_site(text, raw):
 
 
 def parse_inquiry(raw):
+    data, requirements, warnings = _parse_inquiry(raw)
+    rows = re.findall(r'Driver \d+ requirements: age (\d+) years; licence experience (\d+) months', html.unescape(raw))
+    if rows:
+        from config.driver_eligibility import validate_driver_details
+        data['driver_count'] = max(data.get('driver_count') or 1, len(rows))
+        data['driver_requirements'] = validate_driver_details({'exception': True, 'drivers': [
+            {'age': int(age), 'license_months': int(months)} for age, months in rows]}, data['driver_count'])
+    return data, requirements, warnings
+
+
+def _parse_inquiry(raw):
     text = html.unescape(raw).replace("\\", "").replace("\u00a0", " ")
     # Pasted mail may contain Markdown links instead of plain contact values.
     text = re.sub(r"\[([^\]\n]+)\]\([^\n)]*\)", r"\1", text)

@@ -76,8 +76,11 @@ def _services(booking, extras, options):
             continue
         name = labels.get(code,extra.supplier_visible_name)
         if code in ('CHILD_SEAT','BABY_SEAT_BOOSTER'):
-            details = []
-            for seat in booking.child_seat_details:
+            # Each saved entry describes one physical seat, not a group to
+            # multiply by the total quantity again.
+            count = int(extra.quantity)
+            for index in range(count):
+                seat = booking.child_seat_details[index] if index < len(booking.child_seat_details) else {}
                 parts = [str(seat.get('type_number') or '[please specify]')]
                 if seat.get('age'):
                     parts.append('age '+str(seat['age']))
@@ -85,8 +88,9 @@ def _services(booking, extras, options):
                     parts.append('height '+str(seat['height'])+' cm')
                 if seat.get('weight'):
                     parts.append('weight '+str(seat['weight'])+' kg')
-                details.append(', '.join(parts))
-            name += ' '+(' / '.join(details) if details else '[please specify]')
+                position = f' (seat {index + 1} of {count})' if count > 1 else ''
+                services.append(name+' '+', '.join(parts)+' x 1'+position)
+            continue
         if extra.quantity > 1:
             name += ' x '+amount_text(extra.quantity)
         services.append(name)

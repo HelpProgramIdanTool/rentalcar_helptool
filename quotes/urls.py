@@ -1,6 +1,7 @@
 from django.urls import path
 
 from . import views
+from .validity import update_validity
 from bookings import quote_conversion
 from bookings import workspace
 from bookings import manual
@@ -54,5 +55,6 @@ urlpatterns = [
     path("offers/<str:quote_number>/calculate/", views.calculate_quote, name="calculate_quote"),
     path("offers/<str:quote_number>/preview/", views.quote_preview, name="quote_preview"),
     path("offers/<str:quote_number>/send/", views.send_quote, name="send_quote"),
+    path("offers/<str:quote_number>/validity/", update_validity, name="quote_validity"),
     path("offers/<str:quote_number>/preview-v2/", views.quote_preview, name="quote_preview_v2"),
 ]

@@ -89,6 +89,8 @@ class Quote(models.Model):
     customer_notes = models.TextField(blank=True)
     internal_notes = models.TextField(blank=True)
     sent_at = models.DateTimeField(null=True, blank=True)
+    validity_days = models.PositiveSmallIntegerField(default=7, choices=[(7, '7'), (10, '10'), (14, '14')])
+    valid_until = models.DateTimeField(null=True, blank=True)
     sent_to_email = models.EmailField(blank=True)
     sent_subject = models.CharField(max_length=250, blank=True)
     email_subject = models.CharField(max_length=200, blank=True)

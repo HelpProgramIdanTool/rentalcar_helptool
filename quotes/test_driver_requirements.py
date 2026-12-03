@@ -70,6 +70,11 @@ class DriverRequirementsFlowTests(TestCase):
         self.assertEqual(data['driver_requirements'], self.details())
         self.assertEqual(data['driver_count'], 2)
 
+    def test_import_readable_driver_details(self):
+        data, _, _ = parse_inquiry('Driver 1 requirements: age 22 years; licence experience 30 months')
+        self.assertEqual(data['driver_requirements'], {'exception': True, 'drivers': [
+            {'age': 22, 'license_months': 30}]})
+
     def test_old_negative_declaration_requires_numeric_clarification(self):
         text = 'מספר פנייה: TEST\nכל נהג מעל גיל 24 ועם לפחות שנה רישיון: לא\nקבלת הרכב:\nעיר: קרקוב'
         data, _, warnings = parse_inquiry(text)

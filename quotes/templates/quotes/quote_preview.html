@@ -23,6 +23,17 @@
   {% endif %}
   {% if not is_email %}
   {% include "quotes/offer_navigation.html" %}
+  {% if can_change_validity %}
+  <form method="post" action="{% url 'quotes:quote_validity' quote.quote_number %}" dir="ltr" style="display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:12px;background:#fff;border:1px solid #dce5f0;border-radius:10px;margin-bottom:12px;font-size:14px">
+    {% csrf_token %}<label for="offer-validity">Срок действия оферты</label>
+    <select id="offer-validity" name="validity_days" style="padding:8px">
+      <option value="7" {% if quote.validity_days == 7 %}selected{% endif %}>7 дней</option>
+      <option value="10" {% if quote.validity_days == 10 %}selected{% endif %}>10 дней</option>
+      <option value="14" {% if quote.validity_days == 14 %}selected{% endif %}>14 дней</option>
+    </select><button type="submit" style="padding:8px 14px;background:#174ea6;color:#fff;border:0;border-radius:6px">Сохранить</button>
+    <span>{% if quote.valid_until %}До {{ quote.valid_until|date:"d.m.Y H:i" }}{% else %}От первой отправки из системы{% endif %}</span>
+  </form>
+  {% endif %}
   <p id="copy-status" role="status" dir="ltr"></p>
   {% include "quotes/preview_actions.html" %}
   {% endif %}

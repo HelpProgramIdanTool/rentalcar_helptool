@@ -431,7 +431,10 @@ def quote_preview(request, quote_number):
     issues = quote_price_issues(quote)
     if issues:
         return render(request, "quotes/price_review_required.html", {"quote": quote, "price_issues": issues}, status=409)
-    return render(request, "quotes/quote_preview.html", _quote_preview_context(quote))
+    from .validity import can_change_validity
+    context = _quote_preview_context(quote)
+    context['can_change_validity'] = can_change_validity(request.user)
+    return render(request, "quotes/quote_preview.html", context)
 
 
 @login_required
@@ -746,12 +749,15 @@ def send_quote(request, quote_number):
     quote.status = Quote.Status.SENT
     quote.sent_by_user = request.user
     quote.sent_at = timezone.now()
+    if quote.valid_until is None:
+        from datetime import timedelta
+        quote.valid_until = quote.sent_at + timedelta(days=quote.validity_days)
     quote.sent_to_email = email
     quote.sent_subject = subject
     quote.sent_html_snapshot = html
     quote.save(update_fields=(
         "status", "sent_by_user", "sent_at", "sent_to_email", "sent_subject",
-        "sent_html_snapshot", "updated_at",
+        "sent_html_snapshot", "updated_at", "valid_until",
     ))
     messages.success(request, f"Оферта отправлена клиенту на {email}.")
     return redirect("quotes:quote_preview", quote_number=quote.quote_number)
