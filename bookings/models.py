@@ -661,6 +661,8 @@ class Booking(models.Model):
             vehicle_group=self.vehicle_group.effective_rate_group,
             season__is_active=True,
             season__price_list__status="ACTIVE",
+            season__price_list__audience=('SUBAGENT' if self.sub_agent_id and
+                self.supplier.subagent_pricing_method == 'DEDICATED' else 'STANDARD'),
             season__price_list__effective_from__lte=pickup_date,
             day_range__is_active=True,
             day_range__days_from__lte=self.rental_days,

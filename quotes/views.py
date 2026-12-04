@@ -392,6 +392,7 @@ def calculate_quote(request, quote_number):
                         "deposit_amount": option["deposit_amount"],
                         "deposit_currency": option["deposit_currency"],
                         "calculation_snapshot": {
+                            "vehicle_rate_id": option["vehicle_rate"].pk,
                             "daily_rate": str(option["daily_rate"]), "days": option["days"],
                             "base": str(option["base"]), "extras_total": str(option["extras_total"]),
                             "subagent_adjustment": str(option["subagent_adjustment"]),

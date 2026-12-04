@@ -42,6 +42,26 @@ class AmendmentMessageTests(SimpleTestCase):
 
 
 class AmendmentTests(TestCase):
+    def test_supplier_price_protection_keeps_original_tariff_on_amendment(self):
+        from datetime import date
+        from suppliers.models import PriceList, PriceSeason, PriceDayRange, VehicleRate
+        self.supplier.customer_conditions = {'preserve_booking_tariff': True}
+        self.supplier.save(update_fields=['customer_conditions'])
+        original_rate = self.booking.vehicle_rate
+        original_total = self.booking.total_price_gross
+        original_list = original_rate.season.price_list
+        original_list.status = 'ARCHIVED'
+        original_list.save(update_fields=['status'])
+        newer = PriceList.objects.create(supplier=self.supplier,name='TEST NEW',version='NEW-TEST',
+            effective_from=date(2026,9,1),status='ACTIVE')
+        season = PriceSeason.objects.create(price_list=newer,season_code='ALL',season_name='TEST',rental_date_from=date(2026,1,1))
+        days = PriceDayRange.objects.create(price_list=newer,range_code='ALL',label='TEST',days_from=1)
+        VehicleRate.objects.create(season=season,day_range=days,vehicle_group=self.group,daily_rate_gross=900)
+        self.prepare(flight_number='TEST-PRICE-PROTECTED')
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.vehicle_rate_id, original_rate.pk)
+        self.assertEqual(self.booking.total_price_gross, original_total)
+
     def test_saved_city_survives_blank_supplier_location_city(self):
         from suppliers.models import SupplierLocation
         location = SupplierLocation.objects.create(supplier=self.supplier,

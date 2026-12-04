@@ -348,7 +348,9 @@ def calculate_quote_options(quote, *, vehicle_group=None):
     requested_supplier_ids = {vehicle_group.supplier_id} if vehicle_group else set(quote.requested_suppliers.values_list("id", flat=True))
     results = []
     for comparison in comparisons:
-      groups = comparison.vehicle_groups.filter(is_active=True)
+      groups = comparison.vehicle_groups.all()
+      if not getattr(quote, 'protected_price_list_id', None):
+        groups = groups.filter(is_active=True)
       if not vehicle_group:
         groups = groups.filter(show_in_offers=True)
       if requested_group_ids:
@@ -392,7 +394,8 @@ def calculate_quote_options(quote, *, vehicle_group=None):
             is_active=True,
             vehicle_group=group.effective_rate_group,
             season__is_active=True,
-            season__price_list__status="ACTIVE",
+            **({'season__price_list_id': quote.protected_price_list_id} if getattr(quote, 'protected_price_list_id', None)
+               else {'season__price_list__status': 'ACTIVE'}),
             season__price_list__audience=price_audience,
             season__price_list__effective_from__lte=pickup_date,
             day_range__is_active=True,

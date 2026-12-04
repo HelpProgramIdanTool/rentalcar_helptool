@@ -59,8 +59,14 @@ def render_workspace_offer(record, user):
     return html
 
 
-def price_valid(issued_at, now, saved_versions, current_versions):
-    return now < issued_at + timedelta(days=7) or saved_versions == current_versions
+def price_valid(issued_at, now, saved_versions, current_versions, guarantee_days=7):
+    return now <= issued_at + timedelta(days=guarantee_days) or saved_versions == current_versions
+
+
+def guarantee_days(supplier_id):
+    from suppliers.models import Supplier
+    supplier = Supplier.objects.get(pk=supplier_id)
+    return int(supplier.customer_conditions.get('price_guarantee_days', 7))
 
 
 def versions(supplier_id):

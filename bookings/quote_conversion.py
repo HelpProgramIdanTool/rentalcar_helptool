@@ -184,6 +184,11 @@ def extra_calculation_errors(result):
 
 def calculate(option, data):
     inquiry = copy.copy(option.quote)
+    from .tariff_protection import protected_quote_tariff
+    if (getattr(option, 'vehicle_group_id', None)
+            and data['vehicle_group'].supplier_id == option.vehicle_group.supplier_id
+            and not getattr(inquiry, 'protected_price_list_id', None)):
+        inquiry.protected_price_list_id = protected_quote_tariff(option)
     inquiry.sub_agent = data.get("sub_agent")
     inquiry.sub_agent_id = inquiry.sub_agent.pk if inquiry.sub_agent else None
     for field in ("pickup_datetime", "return_datetime", "pickup_city", "return_city",

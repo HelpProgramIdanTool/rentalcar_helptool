@@ -10,7 +10,7 @@ from django.views.decorators.http import require_POST
 from .views import partner_only, context, configuration
 from .forms import WorkspaceTripForm
 from .models import PartnerAccess, PartnerWorkspaceRecord
-from .workspace_services import serialise_trip, workspace_options, price_valid, versions, render_workspace_offer
+from .workspace_services import serialise_trip, workspace_options, price_valid, versions, render_workspace_offer, guarantee_days
 from django import forms
 
 
@@ -184,7 +184,7 @@ def workspace_action(request):
             if not r.is_test:
                 if not r.draft_id:return JsonResponse({'error':'חסר מקור ההצעה. יש לפנות לעידן.'},status=409)
                 # Sending is also subject to the supplier's quoted-price validity.
-                if any(not price_valid(r.created_at,timezone.now(),r.price_versions.get(str(o['supplier_id'])),json.loads(json.dumps(versions(o['supplier_id'])))) for o in r.options):
+                if any(not price_valid(r.created_at,timezone.now(),r.price_versions.get(str(o['supplier_id'])),json.loads(json.dumps(versions(o['supplier_id']))),guarantee_days(o['supplier_id'])) for o in r.options):
                     return JsonResponse({'error':'המחירון השתנה. יש ליצור הצעה מעודכנת לפני שליחה.'},status=409)
                 try:live.send_offer(r,request.user,bool(data.get('send_customer')),customer_email)
                 except (SMTPException,OSError,ValidationError):return JsonResponse({'error':'השליחה לא הושלמה. אפשר לנסות שוב; נמענים שכבר קיבלו לא יקבלו עותק נוסף.'},status=502)
@@ -206,8 +206,8 @@ def workspace_action(request):
             key=str(selected['supplier_id'])
             # JSON stores tuples as lists; normalise both before comparison.
             current=json.loads(json.dumps(versions(selected['supplier_id'])))
-            if not price_valid(r.created_at,timezone.now(),r.price_versions.get(key),current):
-                return JsonResponse({'error':'עברו 7 ימים ומחירון החברה השתנה. יש לחשב הצעה חדשה ולאשר את המחיר.'},status=409)
+            if not price_valid(r.created_at,timezone.now(),r.price_versions.get(key),current,guarantee_days(selected['supplier_id'])):
+                return JsonResponse({'error':'תקופת שמירת המחיר הסתיימה ומחירון החברה השתנה. יש לחשב הצעה חדשה ולאשר את המחיר.'},status=409)
             if not isinstance(data.get('details',{}),dict):return JsonResponse({'error':'נא לבדוק פרטי נהג.'},status=400)
             form=TestOrderForm(data.get('details',{}),seat_count=int(r.trip.get('seats',0)),driver_count=int(r.trip.get('drivers',1)),require_driver_details=bool((r.trip.get('driver_requirements') or {}).get('exception')))
             if not form.is_valid():return JsonResponse({'errors':form.errors.get_json_data()},status=400)

@@ -168,6 +168,8 @@ def edit_booking(request, pk):
         option = SimpleNamespace(pk=None, quote=Quote(quote_number=booking.booking_number,
             sub_agent=booking.sub_agent), total_price_gross=booking.total_price_gross, currency=booking.currency)
         try:
+            from .tariff_protection import protected_booking_tariff
+            option.quote.protected_price_list_id = protected_booking_tariff(booking, data['vehicle_group'].supplier)
             result = calculate(option, data)
             if result['deposit_amount'] is None:
                 raise forms.ValidationError('Не указан депозит выбранной группы. Заполните его в справочнике перед изменением заказа.')
