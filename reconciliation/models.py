@@ -16,6 +16,8 @@ class Reconciliation(models.Model):
     invoice_amount = models.DecimalField('Сумма фактуры, PLN (не оборот аренды)', max_digits=14, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)])
     received = models.DecimalField('Получено от поставщика, PLN', max_digits=14, decimal_places=2, default=0, validators=[MinValueValidator(0)])
     received_date = models.DateField('Дата получения последнего платежа', null=True, blank=True)
+    payment_confirmed_by_owner = models.BooleanField('Оплачено по подтверждению владельца', default=False,
+        help_text='Подтверждение факта оплаты без внесения суммы, номера инвойса и даты платежа. Не означает выплату работнику.')
     employee_paid = models.DecimalField('Выплачено работнику, PLN', max_digits=14, decimal_places=2, default=0, validators=[MinValueValidator(0)])
     employee_paid_date = models.DateField('Дата выплаты работнику', null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -32,6 +34,14 @@ class Reconciliation(models.Model):
     def __str__(self):
         return f'{self.month:%Y-%m} — {self.supplier}'
 
+    @property
+    def payment_status(self):
+        if self.payment_confirmed_by_owner:
+            return 'Оплачено (подтверждено владельцем)'
+        if self.invoice_amount is not None and self.invoice_amount > 0 and self.received >= self.invoice_amount:
+            return 'Оплачено'
+        return 'Оплата не подтверждена'
+
     def clean(self):
         if self.month and self.month.day != 1:
             raise ValidationError('Укажите первое число месяца.')
@@ -40,6 +50,8 @@ class Reconciliation(models.Model):
         if self.employee_paid and not self.employee_paid_date:
             raise ValidationError('Укажите дату выплаты работнику.')
         if (self.received or self.employee_paid) and self.state != 'CLOSED':
+            raise ValidationError('Сначала завершите сверку.')
+        if self.payment_confirmed_by_owner and self.state != 'CLOSED':
             raise ValidationError('Сначала завершите сверку.')
 
 
@@ -64,7 +76,7 @@ class Row(models.Model):
     supplier_lines = models.JSONField(default=list, blank=True)
     employee_data = models.JSONField(default=dict, blank=True)
     issues = models.JSONField(default=list, blank=True)
-    decision = models.CharField(max_length=12, default='REVIEW', choices=[('PREVIOUS', 'Учтён ранее'), ('REVIEW', 'Проверить'), ('INCLUDE', 'Включить'), ('DIRECT', 'Прямой заказ поставщика'), ('CANCEL', 'Отмена'), ('CARRY', 'Следующий месяц'), ('EXCLUDE', 'Не входит в этот месяц')])
+    decision = models.CharField(max_length=12, default='REVIEW', choices=[('PREVIOUS', 'Учтён ранее'), ('REVIEW', 'Проверить'), ('INCLUDE', 'Включить'), ('DIRECT', 'Прямой заказ поставщика'), ('STATEMENT', 'Согласовано по отчёту без привязки к заказу'), ('CANCEL', 'Отмена'), ('CARRY', 'Следующий месяц'), ('EXCLUDE', 'Не входит в этот месяц')])
     note = models.TextField(blank=True)
     previous_row = models.ForeignKey('self', null=True, blank=True, on_delete=models.PROTECT, related_name='later_rows')
 

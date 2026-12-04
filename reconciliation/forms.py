@@ -43,7 +43,7 @@ class UploadForm(forms.Form):
 class PaymentForm(forms.ModelForm):
     class Meta:
         model = Reconciliation
-        fields = ['invoice_number','invoice_date','invoice_amount','received','received_date','employee_paid','employee_paid_date']
+        fields = ['payment_confirmed_by_owner','invoice_number','invoice_date','invoice_amount','received','received_date','employee_paid','employee_paid_date']
         widgets = {key: forms.DateInput(attrs={'type':'date'}) for key in ('invoice_date','received_date','employee_paid_date')}
 
 

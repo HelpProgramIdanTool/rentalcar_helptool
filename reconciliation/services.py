@@ -58,7 +58,7 @@ def row_net(row, vat, rounded=True):
 
 
 def totals(batch):
-    earlier = {n for n,r in prior_rows(batch).items() if r.decision in ('INCLUDE','DIRECT')}
+    earlier = {n for n,r in prior_rows(batch).items() if r.decision in ('INCLUDE','DIRECT','STATEMENT')}
     net = Decimal(0)
     count = 0
     for row in batch.rows.filter(decision='INCLUDE'):
@@ -144,7 +144,7 @@ def stage(batch, kind, name, content, mapping, rows, actor):
     if kind == 'SUPPLIER':
         for item in batch.rows.exclude(supplier_lines=[]):
             item.supplier_lines = []
-            if item.decision in ('INCLUDE','DIRECT'):
+            if item.decision in ('INCLUDE','DIRECT','STATEMENT'):
                 item.decision = 'REVIEW'
             item.save()
     if kind == 'EMPLOYEE':
@@ -199,7 +199,7 @@ def stage(batch, kind, name, content, mapping, rows, actor):
         previous = history.get(identifier(number))
         if previous:
             row.previous_row = previous
-            if previous.decision in ('INCLUDE','DIRECT'):
+            if previous.decision in ('INCLUDE','DIRECT','STATEMENT'):
                 row.decision = 'REVIEW' if row.supplier_lines else 'PREVIOUS'
                 row.note = f'Previously reconciled: {previous.reconciliation.month:%Y-%m}. Excluded from new commission.'
                 if row.supplier_lines:
@@ -313,9 +313,9 @@ def decide(batch, row_id, decision, note, actor, booking_id=None, corrected_numb
     if decision not in dict(Row._meta.get_field('decision').choices):
         raise ValidationError('Неизвестное решение.')
     previous = prior_rows(batch).get(identifier(row.number))
-    if decision in ('INCLUDE','DIRECT') and previous and previous.decision in ('INCLUDE','DIRECT'):
+    if decision in ('INCLUDE','DIRECT','STATEMENT') and previous and previous.decision in ('INCLUDE','DIRECT','STATEMENT'):
         raise ValidationError('Этот заказ уже учтён ранее. Повторную сумму нельзя включить как новый заказ; нужна отдельная проверка корректировки.')
-    if decision=='PREVIOUS' and (not previous or previous.decision not in ('INCLUDE','DIRECT')):
+    if decision=='PREVIOUS' and (not previous or previous.decision not in ('INCLUDE','DIRECT','STATEMENT')):
         raise ValidationError('Нет подтверждённой предыдущей сверки для этого номера.')
     if booking_id:
         booking = Booking.objects.get(pk=booking_id, supplier=batch.supplier)
@@ -350,12 +350,14 @@ def close(batch, actor):
     history = prior_rows(batch)
     for row in batch.rows.select_related('booking'):
         previous = history.get(identifier(row.number))
-        if row.decision in ('INCLUDE','DIRECT') and previous and previous.decision in ('INCLUDE','DIRECT'):
+        if row.decision in ('INCLUDE','DIRECT','STATEMENT') and previous and previous.decision in ('INCLUDE','DIRECT','STATEMENT'):
             raise ValidationError(f'{row.number} уже учтён ранее. Разберите повторное начисление.')
-        if row.decision=='PREVIOUS' and (not previous or previous.decision not in ('INCLUDE','DIRECT')):
+        if row.decision=='PREVIOUS' and (not previous or previous.decision not in ('INCLUDE','DIRECT','STATEMENT')):
             raise ValidationError(f'История {row.number} изменилась; проверьте прежнюю сверку.')
         if row.decision == 'DIRECT' and (not is_direct(batch,row.supplier_lines) or row_net(row,batch.vat) is None):
             raise ValidationError(f'Проверьте правило прямого заказа {row.number}.')
+        if row.decision == 'STATEMENT' and (not row.supplier_lines or not row.note.strip()):
+            raise ValidationError(f'Нужно подтверждение строки отчёта {row.number}.')
         if row.decision == 'INCLUDE' and (not row.booking or not row.supplier_lines or row.booking.status == 'CANCELLED' or row_net(row, batch.vat) is None):
             raise ValidationError(f'Не подтверждён заказ {row.number}.')
         if row.decision == 'CANCEL':
@@ -428,6 +430,7 @@ def workbook(snapshot):
 def checkpoint(batch, actor, reason):
     calculation = totals(batch)
     summary = {'Period': str(batch.month), 'Supplier': str(batch.supplier), 'State': batch.state,
+        'Payment confirmed by owner': batch.payment_confirmed_by_owner,
         'Direct supplier orders':calculation['direct_orders'], 'Direct supplier net':str(calculation['direct_net']), 'My direct commission':str(calculation['direct_commission']), 'Direct commission rate (%)':str(batch.direct_rate),
         'Employee rate (%)': str(batch.rate), 'VAT (%)': str(batch.vat) if batch.vat is not None else '',
         'Employee net turnover': str(calculation['net']), 'Employee commission': str(calculation['commission']),

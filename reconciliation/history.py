@@ -13,8 +13,8 @@ def prior_rows(batch):
     result = {}
     for row in Row.objects.filter(reconciliation__supplier=batch.supplier,
             reconciliation__month__lt=batch.month,
-            decision__in=['INCLUDE','DIRECT','CANCEL','CARRY']).select_related('reconciliation').order_by('-reconciliation__month','-pk'):
-        if row.decision in ('INCLUDE','DIRECT') and not row.supplier_lines:
+            decision__in=['INCLUDE','DIRECT','STATEMENT','CANCEL','CARRY']).select_related('reconciliation').order_by('-reconciliation__month','-pk'):
+        if row.decision in ('INCLUDE','DIRECT','STATEMENT') and not row.supplier_lines:
             continue
         result.setdefault(identifier(row.number),row)
     return result
@@ -40,7 +40,7 @@ def annotate_own(upload, batch):
             continue
         previous = history[number]
         period = previous.reconciliation.month.strftime('%Y-%m')
-        if previous.decision in ('INCLUDE','DIRECT'):
+        if previous.decision in ('INCLUDE','DIRECT','STATEMENT'):
             message=f'Reconciled: {period}. Do not count again. Invoice payment tracked separately.'
             fill='FFFF00'
         elif previous.decision=='CANCEL':

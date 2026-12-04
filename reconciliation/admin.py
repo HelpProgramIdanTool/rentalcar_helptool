@@ -64,6 +64,8 @@ class ReconciliationAdmin(admin.ModelAdmin):
 
     @admin.display(description='Оплачено мне')
     def incoming(self, obj):
+        if obj.payment_confirmed_by_owner:
+            return obj.payment_status
         if obj.invoice_amount is None:
             return 'Фактура не внесена'
         return 'Оплачено' if obj.received >= obj.invoice_amount else f'{obj.received} / {obj.invoice_amount}'
@@ -153,7 +155,7 @@ class ReconciliationAdmin(admin.ModelAdmin):
                         raise ValidationError('Укажите причину исправления.')
                     with transaction.atomic():
                         batch = Reconciliation.objects.select_for_update().get(pk=pk)
-                        if batch.received or batch.employee_paid:
+                        if batch.received or batch.employee_paid or batch.payment_confirmed_by_owner:
                             raise ValidationError('Есть платежи. Исправление оплаченной сверки требует отдельной корректировки; суммы не будут переписаны.')
                         batch.state = 'DRAFT'
                         batch.save()
