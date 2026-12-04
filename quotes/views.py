@@ -680,6 +680,7 @@ def _quote_preview_context(quote, *, is_email=False):
         "rental_country_caption": country.localized_names.get(quote.language+'_label', '') if country else '',
         "pickup_location": pickup_location, "return_location": return_location,
         "is_email": is_email,
+        "price_guarantee": presentation.get("price_guarantee", "").replace("{days}", str(quote.validity_days)),
         "is_english": is_english,
         "is_russian": is_russian, "is_polish": is_polish, "is_localized": is_russian or is_polish, "is_ltr": is_english or is_russian or is_polish,
         "offer_labels": presentation.get("labels", {}),

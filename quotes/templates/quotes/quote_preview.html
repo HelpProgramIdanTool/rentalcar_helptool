@@ -25,7 +25,7 @@
   {% include "quotes/offer_navigation.html" %}
   {% if can_change_validity %}
   <form method="post" action="{% url 'quotes:quote_validity' quote.quote_number %}" dir="ltr" style="display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:12px;background:#fff;border:1px solid #dce5f0;border-radius:10px;margin-bottom:12px;font-size:14px">
-    {% csrf_token %}<label for="offer-validity">Срок действия оферты</label>
+    {% csrf_token %}<label for="offer-validity">Срок гарантии цены для клиента</label>
     <select id="offer-validity" name="validity_days" style="padding:8px">
       <option value="7" {% if quote.validity_days == 7 %}selected{% endif %}>7 дней</option>
       <option value="10" {% if quote.validity_days == 10 %}selected{% endif %}>10 дней</option>
@@ -39,6 +39,7 @@
   {% endif %}
   <section class="card top" style="text-align:{% if is_ltr %}left{% else %}right{% endif %};background:#ffffff;padding:{% if is_email %}16px{% else %}28px{% endif %};border-radius:16px;margin-bottom:20px;border:1px solid #dce5f0;border-top:6px solid #245fc7">
     <table class="offer-reference" role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width:100%;background:#163960;border-radius:10px;margin:0 0 20px"><tr><td style="padding:16px;text-align:{% if is_ltr %}left{% else %}right{% endif %};color:#ffffff;font-family:Arial,sans-serif;font-size:18px;font-weight:bold">{% if is_english %}Offer{% elif is_localized %}{{ offer_labels.offer }}{% else %}הצעת מחיר מספר{% endif %} <strong dir="ltr" style="display:inline-block;direction:ltr;background:#ffe477;color:#163960;padding:6px 12px;border-radius:6px;font-size:22px;font-weight:800;line-height:1.3">{{ quote.quote_number }}</strong></td></tr></table>
+    {% if price_guarantee %}<p class="price-guarantee" style="padding:12px 16px;background:#edf4ff;border:1px solid #c9daf5;border-radius:8px;font-weight:bold">{{ price_guarantee }}</p>{% endif %}
     {% for block in introduction_blocks %}
     {% if block.block_key == 'IMPORTANT' %}
     <table class="important-notice" role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width:100%;table-layout:fixed;margin:20px 0 24px;border:2px solid #b87912;border-radius:12px;background:#fff3ce;color:#332400"><tr><td style="padding:18px 16px;overflow-wrap:anywhere">

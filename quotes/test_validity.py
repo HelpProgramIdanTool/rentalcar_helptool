@@ -4,12 +4,26 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
+from django.template.loader import render_to_string
 
 from customers.models import Customer
-from .models import Quote
+from .models import Quote, QuoteTemplate
+from .views import _quote_preview_context
 
 
 class OfferValidityTests(TestCase):
+    def test_customer_price_guarantee_uses_database_wording_and_selected_days(self):
+        QuoteTemplate.objects.update_or_create(language='English', defaults={
+            'is_active': True, 'presentation': {'price_guarantee': 'TEST-PRICE held for {days} days.'}})
+        self.quote.language = 'English'
+        for days in (7, 10, 14):
+            self.quote.validity_days = days
+            for email in (False, True):
+                context = _quote_preview_context(self.quote, is_email=email)
+                expected = f'TEST-PRICE held for {days} days.'
+                self.assertIn(expected, render_to_string('quotes/quote_preview.html', context))
+                self.assertIn(expected, render_to_string('quotes/quote_email.txt', context))
+
     def setUp(self):
         self.owner = get_user_model().objects.create_superuser('owner', password='test')
         self.agent = get_user_model().objects.create_user('agent', password='test')
