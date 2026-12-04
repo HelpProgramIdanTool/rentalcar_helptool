@@ -204,6 +204,18 @@ class PricePreviewTests(TestCase):
         context=_quote_preview_context(self.quote,is_email=True)
         self.assertNotIn('TEST-AGE-BADGE',render_to_string('quotes/quote_preview.html',context))
 
+    def test_supplier_badge_is_visible_in_each_offer_language(self):
+        self.supplier.offer_badges = {language: [f'TEST-BADGE-{language}']
+            for language in ('Hebrew', 'English', 'Russian', 'Polish')}
+        self.supplier.save(update_fields=['offer_badges'])
+        QuoteOption.objects.create(quote=self.quote,supplier=self.supplier,vehicle_group=self.group,
+            comparison_class=self.comparison,total_price_gross=428,supplier_name_snapshot='TEST-SUPPLIER')
+        for language in self.supplier.offer_badges:
+            self.quote.language = language
+            context = _quote_preview_context(self.quote, is_email=True)
+            for template in ('quotes/quote_preview.html', 'quotes/quote_email.txt'):
+                self.assertIn(f'TEST-BADGE-{language}', render_to_string(template, context))
+
     def test_english_route_and_vehicle_details_use_translations_and_supplier_badges(self):
         self.quote.language = 'English'
         self.quote.return_address = 'כתובת המלון שלכם'
