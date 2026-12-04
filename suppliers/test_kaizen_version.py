@@ -12,6 +12,14 @@ from bookings.tariff_protection import within_guarantee, protected_booking_tarif
 
 
 class ComfortParserTests(SimpleTestCase):
+    def test_management_command_accepts_tariff_version_without_conflicting_with_django(self):
+        from suppliers.management.commands.import_kaizen_price_list import Command
+        parser = Command().create_parser('manage.py', 'import_kaizen_price_list')
+        args = parser.parse_args(['invented.xlsx', '--price-list-version', 'TEST',
+            '--effective-from', '2026-12-04'])
+        self.assertEqual(args.price_list_version, 'TEST')
+        self.assertEqual(args.effective_from, date(2026,12,4))
+
     def test_sections_are_found_after_rows_move_and_uninsured_rates_are_ignored(self):
         def row(*values):
             return list(values) + [None] * (10-len(values))

@@ -16,7 +16,7 @@ class Command(BaseCommand):
         parser.add_argument('source', nargs='?')
         parser.add_argument('--payload', help='Compressed private JSON, for server transfer')
         parser.add_argument('--supplier-id', type=int)
-        parser.add_argument('--version', required=True)
+        parser.add_argument('--price-list-version', required=True)
         parser.add_argument('--effective-from', type=date.fromisoformat, required=True)
         parser.add_argument('--apply', action='store_true')
 
@@ -34,7 +34,7 @@ class Command(BaseCommand):
         if not options['apply']:
             self.stdout.write('Preview only; nothing saved')
             return
-        results = apply_price_list(payload, supplier=supplier, version=options['version'],
+        results = apply_price_list(payload, supplier=supplier, version=options['price_list_version'],
             effective_from=options['effective_from'], source_file=Path(options['source']).name if options['source'] else 'Private owner-supplied workbook')
         for price_list, count in results:
             self.stdout.write(self.style.SUCCESS(f'{price_list.version}: {count} rates saved'))
