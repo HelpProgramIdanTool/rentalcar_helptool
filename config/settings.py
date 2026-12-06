@@ -136,6 +136,7 @@ MEDIA_ROOT = BASE_DIR / 'private_uploads'
 
 # The operator-facing pages use the same secure login as Django Admin.
 LOGIN_URL = '/admin/login/'
+CSRF_FAILURE_VIEW = 'quotes.customer_booking.csrf_failure'
 
 
 # Email

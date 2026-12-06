@@ -96,12 +96,31 @@ class DetailsForm(forms.Form):
         for index in range(1, min(quote.driver_count, 20) + 1):
             name = ' '.join(filter(None, [quote.customer.first_name, quote.customer.last_name])) if index == 1 else ''
             self.fields[f'driver_{index}_name'] = forms.CharField(label=f'{index}. {labels["name"]}', max_length=200, initial=name)
-            self.fields[f'driver_{index}_age'] = forms.IntegerField(label=f'{index}. {labels["age"]}', min_value=18, max_value=100)
-            self.fields[f'driver_{index}_license_months'] = forms.IntegerField(label=f'{index}. {labels["months"]}', min_value=0, max_value=1019)
+            rows = (quote.driver_requirements or {}).get('drivers', [])
+            known = rows[index - 1] if index <= len(rows) else {}
+            try:
+                legacy_count = int(quote.extra_requests.get('YOUNG_DRIVER', 0) or 0)
+            except (TypeError, ValueError):
+                legacy_count = int(bool(quote.extra_requests.get('YOUNG_DRIVER')))
+            if not rows and quote.driver_requirements.get('exception'):
+                legacy_count = max(legacy_count, 1)
+            initial_marked = bool(known) or index <= legacy_count
+            flag = f'driver_{index}_young'
+            self.fields[flag] = forms.BooleanField(label=labels.get('driver_exception', labels['profile_error']),
+                required=False, initial=initial_marked, widget=forms.CheckboxInput(attrs={'data-driver-exception': ''}))
+            marked = self.fields[flag].to_python(self.data.get(flag)) if self.is_bound else initial_marked
+            self.fields[f'driver_{index}_age'] = forms.IntegerField(label=labels['age'], min_value=18, max_value=100,
+                required=marked, disabled=not marked, initial=known.get('age'))
+            self.fields[f'driver_{index}_license_months'] = forms.IntegerField(label=labels['months'], min_value=0, max_value=1019,
+                required=marked, disabled=not marked, initial=known.get('license_months'))
         self.fields['consent'] = forms.BooleanField(label=labels['consent'])
         for field in self.fields.values():
             for code in ('required', 'invalid', 'min_value', 'max_value', 'max_length'):
                 field.error_messages[code] = labels['invalid']
+        self.contact_fields = [self[key] for key in ('phone','address','postcode','flight','pickup_address','return_address') if key in self.fields]
+        self.driver_groups = [{'name': self[f'driver_{i}_name'], 'flag': self[f'driver_{i}_young'],
+            'age': self[f'driver_{i}_age'], 'months': self[f'driver_{i}_license_months'],
+            'marked': bool(self[f'driver_{i}_young'].value())} for i in range(1,min(quote.driver_count,20)+1)]
 
     def clean(self):
         data = super().clean()
@@ -118,7 +137,19 @@ class DetailsForm(forms.Form):
             if data.get(side, '').strip().casefold() in placeholders:
                 self.add_error(side, self.labels['address_error'])
         from config.driver_eligibility import validate_driver_profile
+        known_rows = (self.quote.driver_requirements or {}).get('drivers', [])
+        try:
+            known_count = int(self.quote.extra_requests.get('YOUNG_DRIVER', 0) or 0)
+        except (TypeError, ValueError):
+            known_count = int(bool(self.quote.extra_requests.get('YOUNG_DRIVER')))
+        known_count = max(len(known_rows), known_count, int(bool(self.quote.driver_requirements.get('exception'))))
+        marked_count = sum(bool(data.get(f'driver_{i}_young')) for i in range(1, min(self.quote.driver_count, 20) + 1))
+        if marked_count < known_count:
+            raise forms.ValidationError(self.labels['invalid'])
         for index in range(1, min(self.quote.driver_count, 20) + 1):
+            if not data.get(f'driver_{index}_young'):
+                data[f'driver_{index}_age'] = data[f'driver_{index}_license_months'] = None
+                continue
             age, months = data.get(f'driver_{index}_age'), data.get(f'driver_{index}_license_months')
             if age is not None and months is not None:
                 try:
@@ -134,6 +165,13 @@ def validated_calculation(option, details):
     quote = option.quote
     supplier = option.supplier
     for index in range(1, quote.driver_count + 1):
+        if not details.get(f'driver_{index}_young'):
+            # The unchecked declaration establishes only the standard profile.
+            # Stricter or missing supplier limits need the operator's review.
+            if (supplier.minimum_driver_age is None or supplier.minimum_license_months is None
+                    or supplier.minimum_driver_age > 24 or supplier.minimum_license_months > 12):
+                raise forms.ValidationError('Driver requirements need review')
+            continue
         if (supplier.minimum_driver_age is None or supplier.minimum_license_months is None
                 or details[f'driver_{index}_age'] < supplier.minimum_driver_age
                 or details[f'driver_{index}_license_months'] < supplier.minimum_license_months):
@@ -143,12 +181,14 @@ def validated_calculation(option, details):
         # Never dispatch a request with missing safety-seat details.
         raise forms.ValidationError('Child seat details need review')
     raw = _quote_form_initial(quote)
-    raw.update(vehicle_group=option.vehicle_group_id, driver_detail_mode='all',
+    raw.update(vehicle_group=option.vehicle_group_id, driver_detail_mode='conditional',
         full_name=details['driver_1_name'], phone_1=details['phone'],
         address=details['address'] + ', ' + details['postcode'], flight_number=details.get('flight', ''),
         manual_adjustment_label=option.manual_adjustment_label,
         manual_adjustment_amount=option.manual_adjustment_amount or '')
     raw.update({k: v for k, v in details.items() if k.startswith('driver_') or k in ('pickup_address', 'return_address')})
+    from config.driver_fees import YOUNG_DRIVER_CODES
+    raw['extra_choices'] = [code for code in raw['extra_choices'] if code not in YOUNG_DRIVER_CODES]
     # Do not let the public request alter prices, dates, services, agents or quantities.
     bound = QueryDict(mutable=True)
     for key, value in raw.items():
@@ -313,6 +353,40 @@ def customer_booking(request, token, option_id):
         'contact_email': cfg.owner_email, 'mailto': mailto, 'return_url': request.path,
         'rtl': quote.language == 'Hebrew', 'booking': link.booking if link.booking_id else None})
     response['X-Robots-Tag'] = 'noindex, nofollow, noarchive'
-    response['Referrer-Policy'] = 'no-referrer'
-    response['Content-Security-Policy'] = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+    response['Referrer-Policy'] = 'same-origin'
+    response['Content-Security-Policy'] = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+    return response
+
+
+@never_cache
+def csrf_failure(request, reason=''):
+    """Show a safe, explicit retry form; never process a rejected submission."""
+    from django.views.csrf import csrf_failure as default_failure
+    match = getattr(request, 'resolver_match', None)
+    if not match or match.url_name != 'customer_booking':
+        return default_failure(request, reason=reason)
+    cfg = config()
+    token = match.kwargs.get('token', '')
+    if not cfg or not cfg.enabled or not re.fullmatch(r'[0-9a-f]{64}', token):
+        return default_failure(request, reason=reason)
+    link = CustomerBookingLink.objects.select_related('quote__customer').filter(
+        token_digest=hashlib.sha256(token.encode()).hexdigest(), revoked=False).first()
+    if not link or not hmac.compare_digest(token, secret(link)):
+        return default_failure(request, reason=reason)
+    q = link.quote
+    labels = cfg.wording.get(q.language)
+    option = q.options.filter(pk=match.kwargs.get('option_id'), is_included=True).first()
+    if not labels or not option:
+        return default_failure(request, reason=reason)
+    # Binding only renders the submitted values with escaping. It neither
+    # creates an order nor invokes the public POST handler.
+    form = DetailsForm(request.POST, quote=q, labels=labels)
+    status = ('sent' if link.state == 'SENT' else 'pending') if link.booking_id else 'csrf_error'
+    response = render(request, 'quotes/customer_booking.html', {'labels': labels, 'form': form,
+        'quote': q, 'option': option, 'status': status, 'contact_mode': False,
+        'manual': request.path + '?mode=email#manual-contact', 'rtl': q.language == 'Hebrew',
+        'booking': link.booking if link.booking_id else None}, status=403)
+    response['Referrer-Policy'] = 'same-origin'
+    response['X-Robots-Tag'] = 'noindex, nofollow, noarchive'
+    response['Content-Security-Policy'] = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
     return response

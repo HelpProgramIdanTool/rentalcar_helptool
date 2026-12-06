@@ -222,14 +222,14 @@ class FirstInquiryForm(forms.Form):
         configure_modes(self)
         if 'rental_country' in self.fields:
             self.fields['rental_country'].choices=[(code, _(name)) for code, name in RentalCountry.objects.filter(is_active=True).values_list('code','name')]
-        cities = list(OfferCity.objects.filter(is_active=True))
+        all_cities = list(OfferCity.objects.all())
+        cities = [city for city in all_cities if city.is_active]
         from .country_rules import country_code
         countries = list(RentalCountry.objects.all())
         country_names = {country.code: country.name for country in countries}
         self.city_countries = {city.name: str(_(country_names.get(country_code(city.country, countries=countries), city.country))) for city in cities}
-        configured_names = {city.name for city in cities}
-        city_choices = [item for item in self.CITY_CHOICES if item[0] not in configured_names]
-        city_choices += [(city.name, city.label) for city in cities]
+        from .location_catalog import city_choices as handover_city_choices
+        city_choices = handover_city_choices(self.CITY_CHOICES, all_cities)
         for name in ("pickup_city", "return_city"):
             self.fields[name].choices = city_choices
         self.foreign_city_names = [city.name for city in cities

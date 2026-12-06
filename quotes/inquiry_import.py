@@ -143,7 +143,7 @@ def _parse_customer_email(text, raw):
     return data, requirements, warnings
 
 
-def _parse_other_site(text, raw):
+def _parse_other_site(text, raw, city_names=None):
     """Adapt the flat website form; identify fields by labels, never their order."""
     fields = {}
     key = None
@@ -171,7 +171,7 @@ def _parse_other_site(text, raw):
                            'שעה: ' + (parts[1] if len(parts) > 1 else '')])
     category = fields.get('מאפיין סוג', '')
     normalized.extend(['קבוצות רכב שנבחרו:', '- ' + category] if category else [])
-    data, requirements, warnings = parse_inquiry('\n'.join(normalized))
+    data, requirements, warnings = parse_inquiry('\n'.join(normalized), city_names=city_names)
     data['customer_notes'] = raw
     for side, label in (
         ('pickup', 'יש להקליד את ההערות לגבי קבלת הרכב'),
@@ -189,8 +189,8 @@ def _parse_other_site(text, raw):
     return data, requirements, warnings
 
 
-def parse_inquiry(raw):
-    data, requirements, warnings = _parse_inquiry(raw)
+def parse_inquiry(raw, *, city_names=None):
+    data, requirements, warnings = _parse_inquiry(raw, city_names=city_names)
     rows = re.findall(r'Driver \d+ requirements: age (\d+) years; licence experience (\d+) months', html.unescape(raw))
     if rows:
         from config.driver_eligibility import validate_driver_details
@@ -200,12 +200,12 @@ def parse_inquiry(raw):
     return data, requirements, warnings
 
 
-def _parse_inquiry(raw):
+def _parse_inquiry(raw, city_names=None):
     text = html.unescape(raw).replace("\\", "").replace("\u00a0", " ")
     # Pasted mail may contain Markdown links instead of plain contact values.
     text = re.sub(r"\[([^\]\n]+)\]\([^\n)]*\)", r"\1", text)
     if 'תאריך קבלת הרכב:' in text and 'שם ושם המשפחה:' in text:
-        return _parse_other_site(text, raw)
+        return _parse_other_site(text, raw, city_names=city_names)
     if "קבלת הרכב" not in text and "מספר פנייה" not in text:
         return parse_free_text_inquiry(raw)
     lines = [line.strip().strip("*").strip() for line in text.splitlines()]
@@ -231,7 +231,7 @@ def _parse_inquiry(raw):
     for side in ("pickup", "return"):
         city = sections.get((side, "עיר"), "")
         mapped_city = cities.get(city, city)
-        known_cities = {"Warszawa", "Kraków", "Katowice", "Gdańsk", "Lublin", "Łódź", "Modlin", "Olsztyn", "Poznań", "Rzeszów", "Szczecin", "Wrocław", "Radom", "Bydgoszcz", "Prague", "Pardubice"}
+        known_cities = set(city_names) if city_names is not None else set(dict(FirstInquiryForm.CITY_CHOICES))
         if mapped_city and mapped_city not in known_cities:
             data[f"{side}_city"] = "OTHER"
             data[f"{side}_other_city"] = mapped_city
@@ -395,12 +395,12 @@ def import_inquiry(request):
     raw = request.POST.get("text", "").strip()
     if not raw or len(raw) > 30000:
         return JsonResponse({"error": "Вставьте заявку (до 30 000 символов)."}, status=400)
-    data, requirements, warnings = parse_inquiry(raw)
+    form = FirstInquiryForm()
+    data, requirements, warnings = parse_inquiry(raw, city_names=dict(form.fields['pickup_city'].choices))
     structured = "מספר נוסעים כולל הנהג" in raw and "קבלת הרכב" in raw
     structured = structured or ('תאריך קבלת הרכב:' in raw and 'שם ושם המשפחה:' in raw)
     if not structured and not any(data.get(name) for name in ("pickup_date", "return_date", "pickup_city", "return_city")):
         return JsonResponse({"error": "Не удалось уверенно распознать даты или город. Существующие поля сохранены."}, status=400)
-    form = FirstInquiryForm()
     groups = []
     if structured:
         from suppliers.form_categories import category_map

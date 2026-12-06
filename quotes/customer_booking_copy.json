@@ -1,5 +1,11 @@
 {
   "English": {
+    "locations": {
+      "choose": "Choose a city", "other": "Other location / country",
+      "details": "City, country and location details", "unavailable": "Location choices are temporarily unavailable. Please reload this page.",
+      "invalid": "Please go back, reload the form and choose the collection and return locations from the lists. For another location choose Other location and enter the details.",
+      "AIRPORT": "Airport", "ADDRESS": "Delivery to your hotel / address", "CITY_BRANCH": "City branch"
+    },
     "title": "Book your chosen option",
     "intro": "Choose an option and complete your request online. Prefer me to handle it? Reply to this email with the chosen option number. You only need to use one method. Your booking is confirmed only after the rental company approves it and issues a voucher.",
     "button": "I choose this offer and want to book",
@@ -31,11 +37,19 @@
     "address_error": "Enter the actual hotel name and address instead of the example text.",
     "latin_error": "Enter the full name or address in Latin characters.",
     "profile_error": "Check the driver's age and licence experience.",
+    "driver_exception": "This driver is under 24 or has held a driving licence for less than 12 months.",
+    "csrf_error": "The form submission could not be verified. No request was sent to the rental company. Your entered details are shown below; check them and submit again.",
     "phone_error": "Enter a complete telephone number including country code.",
     "flight_error": "Enter a valid arrival flight number.",
     "total": "Total", "deposit": "Deposit", "pickup": "Collection", "return": "Return"
   },
   "Hebrew": {
+    "locations": {
+      "choose": "בחרו עיר", "other": "מקום אחר / מדינה אחרת",
+      "details": "עיר, מדינה ופרטי המקום", "unavailable": "רשימת המקומות אינה זמינה כרגע. יש לטעון מחדש את הדף.",
+      "invalid": "חזרו לטופס, טענו אותו מחדש ובחרו מקום קבלה והחזרה מהרשימות. למקום אחר בחרו באפשרות מקום אחר ומלאו את הפרטים.",
+      "AIRPORT": "שדה תעופה", "ADDRESS": "מסירה במלון / בכתובת שלכם", "CITY_BRANCH": "סניף בעיר"
+    },
     "title": "הזמנת האפשרות שבחרתם",
     "intro": "בחרו אפשרות ולחצו על כפתור ההזמנה כדי לבדוק את הפרטים ולהשלים את הבקשה אונליין. מעדיפים שאטפל בהזמנה עבורכם? השיבו למייל וציינו את מספר האפשרות שבחרתם. מספיק להשתמש בדרך אחת. ההזמנה סופית רק לאחר אישור חברת ההשכרה וקבלת ואוצ׳ר.",
     "button": "אני בוחר בהצעה הזו ורוצה להזמין",
@@ -67,6 +81,8 @@
     "address_error": "יש למלא את שם המלון וכתובתו בפועל, במקום טקסט הדוגמה.",
     "latin_error": "יש למלא שם מלא או כתובת באותיות לטיניות.",
     "profile_error": "בדקו את גיל הנהג ואת ותק הרישיון.",
+    "driver_exception": "הנהג צעיר מגיל 24 או בעל רישיון פחות מ־12 חודשים.",
+    "csrf_error": "לא ניתן היה לאמת את שליחת הטופס. הבקשה לא נשלחה לחברת ההשכרה. הפרטים שהקלדתם מופיעים למטה; בדקו אותם ושלחו שוב.",
     "phone_error": "יש למלא מספר טלפון מלא כולל קידומת מדינה.",
     "flight_error": "יש למלא מספר טיסת הגעה תקין.",
     "total": "מחיר כולל", "deposit": "פיקדון", "pickup": "קבלת הרכב", "return": "החזרת הרכב"

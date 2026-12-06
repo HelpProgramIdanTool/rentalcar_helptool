@@ -19,12 +19,13 @@ class ProfileValidationTests(SimpleTestCase):
         from types import SimpleNamespace
         labels=json.loads(Path('quotes/customer_booking_copy.json').read_text(encoding='utf-8'))['English']
         quote=SimpleNamespace(customer=SimpleNamespace(first_name='TEST',last_name='DRIVER',phone_1='',address=''),
-            pickup_address='',return_address='',pickup_service='CITY_BRANCH',return_service='CITY_BRANCH',driver_count=1)
+            pickup_address='',return_address='',pickup_service='CITY_BRANCH',return_service='CITY_BRANCH',driver_count=1,
+            driver_requirements={},extra_requests={})
         data=dict(phone='+48123456789',address='100 TEST STREET',postcode='10000',driver_1_name='TEST DRIVER',
                   driver_1_age=30,driver_1_license_months=120,consent='on')
         self.assertTrue(DetailsForm(data,quote=quote,labels=labels).is_valid())
         for field,value in [('phone','123'),('driver_1_name','TEST'),('driver_1_license_months',500)]:
-            form=DetailsForm({**data,field:value},quote=quote,labels=labels)
+            form=DetailsForm({**data,field:value,'driver_1_young':'on'},quote=quote,labels=labels)
             self.assertFalse(form.is_valid(),field)
             self.assertIn(field,form.errors)
 
@@ -71,10 +72,55 @@ class CustomerBookingTests(TestCase):
         response=self.client.get(self.public_url)
         self.assertEqual(response.status_code,200)
         self.assertIn('no-store',response['Cache-Control'])
-        self.assertEqual(response['Referrer-Policy'],'no-referrer')
+        self.assertEqual(response['Referrer-Policy'],'same-origin')
         self.assertIn('noindex',response['X-Robots-Tag'])
         self.assertFalse(Booking.objects.exists())
         self.assertEqual(len(mail.outbox),0)
+
+    def test_normal_driver_needs_no_age_or_licence_months_and_one_action(self):
+        response=self.client.get(self.public_url)
+        self.assertContains(response,'type="submit"',count=1)
+        data={k:v for k,v in self.public_data.items() if not k.endswith(('_age','_license_months'))}
+        self.assertEqual(self.client.post(self.public_url,data).status_code,302)
+        self.assertEqual(len(mail.outbox),1)
+
+    def test_marked_driver_requires_age_and_licence_months(self):
+        data={k:v for k,v in self.public_data.items() if not k.endswith(('_age','_license_months'))}
+        form=DetailsForm({**data,'driver_1_young':'on'},quote=self.quote,labels=self.cfg.wording['English'])
+        self.assertFalse(form.is_valid())
+        self.assertIn('driver_1_age',form.errors)
+        self.assertIn('driver_1_license_months',form.errors)
+
+    def test_existing_exception_cannot_be_removed_from_customer_submission(self):
+        self.quote.driver_requirements={'exception':True,'drivers':[{'age':22,'license_months':30}]}
+        form=DetailsForm(self.public_data,quote=self.quote,labels=self.cfg.wording['English'])
+        self.assertFalse(form.is_valid())
+        self.assertIn('__all__',form.errors)
+
+    def test_stricter_supplier_limits_require_manual_review_without_sending(self):
+        self.supplier.minimum_driver_age=25
+        self.supplier.save()
+        response=self.client.post(self.public_url,self.public_data)
+        self.assertEqual(response.context['status'],'blocked')
+        self.assertFalse(Booking.objects.exists())
+        self.assertEqual(len(mail.outbox),0)
+
+    def test_https_csrf_rejection_preserves_form_and_safe_retry_sends_once(self):
+        client=Client(enforce_csrf_checks=True)
+        page=client.get(self.public_url,secure=True)
+        token=page.context['csrf_token']
+        data={**self.public_data,'csrfmiddlewaretoken':str(token)}
+        rejected=client.post(self.public_url,data,secure=True,HTTP_ORIGIN='null')
+        self.assertEqual(rejected.status_code,403)
+        self.assertContains(rejected,self.cfg.wording['English']['csrf_error'],status_code=403)
+        self.assertContains(rejected,'TEST FIRST',status_code=403)
+        self.assertFalse(Booking.objects.exists())
+        self.assertEqual(len(mail.outbox),0)
+        data['csrfmiddlewaretoken']=str(rejected.context['csrf_token'])
+        accepted=client.post(self.public_url,data,secure=True,HTTP_ORIGIN='https://testserver')
+        self.assertEqual(accepted.status_code,302)
+        self.assertEqual(Booking.objects.count(),1)
+        self.assertEqual(len(mail.outbox),1)
 
     def test_invalid_missing_fields_do_not_progress_or_send(self):
         response=self.client.post(self.public_url,{'driver_1_name':'BAD'})

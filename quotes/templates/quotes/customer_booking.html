@@ -1,7 +1,8 @@
-<!doctype html>
+{% load static %}<!doctype html>
 <html lang="{% if rtl %}he{% else %}en{% endif %}" dir="{% if rtl %}rtl{% else %}ltr{% endif %}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="same-origin">
+<script src="{% static 'quotes/customer_booking.js' %}?v=20261206-4" defer></script>
 <title>{{ labels.title }}</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#163247;background:#f4f7fa;font:1.25rem/1.6 Arial,sans-serif}
@@ -9,6 +10,7 @@ main{max-width:900px;margin:auto;padding:24px 20px}h1{font-size:1.8rem;line-heig
 .card{background:white;border:1px solid #d5e0e9;border-radius:12px;padding:20px;margin-block:16px}.card p{margin:8px 0}.card h2{font-size:1.35rem;line-height:1.4;margin:0 0 12px}main>p{margin:8px 0}
 label{display:block;font-weight:bold;margin-top:18px}input{font:inherit;width:100%;padding:12px;border:1px solid #899baa;border-radius:6px;min-width:0}
 input[type=checkbox]{width:24px;height:24px;vertical-align:middle}button,.help{display:inline-block;font:inherit;background:#173b5b;color:white;padding:12px 20px;border:0;border-radius:6px;margin-block:12px;cursor:pointer}
+.driver-card{border:1px solid #d5e0e9;border-radius:8px;margin:20px 0;padding:16px;min-width:0}.checkbox-row{display:flex;align-items:flex-start;gap:12px;font-weight:normal}.checkbox-row input{flex:0 0 24px;margin-top:4px}[hidden]{display:none!important}
 .errorlist,.notice{color:#8a1f1f;background:#fff2f2;padding:16px;border-radius:6px}a{color:#08667a;overflow-wrap:anywhere}button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #087c85;outline-offset:3px}bdi{unicode-bidi:isolate}p{overflow-wrap:anywhere}
 </style></head>
 <body><main><h1>{{ labels.title }}</h1><p><bdi>{{ quote.quote_number }}</bdi></p>
@@ -22,7 +24,6 @@ input[type=checkbox]{width:24px;height:24px;vertical-align:middle}button,.help{d
 <p><a href="{{ return_url }}">{{ labels.back }}</a></p>
 </section>
 {% else %}
-{% if not status or status == 'invalid' %}<p><button type="submit" form="customer-details" name="action" value="manual" formnovalidate>{{ labels.manual }}</button></p>{% elif status != 'blocked' %}<p><a href="{{ manual }}">{{ labels.manual }}</a></p>{% endif %}
 {% if status == 'sent' or status == 'pending' %}
 <section class="card"><p>{% if status == 'sent' %}{{ labels.sent }}{% else %}{{ labels.pending }}{% endif %}</p>{% if booking %}<p><bdi>{{ booking.booking_number }}</bdi></p>{% endif %}</section>
 {% else %}
@@ -38,12 +39,19 @@ input[type=checkbox]{width:24px;height:24px;vertical-align:middle}button,.help{d
 {% elif status == 'manual_saved' %}<p class="card">{{ labels.manual_saved }}</p>
 {% else %}
 {% if status == 'invalid' %}<p class="notice" role="alert">{{ labels.invalid }}</p>{% endif %}
+{% if status == 'csrf_error' %}<p class="notice" role="alert">{{ labels.csrf_error }}</p>{% endif %}
 <form method="post" id="customer-details" class="card">{% csrf_token %}
 {{ form.non_field_errors }}
-{% for field in form %}<div>{{ field.label_tag }}{{ field.errors }}{{ field }}</div>{% endfor %}
-<p>{{ labels.review }}</p><button type="submit">{{ labels.send }}</button>
-<button id="manual-help" type="submit" name="action" value="manual" formnovalidate>{{ labels.manual }}</button>
+{% for field in form.contact_fields %}<div>{{ field.label_tag }}{{ field.errors }}{{ field }}</div>{% endfor %}
+{% for driver in form.driver_groups %}<fieldset class="driver-card" data-customer-driver>
+{{ driver.name.label_tag }}{{ driver.name.errors }}{{ driver.name }}
+<label class="checkbox-row">{{ driver.flag }}<span>{{ driver.flag.label }}</span></label>{{ driver.flag.errors }}
+<div data-driver-details {% if not driver.marked %}hidden{% endif %}>{{ driver.age.label_tag }}{{ driver.age.errors }}{{ driver.age }}{{ driver.months.label_tag }}{{ driver.months.errors }}{{ driver.months }}</div>
+</fieldset>{% endfor %}
+<label class="checkbox-row">{{ form.consent }}<span>{{ form.consent.label }}</span></label>{{ form.consent.errors }}
+<button type="submit">{{ labels.send }}</button>
+{% if status == 'invalid' or status == 'csrf_error' %}<button type="submit" name="action" value="manual" formnovalidate>{{ labels.manual }}</button>{% endif %}
 </form>{% endif %}{% endif %}
-<section class="card" {% if status == 'blocked' or status == 'manual_saved' or status == 'sent' or status == 'pending' %}id="manual-help"{% endif %}>{% if status != 'blocked' %}<p>{{ labels.manual_note }}</p>{% endif %}<a class="help" style="color:#fff" href="{{ manual }}">{{ labels.manual }}</a></section>
+{% if status == 'blocked' %}<section class="card"><a class="help" style="color:#fff" href="{{ manual }}">{{ labels.manual }}</a></section>{% endif %}
 {% endif %}
 </main></body></html>

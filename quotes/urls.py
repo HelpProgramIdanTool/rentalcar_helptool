@@ -15,10 +15,12 @@ from .inquiry_import import import_inquiry
 from .price_preview import preview_prices
 from bookings.paste_entry import paste_booking
 from .customer_booking import customer_booking
+from .location_catalog import public_locations
 
 app_name = "quotes"
 
 urlpatterns = [
+    path('public/locations/', public_locations, name='public_locations'),
     path('customer-booking/<str:token>/<int:option_id>/', customer_booking, name='customer_booking'),
     path('statistics/operations/', operations, name='operations'),
     path("statistics/geography/", geography, name="geography"),
