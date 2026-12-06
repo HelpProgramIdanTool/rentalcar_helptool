@@ -25,6 +25,8 @@
 {% endif %}--------------------
 {{ forloop.counter }}. {{ option.supplier_name_snapshot }} — {{ option.display_vehicle_class }}
 {% if option.customer_booking_url %}{{ customer_booking.button }}: {{ option.customer_booking_url }}
+{% if customer_booking.button_hint %}{{ customer_booking.button_hint }}
+{% endif %}
 {% endif %}
 {% for badge in option.supplier_badges %}{{ badge }}
 {% endfor %}{{ option.vehicle_models_snapshot }}

@@ -2,7 +2,8 @@
   "English": {
     "title": "Book your chosen option",
     "intro": "Choose an option and complete your request online. Prefer me to handle it? Reply to this email with the chosen option number. You only need to use one method. Your booking is confirmed only after the rental company approves it and issues a voucher.",
-    "button": "Choose this option and fill in booking details",
+    "button": "I choose this offer and want to book",
+    "button_hint": "Next: complete your details and confirm sending the booking request.",
     "manual_instructions": "Reply to the email containing your offer and state your chosen option. You can also write to the address below and include the offer number. These details can be copied into Gmail or any email service; no installed email app is required. This page does not send an email for you.",
     "email_address": "Email address", "offer_reference": "Offer number",
     "open_mail_app": "Open an email app (optional)", "back": "Back to the selected option",
@@ -37,7 +38,8 @@
   "Hebrew": {
     "title": "הזמנת האפשרות שבחרתם",
     "intro": "בחרו אפשרות ולחצו על כפתור ההזמנה כדי לבדוק את הפרטים ולהשלים את הבקשה אונליין. מעדיפים שאטפל בהזמנה עבורכם? השיבו למייל וציינו את מספר האפשרות שבחרתם. מספיק להשתמש בדרך אחת. ההזמנה סופית רק לאחר אישור חברת ההשכרה וקבלת ואוצ׳ר.",
-    "button": "לבחירת ההצעה ומילוי הפרטים",
+    "button": "אני בוחר בהצעה הזו ורוצה להזמין",
+    "button_hint": "בשלב הבא תמלאו את הפרטים ותאשרו את שליחת בקשת ההזמנה לחברת ההשכרה.",
     "manual_instructions": "השיבו למייל שקיבלתם עם ההצעה וציינו את האפשרות שבחרתם. אפשר גם לכתוב לכתובת שלמטה ולציין את מספר ההצעה. ניתן להעתיק את הפרטים ל־Gmail או לכל שירות דואר אחר, ללא צורך בתוכנת דואר מותקנת. עמוד זה אינו שולח מייל בשמכם.",
     "email_address": "כתובת המייל", "offer_reference": "מספר ההצעה",
     "open_mail_app": "פתיחת תוכנת דואר — לבחירתכם", "back": "חזרה לאפשרות שבחרתם",

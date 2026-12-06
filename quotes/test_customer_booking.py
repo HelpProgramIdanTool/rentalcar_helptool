@@ -311,6 +311,47 @@ class CustomerBookingTests(TestCase):
         self.assertEqual(html.count(self.cfg.wording['English']['intro']),1)
         self.assertFalse(any(b.block_key in ('ORDER_DETAILS','BOOKING_PROCESS') for b in context['blocks']))
 
+    def test_prominent_offer_button_uses_editable_label_and_explains_next_step(self):
+        import os
+        from .views import _quote_preview_context
+        from django.template.loader import render_to_string
+        self.link.delete()
+        for language in ('Hebrew','English'):
+            self.quote.language=language
+            self.quote.save()
+            self.cfg.wording[language]['button']='TEST ACTION FROM DATA'
+            self.cfg.wording[language]['button_hint']='TEST NEXT STEP FROM DATA'
+            self.cfg.save()
+            context=_quote_preview_context(self.quote,is_email=True)
+            html=render_to_string('quotes/quote_preview.html',context)
+            plain=render_to_string('quotes/quote_email.txt',context)
+            self.assertIn('TEST ACTION FROM DATA',html)
+            self.assertIn('TEST NEXT STEP FROM DATA',html)
+            self.assertIn('TEST NEXT STEP FROM DATA',plain)
+            self.assertIn('class="customer-booking-button"',html)
+            self.assertIn('background:#ffce55;color:#132e42',html)
+            self.assertIn('font-size:22px',html)
+            if os.environ.get('CUSTOMER_BOOKING_PREVIEW_DIR'):
+                path=Path(os.environ['CUSTOMER_BOOKING_PREVIEW_DIR'])
+                path.mkdir(parents=True,exist_ok=True)
+                # Show the actual configured default label in the visual sample.
+                wording=json.loads(Path('quotes/customer_booking_copy.json').read_text(encoding='utf-8'))[language]
+                html=html.replace('TEST ACTION FROM DATA',wording['button']).replace('TEST NEXT STEP FROM DATA',wording['button_hint'])
+                (path/(language+'-offer.html')).write_text(html,encoding='utf-8')
+
+    def test_button_migration_updates_old_defaults_and_preserves_custom_labels(self):
+        import importlib
+        from django.apps import apps
+        migration=importlib.import_module('quotes.migrations.0039_customer_booking_button')
+        self.cfg.wording['Hebrew']['button']='להזמנת אפשרות זו'
+        self.cfg.wording['English']['button']='CUSTOM LABEL'
+        self.cfg.save()
+        migration.update_button(apps,None)
+        self.cfg.refresh_from_db()
+        self.assertEqual(self.cfg.wording['Hebrew']['button'],migration.BUTTONS['Hebrew']['button'])
+        self.assertEqual(self.cfg.wording['English']['button'],'CUSTOM LABEL')
+        self.assertTrue(self.cfg.enabled)
+
     def test_customer_text_is_read_from_editable_configuration_and_render_preview(self):
         import os
         for language in ('English','Hebrew'):
