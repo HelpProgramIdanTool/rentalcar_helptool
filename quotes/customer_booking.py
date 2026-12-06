@@ -81,6 +81,10 @@ class DetailsForm(forms.Form):
         super().__init__(*args, **kwargs)
         initial = {'phone': quote.customer.phone_1, 'address': quote.customer.address,
                    'pickup_address': quote.pickup_address, 'return_address': quote.return_address}
+        placeholders = {value.strip().casefold() for value in labels.get('address_placeholders', [])}
+        for side in ('pickup_address', 'return_address'):
+            if initial[side].strip().casefold() in placeholders:
+                initial[side] = ''
         for name in ('phone', 'address', 'postcode', 'flight', 'pickup_address', 'return_address'):
             required = name in ('phone', 'address', 'postcode') or (
                 name == 'flight' and quote.pickup_service == 'AIRPORT') or (
@@ -109,6 +113,10 @@ class DetailsForm(forms.Form):
             self.add_error('phone', self.labels['phone_error'])
         if 'flight' in data and not re.fullmatch(r'[A-Za-z0-9]{2,3}\s?\d{1,5}', data['flight']):
             self.add_error('flight', self.labels['flight_error'])
+        placeholders = {value.strip().casefold() for value in self.labels.get('address_placeholders', [])}
+        for side in ('pickup_address', 'return_address'):
+            if data.get(side, '').strip().casefold() in placeholders:
+                self.add_error(side, self.labels['address_error'])
         from config.driver_eligibility import validate_driver_profile
         for index in range(1, min(self.quote.driver_count, 20) + 1):
             age, months = data.get(f'driver_{index}_age'), data.get(f'driver_{index}_license_months')
@@ -171,7 +179,7 @@ def allowed(link, option):
         and option.vehicle_group.is_active and option.supplier.status == 'ACTIVE'
         and not q.cross_border_requested
         and 1 <= q.driver_count <= 20 and option.supplier_id == option.vehicle_group.supplier_id
-        and not q.customer_notes.strip() and not option.customer_comment.strip()
+        and not option.calculation_snapshot.get('requires_manual_booking', False)
         and q.created_by_user_id is not None)
 
 
@@ -297,9 +305,12 @@ def customer_booking(request, token, option_id):
             status = 'blocked'
     elif request.method == 'POST':
         status = 'invalid'
-    manual = 'mailto:' + cfg.owner_email + '?' + urlencode({'subject': quote.quote_number})
+    mailto = 'mailto:' + cfg.owner_email + '?' + urlencode({'subject': quote.quote_number})
+    manual = request.path + '?mode=email#manual-contact'
     response = render(request, 'quotes/customer_booking.html', {'labels': labels, 'form': form,
         'quote': quote, 'option': option, 'status': status, 'manual': manual,
+        'contact_mode': request.GET.get('mode') == 'email' or status == 'manual_saved',
+        'contact_email': cfg.owner_email, 'mailto': mailto, 'return_url': request.path,
         'rtl': quote.language == 'Hebrew', 'booking': link.booking if link.booking_id else None})
     response['X-Robots-Tag'] = 'noindex, nofollow, noarchive'
     response['Referrer-Policy'] = 'no-referrer'

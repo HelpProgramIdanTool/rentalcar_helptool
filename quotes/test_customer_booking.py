@@ -198,7 +198,7 @@ class CustomerBookingTests(TestCase):
         self.assertEqual(len(mail.outbox),0)
 
     def test_known_commercial_issues_route_to_manual_without_send(self):
-        for field,value in [('customer_notes','Special collection to confirm'),('cross_border_requested',True)]:
+        for field,value in [('cross_border_requested',True)]:
             original=getattr(self.quote,field)
             setattr(self.quote,field,value)
             self.quote.save()
@@ -207,6 +207,69 @@ class CustomerBookingTests(TestCase):
             self.quote.save()
         self.assertFalse(Booking.objects.exists())
         self.assertEqual(len(mail.outbox),0)
+
+    def test_ordinary_notes_do_not_block_or_leak_internal_request_text(self):
+        self.quote.customer_notes='TEST ORDINARY REQUEST NOTE'
+        self.quote.save()
+        self.option.customer_comment='TEST CUSTOMER VISIBLE NOTE'
+        self.option.save()
+        response=self.client.get(self.public_url)
+        self.assertEqual(response.context['status'],'')
+        self.assertContains(response,'TEST CUSTOMER VISIBLE NOTE')
+        self.assertNotContains(response,'TEST ORDINARY REQUEST NOTE')
+        self.client.post(self.public_url,self.public_data)
+        self.assertEqual(Booking.objects.count(),1)
+        self.assertEqual(len(mail.outbox),1)
+        self.quote.refresh_from_db()
+        self.assertEqual(self.quote.customer_notes,'TEST ORDINARY REQUEST NOTE')
+
+    def test_explicit_manual_requirement_still_blocks(self):
+        self.option.calculation_snapshot={'requires_manual_booking':True}
+        self.option.save()
+        # A newly issued version can explicitly require manual handling.
+        self.link.baseline=baseline(self.quote)
+        self.link.save()
+        response=self.client.post(self.public_url,self.public_data)
+        self.assertEqual(response.context['status'],'blocked')
+        self.assertFalse(Booking.objects.exists())
+        self.assertEqual(len(mail.outbox),0)
+
+    def test_manual_link_opens_page_without_requiring_mail_app(self):
+        response=self.client.get(self.public_url)
+        url=response.context['manual']
+        self.assertTrue(url.startswith(self.public_url+'?mode=email'))
+        page=self.client.get(url)
+        self.assertContains(page,'owner@example.com')
+        self.assertContains(page,self.quote.quote_number)
+        self.assertContains(page,self.cfg.wording['English']['manual_instructions'])
+        self.assertNotContains(page,'id="customer-details"')
+        self.assertFalse(Booking.objects.exists())
+        self.assertEqual(len(mail.outbox),0)
+
+    def test_hotel_placeholder_must_be_replaced_with_real_address(self):
+        self.quote.return_service='ADDRESS'
+        self.quote.return_address='Your hotel address'
+        self.quote.save()
+        form=DetailsForm(quote=self.quote,labels=self.cfg.wording['English'])
+        self.assertEqual(form.fields['return_address'].initial,'')
+        bound=DetailsForm({**self.public_data,'return_address':'Your hotel address'},
+                          quote=self.quote,labels=self.cfg.wording['English'])
+        self.assertFalse(bound.is_valid())
+        self.assertIn('return_address',bound.errors)
+
+    def test_wording_migration_preserves_custom_text_and_enabled_state(self):
+        import importlib
+        from django.apps import apps
+        migration=importlib.import_module('quotes.migrations.0038_customer_booking_wording')
+        old=migration.PATCHES['Hebrew']['button']['before']
+        self.cfg.wording['Hebrew']['button']=old
+        self.cfg.wording['English']['button']='CUSTOM BUTTON'
+        self.cfg.save()
+        migration.update_wording(apps,None)
+        self.cfg.refresh_from_db()
+        self.assertEqual(self.cfg.wording['Hebrew']['button'],migration.PATCHES['Hebrew']['button']['after'])
+        self.assertEqual(self.cfg.wording['English']['button'],'CUSTOM BUTTON')
+        self.assertTrue(self.cfg.enabled)
 
     def test_owner_cc_and_multiple_supplier_recipients_are_trusted(self):
         self.supplier.booking_email='supplier@example.com;branch@example.com'
@@ -263,3 +326,5 @@ class CustomerBookingTests(TestCase):
                 path=Path(os.environ['CUSTOMER_BOOKING_PREVIEW_DIR'])
                 path.mkdir(parents=True,exist_ok=True)
                 (path/(language+'.html')).write_bytes(response.content)
+                contact=self.client.get(self.public_url+'?mode=email')
+                (path/(language+'-contact.html')).write_bytes(contact.content)
