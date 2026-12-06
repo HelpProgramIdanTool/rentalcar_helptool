@@ -377,6 +377,13 @@ def supplier_message(request, pk):
     send_token = signing.dumps({"booking": booking.pk, "user": request.user.pk, "token": str(uuid4())}, salt="supplier-send")
     if request.method == "POST" and request.POST.get("action") in ("send", "mark_manual"):
         form.fields["recipient"].required = True
+        from quotes.models import CustomerBookingLink
+        customer_request = CustomerBookingLink.objects.filter(booking=booking).first()
+        if not change_mode and customer_request:
+            if customer_request.state == 'SENDING':
+                form.add_error(None, 'Клиентская отправка уже выполняется или её результат ещё не подтверждён. Проверьте почту перед дальнейшими действиями.')
+            elif customer_request.state in ('SENT', 'REVIEW') and request.POST.get('confirm_resend') != 'yes':
+                form.add_error(None, 'Заказ уже отправлялся из клиентской оферты. Для намеренной повторной отправки проверьте почту и отметьте подтверждение повтора.')
         price_error = booking_price_error(booking, extras=extras, body=form['body'].value() or '')
         if price_error:
             form.add_error(None, price_error)

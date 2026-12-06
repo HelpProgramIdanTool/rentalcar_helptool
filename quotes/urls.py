@@ -14,10 +14,12 @@ from bookings import order_file_views
 from .inquiry_import import import_inquiry
 from .price_preview import preview_prices
 from bookings.paste_entry import paste_booking
+from .customer_booking import customer_booking
 
 app_name = "quotes"
 
 urlpatterns = [
+    path('customer-booking/<str:token>/<int:option_id>/', customer_booking, name='customer_booking'),
     path('statistics/operations/', operations, name='operations'),
     path("statistics/geography/", geography, name="geography"),
     path("order-file/", order_file_views.order_file, name="order_file"),

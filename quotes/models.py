@@ -192,6 +192,9 @@ class QuoteDocumentBlock(models.Model):
         constraints = [models.UniqueConstraint(fields=["quote", "block_key"], name="unique_document_block_per_quote")]
 
 
+from .customer_booking_models import CustomerBookingLink, CustomerBookingSettings
+
+
 class FormMonitorState(models.Model):
     site = models.CharField(max_length=100, unique=True)
     state = models.JSONField(default=dict)

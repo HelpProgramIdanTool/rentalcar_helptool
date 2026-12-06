@@ -674,7 +674,12 @@ def _quote_preview_context(quote, *, is_email=False):
     if quote.return_address:
         return_location += f": {translate_text(quote.return_address, presentation)}"
     from .company_comparison import offer_company_comparison
+    from .customer_booking import prepare_offer
+    customer_booking = prepare_offer(quote, options, presentation=presentation)
+    if customer_booking:
+        blocks = [block for block in blocks if block.block_key not in {'ORDER_DETAILS', 'BOOKING_PROCESS'}]
     return {
+        'customer_booking': customer_booking,
         "company_comparison": None if quote.local_rental_branch_id else offer_company_comparison(options, quote.language),
         "quote": quote, "options": options, "blocks": blocks,
         "rental_country_name": country.localized_names.get(quote.language, country.name) if country and quote.rental_country != 'PL' else '',

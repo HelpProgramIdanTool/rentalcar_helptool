@@ -425,9 +425,29 @@ def create_draft(option, data, result, snapshot, user, *, existing=None):
 def from_offer(request, quote_number, option_id):
     # Serialize conversion and protect each confirmed form from a double submit.
     quote = get_object_or_404(Quote.objects.select_for_update(), quote_number=quote_number)
+    from quotes.models import CustomerBookingLink
+    customer_link = CustomerBookingLink.objects.select_for_update().filter(quote=quote).order_by('-created_at').first()
+    additional_booking = request.POST.get('additional_booking') == 'yes' or request.GET.get('additional_booking') == 'yes'
+    if customer_link and customer_link.booking_id and not additional_booking:
+        return redirect('quotes:booking_detail', pk=customer_link.booking_id)
     option = get_object_or_404(QuoteOption.objects.select_related("quote__customer"),
                              pk=option_id, quote=quote, is_included=True)
     initial = _quote_form_initial(quote)
+    if customer_link and customer_link.draft_data and not additional_booking:
+        draft = customer_link.draft_data
+        initial.update({key: value for key, value in draft.items() if key.startswith('driver_')
+                        or key in ('pickup_address', 'return_address')})
+        initial.update(phone_1=draft.get('phone', initial.get('phone_1', '')),
+                       address=', '.join(filter(None, [draft.get('address'), draft.get('postcode')])),
+                       flight_number=draft.get('flight', ''))
+        if draft.get('driver_1_name'):
+            initial['full_name'] = draft['driver_1_name']
+        for index in range(1, quote.driver_count + 1):
+            try:
+                initial[f'driver_{index}_young'] = (int(draft[f'driver_{index}_age']) < 24
+                    or int(draft[f'driver_{index}_license_months']) < 12)
+            except (ValueError, KeyError):
+                initial[f'driver_{index}_young'] = True
     initial.update(vehicle_group=option.vehicle_group_id,
                    pickup_date=timezone.localtime(quote.pickup_datetime).date(),
                    return_date=timezone.localtime(quote.return_datetime).date(),
@@ -481,6 +501,10 @@ def from_offer(request, quote_number, option_id):
                         return redirect("quotes:booking_detail", pk=existing.pk)
                     snapshot["conversion_nonce"] = previous["nonce"]
                     booking = create_draft(option, form.cleaned_data, result, snapshot, request.user)
+                    if customer_link and not customer_link.booking_id:
+                        customer_link.booking = booking
+                        customer_link.state = 'MANUAL'
+                        customer_link.save(update_fields=['booking', 'state'])
                     quote.status = Quote.Status.ACCEPTED
                     quote.save(update_fields=["status", "updated_at"])
                     return redirect("quotes:booking_detail", pk=booking.pk)
@@ -493,6 +517,8 @@ def from_offer(request, quote_number, option_id):
     delta = result["total"] - option.total_price_gross if result and result["currency"] == option.currency else None
     return render(request, "bookings/from_offer.html", {
         "form": form, "option": option, "quote": quote, "result": result,
+        'additional_booking': additional_booking,
+        'customer_draft': bool(customer_link and customer_link.draft_data),
         "review_token": token, "changed": changed, "delta": delta, "active_menu": "orders",
         "deposit_form": deposit_form, "deposit_pending": deposit_pending, "deposit_once": deposit_once,
     })

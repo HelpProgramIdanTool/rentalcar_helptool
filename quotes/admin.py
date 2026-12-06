@@ -1,6 +1,25 @@
 from django.contrib import admin
 
 from .models import Quote, QuoteDocumentBlock, QuoteOption, QuoteTemplate, QuoteTemplateBlock
+from .models import CustomerBookingSettings, CustomerBookingLink
+
+
+@admin.register(CustomerBookingSettings)
+class CustomerBookingSettingsAdmin(admin.ModelAdmin):
+    list_display = ('enabled', 'public_base_url', 'owner_email')
+
+    def has_add_permission(self, request):
+        return not CustomerBookingSettings.objects.exists()
+
+
+@admin.register(CustomerBookingLink)
+class CustomerBookingLinkAdmin(admin.ModelAdmin):
+    list_display = ('quote', 'state', 'expires_at', 'revoked', 'booking')
+    fields = ('quote', 'state', 'expires_at', 'revoked', 'booking')
+    readonly_fields = ('quote', 'state', 'expires_at', 'booking')
+
+    def has_add_permission(self, request):
+        return False
 
 
 @admin.register(Quote)

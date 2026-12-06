@@ -1,7 +1,10 @@
 {% load l10n %}{% localize off %}{% autoescape off %}{% for block in introduction_blocks %}{{ block.title }}
 {{ block.content }}
 
-{% endfor %}{% if is_english %}Offer{% elif is_localized %}{{ offer_labels.offer }}{% else %}הצעה{% endif %} {{ quote.quote_number }}
+{% endfor %}{% if customer_booking %}{{ customer_booking.title }}
+{{ customer_booking.intro }}
+
+{% endif %}{% if is_english %}Offer{% elif is_localized %}{{ offer_labels.offer }}{% else %}הצעה{% endif %} {{ quote.quote_number }}
 {% if price_guarantee %}{{ price_guarantee }}
 {% endif %}{{ quote.customer }}{% if rental_country_name %}
 {{ rental_country_caption }}: {{ rental_country_name }}{% endif %}
@@ -21,6 +24,8 @@
 {{ option.section_heading }}
 {% endif %}--------------------
 {{ forloop.counter }}. {{ option.supplier_name_snapshot }} — {{ option.display_vehicle_class }}
+{% if option.customer_booking_url %}{{ customer_booking.button }}: {{ option.customer_booking_url }}
+{% endif %}
 {% for badge in option.supplier_badges %}{{ badge }}
 {% endfor %}{{ option.vehicle_models_snapshot }}
 {% if option.supplier_conditions %}{{ option.supplier_conditions }}{% if option.prepayment_notice %}

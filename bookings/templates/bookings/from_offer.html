@@ -17,6 +17,8 @@
 <p>Выбранная оферта: {{ option.supplier_name_snapshot }} · {{ option.vehicle_group_name_snapshot }} — <strong>{{ option.total_price_gross }} {{ option.currency }}</strong></p>
 {% endif %}
 <form method="post" class="booking-form">{% csrf_token %}
+{% if customer_draft %}<p role="status">Клиент сохранил данные перед переходом к оформлению по email. Данные ещё не проверены; проверьте все поля и расчёт перед созданием заказа.</p>{% endif %}
+{% if additional_booking %}<input type="hidden" name="additional_booking" value="yes">{% endif %}
 {{ form.non_field_errors }}
 {% if manual_entry %}<section style="margin-bottom:22px">
 <label for="booking-paste"><strong>Вставить готовые данные заказа</strong></label>
