@@ -32,6 +32,139 @@ class ProfileValidationTests(SimpleTestCase):
 
 @override_settings(MAILERS={'default': {'BACKEND':'django.core.mail.backends.locmem.EmailBackend'}})
 class CustomerBookingTests(TestCase):
+    def seat_offer(self):
+        from suppliers.models import SupplierExtra, SupplierExtraRate
+        extra=SupplierExtra.objects.create(supplier=self.supplier,extra_code='CHILD_SEAT',name='TEST CHILD SEAT')
+        SupplierExtraRate.objects.create(extra=extra,calculation_type='PER_DAY',amount_gross=10,valid_from='2026-01-01')
+        self.quote.extra_requests={'CHILD_SEAT':1}
+        self.quote.save()
+        self.option.total_price_gross=330
+        self.option.save()
+        self.link.baseline=baseline(self.quote)
+        self.link.save()
+        return {**self.public_data,'child_seat_1_age_months':'18','child_seat_1_height':'80',
+                'child_seat_1_weight':'12','child_seat_1_type_number':'2'}
+
+    def test_child_seat_has_fields_and_missing_details_block_without_email(self):
+        self.seat_offer()
+        response=self.client.get(self.public_url)
+        for field in ('age_months','height','weight','type_number'):
+            self.assertContains(response,f'name="child_seat_1_{field}"')
+        response=self.client.post(self.public_url,self.public_data)
+        self.assertEqual(response.context['status'],'invalid')
+        self.assertFalse(Booking.objects.exists())
+        self.assertEqual(len(mail.outbox),0)
+
+    def test_child_seat_customer_preview_both_languages(self):
+        import os
+        self.seat_offer()
+        for language in ('English','Hebrew'):
+            self.quote.language=language
+            self.quote.save()
+            self.link=CustomerBookingLink.objects.get(quote=self.quote,revoked=False)
+            self.link.baseline=baseline(self.quote)
+            self.link.save()
+            self.public_url=reverse('quotes:customer_booking',args=[secret(self.link),self.option.pk])
+            response=self.client.get(self.public_url)
+            self.assertContains(response,self.cfg.wording[language]['seats_title'])
+            if os.environ.get('CUSTOMER_BOOKING_PREVIEW_DIR'):
+                path=Path(os.environ['CUSTOMER_BOOKING_PREVIEW_DIR'])
+                path.mkdir(parents=True,exist_ok=True)
+                (path/(language+'-seat.html')).write_bytes(response.content)
+                from .views import _quote_preview_context
+                from django.template.loader import render_to_string
+                html=render_to_string('quotes/quote_preview.html',_quote_preview_context(self.quote,is_email=True))
+                (path/(language+'-seat-offer.html')).write_text(html,encoding='utf-8')
+
+    def test_email_layout_has_readable_base_size_without_large_button_jump(self):
+        from .views import _quote_preview_context
+        from django.template.loader import render_to_string
+        from html.parser import HTMLParser
+        class Elements(HTMLParser):
+            styles={}
+            def handle_starttag(self,tag,attrs):
+                attrs=dict(attrs)
+                for name in ('page','customer-booking-button','customer-booking-guide'):
+                    if name in attrs.get('class','').split(): self.styles[name]=attrs.get('style','')
+                if attrs.get('href','').startswith('mailto:'):
+                    self.styles.setdefault('email_links',[]).append(attrs.get('style',''))
+        document=Elements()
+        document.feed(render_to_string('quotes/quote_preview.html',_quote_preview_context(self.quote,is_email=True)))
+        self.assertIn('font-size:16px',document.styles['page'])
+        self.assertNotIn('font-size:10px',document.styles['page'])
+        self.assertIn('font-size:18px',document.styles['customer-booking-button'])
+        self.assertIn('width:auto',document.styles['customer-booking-button'])
+        self.assertIn('table-layout:fixed',document.styles['customer-booking-guide'])
+        for style in document.styles.get('email_links',[]):
+            self.assertIn('max-width:100%',style)
+            self.assertIn('word-wrap:break-word',style)
+
+    def test_complete_child_seat_sends_with_saved_price_and_cannot_change_quantity(self):
+        data=self.seat_offer()
+        response=self.client.post(self.public_url,{**data,'child_seat_quantity':'0'})
+        self.assertEqual(response.status_code,302)
+        booking=Booking.objects.get()
+        self.assertEqual(booking.total_price_gross,330)
+        self.assertEqual(booking.extras.get().quantity,1)
+        self.assertEqual(booking.child_seat_details,[{'age':'18 months','height':'80','weight':'12','type_number':'2'}])
+        self.assertEqual(len(mail.outbox),1)
+        self.assertIn('18 months',mail.outbox[0].body)
+        self.assertIn('12',mail.outbox[0].body)
+
+    def test_each_of_two_child_seats_requires_its_own_details(self):
+        data=self.seat_offer()
+        self.quote.extra_requests={'CHILD_SEAT':2}
+        self.quote.save()
+        self.option.total_price_gross=360
+        self.option.save()
+        self.link.baseline=baseline(self.quote)
+        self.link.save()
+        self.assertEqual(self.client.post(self.public_url,data).context['status'],'invalid')
+        self.assertEqual(len(mail.outbox),0)
+        data.update(child_seat_2_age_months='60',child_seat_2_height='110',child_seat_2_weight='18',child_seat_2_type_number='Booster')
+        self.assertEqual(self.client.post(self.public_url,data).status_code,302)
+        booking=Booking.objects.get()
+        self.assertEqual(booking.total_price_gross,360)
+        self.assertEqual(len(booking.child_seat_details),2)
+        self.assertEqual(booking.child_seat_details[1]['age'],'60 months')
+
+    def test_child_seat_price_mismatch_explains_review_and_sends_nothing(self):
+        data=self.seat_offer()
+        self.option.total_price_gross=331
+        self.option.save()
+        self.link.baseline=baseline(self.quote)
+        self.link.save()
+        response=self.client.post(self.public_url,data)
+        self.assertEqual(response.context['status'],'blocked')
+        self.assertContains(response,self.cfg.wording['English']['blocked_price_review'])
+        self.assertFalse(Booking.objects.exists())
+        self.assertEqual(len(mail.outbox),0)
+
+    def test_seat_details_are_carried_into_operator_review(self):
+        data=self.seat_offer()
+        self.client.post(self.public_url,{**data,'action':'review'})
+        self.client.force_login(self.user)
+        response=self.client.get(reverse('quotes:booking_from_offer',args=[self.quote.quote_number,self.option.pk]))
+        initial=response.context['form'].initial
+        self.assertEqual(initial['child_seat_1_age'],'18 months')
+        self.assertEqual(initial['child_seat_1_weight'],'12')
+
+    def test_child_seat_wording_migration_preserves_custom_text_and_enabled_settings(self):
+        import importlib
+        from django.apps import apps
+        migration=importlib.import_module('quotes.migrations.0042_customer_booking_child_seats')
+        self.cfg.wording['English']['button']='CUSTOM ACTION'
+        self.cfg.wording['English']['seat_type']='CUSTOM SEAT LABEL'
+        self.cfg.wording['Hebrew']['button']=migration.PATCHES['Hebrew']['button']['before']
+        self.cfg.save()
+        migration.update_wording(apps,None)
+        self.cfg.refresh_from_db()
+        self.assertEqual(self.cfg.wording['English']['button'],'CUSTOM ACTION')
+        self.assertEqual(self.cfg.wording['English']['seat_type'],'CUSTOM SEAT LABEL')
+        self.assertEqual(self.cfg.wording['Hebrew']['button'],migration.PATCHES['Hebrew']['button']['after'])
+        self.assertTrue(self.cfg.enabled)
+        self.assertEqual(self.cfg.owner_email,'owner@example.com')
+
     def setUp(self):
         test_quote_conversion.QuoteConversionTests.setUp(self)
         self.quote.pickup_datetime=timezone.now()+timedelta(days=30)
@@ -248,6 +381,26 @@ class CustomerBookingTests(TestCase):
         self.client.post(self.public_url,self.public_data)
         self.assertEqual(Booking.objects.count(),1)
         self.assertEqual(len(mail.outbox),1)
+
+    def test_one_offer_cannot_send_orders_to_two_different_suppliers(self):
+        from suppliers.models import Supplier, VehicleGroup
+        from .models import QuoteOption
+        other = Supplier.objects.create(supplier_code='TEST-OTHER', supplier_name='TEST OTHER RENTAL',
+                                        booking_email='other-supplier@example.com')
+        group = VehicleGroup.objects.create(supplier=other, group_code='OTHER', group_name='TEST OTHER GROUP')
+        option = QuoteOption.objects.create(quote=self.quote, supplier=other, vehicle_group=group,
+            comparison_class=self.option.comparison_class, supplier_name_snapshot='TEST OTHER RENTAL',
+            vehicle_group_name_snapshot='TEST OTHER GROUP', total_price_gross=300, currency='PLN')
+        self.link.baseline=baseline(self.quote)
+        self.link.save()
+        second_url=reverse('quotes:customer_booking',args=[secret(self.link),option.pk])
+        self.assertEqual(self.client.post(self.public_url,self.public_data).status_code,302)
+        response=self.client.post(second_url,self.public_data)
+        self.assertEqual(response.context['status'],'sent')
+        self.assertEqual(Booking.objects.count(),1)
+        self.assertEqual(Booking.objects.get().supplier_id,self.supplier.pk)
+        self.assertEqual(len(mail.outbox),1)
+        self.assertEqual(mail.outbox[0].to,['supplier@example.com'])
 
     def test_old_link_changed_price_and_expired_links_cannot_send(self):
         self.option.total_price_gross=301

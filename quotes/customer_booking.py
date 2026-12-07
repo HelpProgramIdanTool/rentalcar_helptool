@@ -4,6 +4,7 @@ import hmac
 import json
 import re
 from datetime import timedelta
+from decimal import Decimal
 from smtplib import SMTPException
 from urllib.parse import urlencode, urlsplit
 
@@ -130,6 +131,20 @@ class DetailsForm(forms.Form):
         self.fields['consent'] = forms.BooleanField(label=labels['consent'])
         self.fields['review_message'] = forms.CharField(label=labels['review_message'], required=False, max_length=2000,
             widget=forms.Textarea(attrs={'rows': 3}))
+        try:
+            self.seat_count = max(0, int(quote.extra_requests.get('CHILD_SEAT', 0) or 0))
+        except (ValueError, TypeError):
+            self.seat_count = 0
+        self.seat_groups = []
+        for index in range(1, min(self.seat_count, 10) + 1):
+            prefix = f'child_seat_{index}_'
+            self.fields[prefix+'age_months'] = forms.IntegerField(label=labels['seat_age_months'], min_value=0, max_value=216)
+            for suffix in ('height', 'weight'):
+                self.fields[prefix+suffix] = forms.DecimalField(label=labels['seat_'+suffix],
+                    min_value=Decimal('0.1'), max_value=300, max_digits=5, decimal_places=1)
+            self.fields[prefix+'type_number'] = forms.CharField(label=labels['seat_type'], max_length=100)
+            self.seat_groups.append({'index': index, 'fields': [self[prefix+suffix]
+                for suffix in ('age_months', 'height', 'weight', 'type_number')]})
         for field in self.fields.values():
             for code in ('required', 'invalid', 'min_value', 'max_value', 'max_length'):
                 field.error_messages[code] = labels['invalid']
@@ -143,6 +158,8 @@ class DetailsForm(forms.Form):
         if data.get('review_message', '').strip() and self.data.get('action') not in ('review', 'manual'):
             self.add_error('review_message', self.labels['use_review'])
         for name, value in list(data.items()):
+            if name.startswith('child_seat_') and name.endswith('_type_number') and not value.isascii():
+                self.add_error(name, self.labels['seat_type_error'])
             if (name.endswith('_name') and value) or name == 'address':
                 if not value.isascii() or (name.endswith('_name') and not re.fullmatch(r"[A-Za-z][A-Za-z '\-]+ [A-Za-z][A-Za-z '\-]*", value)):
                     self.add_error(name, self.labels['latin_error'])
@@ -195,10 +212,12 @@ def validated_calculation(option, details):
                 or details[f'driver_{index}_age'] < supplier.minimum_driver_age
                 or details[f'driver_{index}_license_months'] < supplier.minimum_license_months):
             raise forms.ValidationError('Driver requirements need review')
-    if quote.extra_requests.get('CHILD_SEAT'):
-        # Seat type/age/height require the operator's seat guidance flow.
-        # Never dispatch a request with missing safety-seat details.
-        raise forms.ValidationError('Child seat details need review')
+    try:
+        seat_count = max(0, int(quote.extra_requests.get('CHILD_SEAT', 0) or 0))
+    except (ValueError, TypeError):
+        raise forms.ValidationError('Child seat quantity needs review', code='seat_review')
+    if seat_count > 10:
+        raise forms.ValidationError('Child seat quantity needs review', code='seat_review')
     raw = _quote_form_initial(quote)
     raw.update(vehicle_group=option.vehicle_group_id, driver_detail_mode='conditional',
         full_name=details['driver_1_name'], phone_1=details['phone'],
@@ -210,6 +229,13 @@ def validated_calculation(option, details):
         or k in ('pickup_address', 'return_address')})
     from config.driver_fees import YOUNG_DRIVER_CODES
     raw['extra_choices'] = [code for code in raw['extra_choices'] if code not in YOUNG_DRIVER_CODES]
+    for index in range(1, seat_count + 1):
+        prefix = f'child_seat_{index}_'
+        if any(details.get(prefix+suffix) in (None, '') for suffix in ('age_months', 'height', 'weight', 'type_number')):
+            raise forms.ValidationError('Child seat details need review', code='seat_review')
+        raw[prefix+'age'] = f"{details[prefix+'age_months']} months"
+        for suffix in ('height', 'weight', 'type_number'):
+            raw[prefix+suffix] = str(details[prefix+suffix])
     # Do not let the public request alter prices, dates, services, agents or quantities.
     bound = QueryDict(mutable=True)
     for key, value in raw.items():
@@ -228,7 +254,7 @@ def validated_calculation(option, details):
     if (result['total'] != option.total_price_gross or result['currency'] != option.currency
             or result['deposit_amount'] is None or result['deposit_amount'] != option.deposit_amount
             or result.get('deposit_currency', option.deposit_currency) != option.deposit_currency):
-        raise forms.ValidationError('Offer price or deposit needs manual review')
+        raise forms.ValidationError('Offer price or deposit needs manual review', code='price_review')
     return form.cleaned_data, result
 
 
@@ -335,6 +361,7 @@ def customer_booking(request, token, option_id):
         raise Http404
     form = DetailsForm(request.POST if request.method == 'POST' else None, quote=quote, labels=labels)
     status = ''
+    blocked_reason = labels['blocked']
     if link.booking_id:
         status = 'sent' if link.state == 'SENT' else 'pending'
     elif quote.bookings.exists():
@@ -403,7 +430,8 @@ def customer_booking(request, token, option_id):
             # Persist the reservation before SMTP so a timeout cannot create duplicates.
             send_reserved(booking, delivery, cfg)
             return redirect(request.path)
-        except forms.ValidationError:
+        except forms.ValidationError as error:
+            blocked_reason = labels.get('blocked_' + (getattr(error, 'code', '') or ''), labels['blocked'])
             # The client explicitly submitted these details. Retain them for
             # the operator rather than requiring the same data again by email.
             with transaction.atomic():
@@ -419,15 +447,23 @@ def customer_booking(request, token, option_id):
     manual = request.path + '?mode=email#manual-contact'
     response = render(request, 'quotes/customer_booking.html', {'labels': labels, 'form': form,
         'quote': quote, 'option': option, 'status': status, 'manual': manual,
+        'blocked_reason': blocked_reason,
         'contact_mode': request.GET.get('mode') == 'email' or status == 'manual_saved',
         'contact_email': cfg.owner_email, 'mailto': mailto, 'return_url': request.path,
         'pickup_service_label': labels.get('locations', {}).get(quote.pickup_service, quote.pickup_service),
         'return_service_label': labels.get('locations', {}).get(quote.return_service, quote.return_service),
+        'pickup_address_display': display_handover_address(quote.pickup_address, labels),
+        'return_address_display': display_handover_address(quote.return_address, labels),
         'rtl': quote.language == 'Hebrew', 'booking': link.booking if link.booking_id else None})
     response['X-Robots-Tag'] = 'noindex, nofollow, noarchive'
     response['Referrer-Policy'] = 'same-origin'
     response['Content-Security-Policy'] = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
     return response
+
+
+def display_handover_address(value, labels):
+    placeholders = {text.strip().casefold() for text in labels.get('address_placeholders', [])}
+    return '' if value.strip().casefold() in placeholders else value
 
 
 @never_cache
@@ -459,6 +495,8 @@ def csrf_failure(request, reason=''):
         'manual': request.path + '?mode=email#manual-contact', 'rtl': q.language == 'Hebrew',
         'pickup_service_label': labels.get('locations', {}).get(q.pickup_service, q.pickup_service),
         'return_service_label': labels.get('locations', {}).get(q.return_service, q.return_service),
+        'pickup_address_display': display_handover_address(q.pickup_address, labels),
+        'return_address_display': display_handover_address(q.return_address, labels),
         'booking': link.booking if link.booking_id else None}, status=403)
     response['Referrer-Policy'] = 'same-origin'
     response['X-Robots-Tag'] = 'noindex, nofollow, noarchive'

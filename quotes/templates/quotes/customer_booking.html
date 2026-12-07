@@ -31,13 +31,13 @@ input[type=checkbox]{width:24px;height:24px;vertical-align:middle}button,.help{d
 {% else %}
 <section class="card"><h2>{{ option.supplier_name_snapshot }} · {{ option.vehicle_group_name_snapshot }}</h2>
 <p>{{ option.vehicle_models_snapshot }}</p>
-<p>{{ labels.pickup }}: <bdi dir="ltr">{{ quote.pickup_datetime|date:'d.m.Y H:i' }}</bdi> · {{ quote.pickup_city }} · <strong>{{ pickup_service_label }}</strong> {{ quote.pickup_address }}</p>
-<p>{{ labels.return }}: <bdi dir="ltr">{{ quote.return_datetime|date:'d.m.Y H:i' }}</bdi> · {{ quote.return_city }} · <strong>{{ return_service_label }}</strong> {{ quote.return_address }}</p>
+<p>{{ labels.pickup }}: <bdi dir="ltr">{{ quote.pickup_datetime|date:'d.m.Y H:i' }}</bdi> · {{ quote.pickup_city }} · <strong>{{ pickup_service_label }}</strong> {{ pickup_address_display }}</p>
+<p>{{ labels.return }}: <bdi dir="ltr">{{ quote.return_datetime|date:'d.m.Y H:i' }}</bdi> · {{ quote.return_city }} · <strong>{{ return_service_label }}</strong> {{ return_address_display }}</p>
 <p><strong>{{ labels.total }}: <bdi>{{ option.total_price_gross }} {{ option.currency }}</bdi></strong></p>
 <p>{{ labels.deposit }}: <bdi>{{ option.deposit_amount }} {{ option.deposit_currency }}</bdi></p>
 {% if option.customer_comment %}<p>{{ option.customer_comment|linebreaksbr }}</p>{% endif %}
 </section>
-{% if status == 'blocked' %}<p class="notice">{{ labels.blocked }}</p>
+{% if status == 'blocked' %}<p class="notice">{{ blocked_reason }}</p>
 {% elif status == 'manual_saved' %}<p class="card">{{ labels.manual_saved }}</p>
 {% else %}
 {% if status == 'invalid' %}<p class="notice" role="alert">{{ labels.invalid }}</p>{% endif %}
@@ -51,6 +51,7 @@ input[type=checkbox]{width:24px;height:24px;vertical-align:middle}button,.help{d
 <label class="checkbox-row">{{ driver.flag }}<span>{{ driver.flag.label }}</span></label>{{ driver.flag.errors }}
 <div data-driver-details {% if not driver.marked %}hidden{% endif %}>{{ driver.age.label_tag }}{{ driver.age.errors }}{{ driver.age }}{{ driver.months.label_tag }}{{ driver.months.errors }}{{ driver.months }}</div>
 </fieldset>{% endfor %}
+{% if form.seat_groups %}<section class="child-seats"><h2>{{ labels.seats_title }}</h2><p>{{ labels.seats_hint }}</p>{% for seat in form.seat_groups %}<fieldset class="driver-card"><legend>{{ labels.seat }} {{ seat.index }}</legend>{% for field in seat.fields %}{{ field.label_tag }}{{ field.errors }}{{ field }}{% endfor %}</fieldset>{% endfor %}</section>{% endif %}
 <label class="checkbox-row">{{ form.consent }}<span>{{ form.consent.label }}</span></label>{{ form.consent.errors }}
 {{ form.review_message.label_tag }}{{ form.review_message.errors }}{{ form.review_message }}
 <button type="submit">{{ labels.send }}</button>

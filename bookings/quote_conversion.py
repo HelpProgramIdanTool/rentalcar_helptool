@@ -113,6 +113,7 @@ class BookingFromOfferForm(FirstInquiryForm):
             for suffix, label, max_length in (
                 ("age", "Возраст ребёнка", 30),
                 ("height", "Рост ребёнка (см)", 30),
+                ("weight", "Вес ребёнка (кг)", 30),
                 ("type_number", "Тип или номер кресла", 100),
             ):
                 name = f"child_seat_{index}_{suffix}"
@@ -157,6 +158,7 @@ class BookingFromOfferForm(FirstInquiryForm):
                 "age": data.get(f"child_seat_{index}_age", "").strip(),
                 "height": data.get(f"child_seat_{index}_height", "").strip(),
                 "type_number": data.get(f"child_seat_{index}_type_number", "").strip(),
+                **({'weight': data[f'child_seat_{index}_weight'].strip()} if data.get(f'child_seat_{index}_weight', '').strip() else {}),
             }
             for index in range(1, len(self.child_seat_fields) + 1)
         ]
@@ -436,7 +438,11 @@ def from_offer(request, quote_number, option_id):
     if customer_link and customer_link.draft_data and not additional_booking:
         draft = customer_link.draft_data
         initial.update({key: value for key, value in draft.items() if key.startswith('driver_')
-                        or key in ('pickup_address', 'return_address')})
+                        or key.startswith('child_seat_') or key in ('pickup_address', 'return_address')})
+        for index in range(1, min(int(quote.extra_requests.get('CHILD_SEAT', 0) or 0), 10) + 1):
+            months = draft.get(f'child_seat_{index}_age_months')
+            if months not in (None, ''):
+                initial[f'child_seat_{index}_age'] = f'{months} months'
         initial.update(phone_1=draft.get('phone', initial.get('phone_1', '')),
                        address=', '.join(filter(None, [draft.get('address'), draft.get('postcode')])),
                        flight_number=draft.get('flight', ''))

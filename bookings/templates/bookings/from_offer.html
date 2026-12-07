@@ -119,7 +119,7 @@ function syncChildSeatFields(){
   if(!row){
    row=document.createElement('div');row.className='child-seat-row';row.dataset.seat=index;row.innerHTML=`<h3>Кресло ${index}</h3><div class="child-seat-fields"></div>`;
    const fields=row.querySelector('.child-seat-fields');
-   for(const [suffix,label,maxLength] of [['age','Возраст ребёнка',30],['height','Рост ребёнка (см)',30],['type_number','Тип или номер кресла',100]]){
+   for(const [suffix,label,maxLength] of [['age','Возраст ребёнка',30],['height','Рост ребёнка (см)',30],['weight','Вес ребёнка (кг)',30],['type_number','Тип или номер кресла',100]]){
     const name=`child_seat_${index}_${suffix}`,box=document.createElement('label'),input=document.createElement('input');
     box.textContent=label;input.name=name;input.id=`id_${name}`;input.maxLength=maxLength;input.autocomplete='off';box.append(input);fields.append(box);
    }
