@@ -2,12 +2,12 @@
 /**
  * Plugin Name: PRC Program Locations
  * Description: Shared program city and handover choices for both rental enquiry forms.
- * Version: 1.0.0
+ * Version: 1.0.1
  */
 defined('ABSPATH') || exit;
 
 add_filter('script_loader_src', function ($src, $handle) {
-    return $handle === 'trip-page' ? add_query_arg('program_locations', '1.0.0', $src) : $src;
+    return $handle === 'trip-page' ? plugins_url('trip-controller.js', __FILE__) . '?ver=1.0.1' : $src;
 }, 20, 2);
 
 function prc_locations_valid_catalog($data) {
@@ -47,6 +47,7 @@ function prc_locations_catalog() {
 }
 
 register_activation_hook(__FILE__, function () {
+    if (!is_readable(__DIR__ . '/trip-controller.js')) wp_die('Install the complete packaged plugin, including its Trip controller.');
     if (!prc_locations_catalog()) wp_die('Install the program update and its location wording before activating this plugin.');
 });
 
@@ -61,7 +62,7 @@ add_action('wp_enqueue_scripts', function () {
     // Load before the existing Trip controller, so its validation uses the same cities.
     $handle = $trip ? 'trip-page' : 'poland-car-request-form';
     wp_add_inline_script($handle, 'window.PRC_PROGRAM_LOCATIONS=' . wp_json_encode($data) . ';', 'before');
-    wp_enqueue_script('prc-program-locations', plugins_url('locations.js', __FILE__), [$handle], '1.0.0', true);
+    wp_enqueue_script('prc-program-locations', plugins_url('locations.js', __FILE__), [$handle], '1.0.1', true);
 }, 100);
 
 function prc_locations_validate_submission($data, $catalog) {

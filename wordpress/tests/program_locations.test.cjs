@@ -25,8 +25,10 @@ for (const language of ['he','en']) {
     assert.equal(original.value,'TEST-CITY');
     const detail=document.querySelector(`[name=prc_${side}_other]`);
     assert.equal(detail.required,false); assert.equal(detail.parentElement.hidden,true);
+    assert.equal(dom.window.getComputedStyle(detail.parentElement).display,'none');
     select.value='OTHER'; select.dispatchEvent(new Event('change'));
     assert.equal(detail.required,true); assert.equal(detail.parentElement.hidden,false);
+    assert.equal(dom.window.getComputedStyle(detail.parentElement).display,'block');
     detail.value='CUSTOM CITY, COUNTRY'; detail.dispatchEvent(new Event('input'));
     assert.equal(original.value,'CUSTOM CITY, COUNTRY');
     const service=document.querySelector(`[name=${side}_place]`);

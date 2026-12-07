@@ -49,6 +49,7 @@
       const label = form.querySelector('label[for="' + original.id + '"]'); if (label) label.htmlFor = select.id;
       const sync = () => {
         detailLabel.hidden = select.value !== 'OTHER'; detail.required = select.value === 'OTHER'; detail.disabled = select.value !== 'OTHER';
+        detailLabel.style.display = select.value === 'OTHER' ? 'block' : 'none';
         original.value = select.value === 'OTHER' ? detail.value.trim() : select.value;
         original.dispatchEvent(new Event('input', {bubbles: true}));
         original.dispatchEvent(new Event('change', {bubbles: true}));
