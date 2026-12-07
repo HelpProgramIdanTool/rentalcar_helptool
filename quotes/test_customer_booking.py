@@ -788,7 +788,7 @@ class CustomerBookingTests(TestCase):
             self.assertIn('TEST NEXT STEP FROM DATA',html)
             self.assertIn('TEST NEXT STEP FROM DATA',plain)
             self.assertIn('class="customer-booking-button"',html)
-            self.assertIn('background:#ffce55;color:#132e42',html)
+            self.assertIn('background:#193b56;color:#ffffff',html)
             self.assertIn('font-size:22px',html)
             if os.environ.get('CUSTOMER_BOOKING_PREVIEW_DIR'):
                 path=Path(os.environ['CUSTOMER_BOOKING_PREVIEW_DIR'])
