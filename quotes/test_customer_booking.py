@@ -1,4 +1,5 @@
 import json
+from decimal import Decimal
 from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch
@@ -11,10 +12,25 @@ from django.utils import timezone
 from bookings.models import Booking, SupplierEmailDelivery
 from bookings import test_quote_conversion
 from .models import CustomerBookingSettings, CustomerBookingLink
-from .customer_booking import prepare_offer, secret, baseline, DetailsForm, validated_calculation, blocking_reason
+from .customer_booking import prepare_offer, secret, baseline, DetailsForm, validated_calculation, blocking_reason, saved_price_rows
 
 
 class ProfileValidationTests(SimpleTestCase):
+    def test_saved_price_breakdown_uses_saved_values_and_hides_internal_margin(self):
+        from types import SimpleNamespace
+        option=SimpleNamespace(calculation_snapshot={'base':'300','subagent_adjustment':'20',
+            'extras_total':'40','lines':[{'name':'TEST SEAT','price':'30'},{'name':'TEST BORDER','price':'10'}]},
+            total_price_gross=Decimal('355'),manual_adjustment_amount=Decimal('-5'),manual_adjustment_label='TEST DISCOUNT')
+        rows=saved_price_rows(option,{'rental_price':'TEST RENTAL FROM DATA'})
+        self.assertEqual(rows,[{'label':'TEST RENTAL FROM DATA','amount':'320.00'},
+            {'label':'TEST SEAT','amount':'30.00'},{'label':'TEST BORDER','amount':'10.00'},
+            {'label':'TEST DISCOUNT','amount':'-5.00'}])
+        for bad in ('999','NaN','Infinity'):
+            option.calculation_snapshot['base']=bad
+            self.assertEqual(saved_price_rows(option,{}),[])
+        option.calculation_snapshot={}
+        self.assertEqual(saved_price_rows(option,{}),[])
+
     def test_eligibility_reasons_keep_expiry_and_supplier_guards_for_cross_border(self):
         from types import SimpleNamespace
         now=timezone.now()
@@ -51,6 +67,64 @@ class ProfileValidationTests(SimpleTestCase):
 
 @override_settings(MAILERS={'default': {'BACKEND':'django.core.mail.backends.locmem.EmailBackend'}})
 class CustomerBookingTests(TestCase):
+    def test_summary_wording_migration_preserves_custom_values_and_enabled_state(self):
+        import importlib
+        from django.apps import apps
+        migration=importlib.import_module('quotes.migrations.0044_customer_booking_summary_fields')
+        self.cfg.wording['English'].pop('field_required')
+        self.cfg.wording['Hebrew']['handover_address_hint']='TEST CUSTOM HINT'
+        self.cfg.save()
+        migration.add_wording(apps,None)
+        self.cfg.refresh_from_db()
+        self.assertEqual(self.cfg.wording['English']['field_required'],migration.ADDITIONS['English']['field_required'])
+        self.assertEqual(self.cfg.wording['Hebrew']['handover_address_hint'],'TEST CUSTOM HINT')
+        self.assertTrue(self.cfg.enabled)
+
+    def test_review_email_and_public_page_show_saved_price_border_and_deposit(self):
+        self.quote.cross_border_requested=True
+        self.quote.extra_requests={'CHILD_SEAT':1}
+        self.quote.save()
+        self.option.calculation_snapshot={'base':'250','extras_total':'50',
+            'lines':[{'name':'TEST SEAT PRICE','price':'30'},{'name':'TEST BORDER PRICE','price':'20'}]}
+        self.option.save()
+        self.link.baseline=baseline(self.quote)
+        self.link.save()
+        self.cfg.wording['English']['rental_price']='TEST RENTAL PRICE'
+        self.cfg.save()
+        page=self.client.get(self.public_url)
+        for text in ('TEST RENTAL PRICE','250.00','TEST SEAT PRICE','30.00','TEST BORDER PRICE','20.00'):
+            self.assertContains(page,text)
+        self.client.post(self.public_url,{'action':'review','cross_border_requested':'','review_message':'CHECK'})
+        body=mail.outbox[0].body
+        for text in ('TEST RENTAL PRICE: 250.00 PLN','TEST SEAT PRICE: 30.00 PLN','TEST BORDER PRICE: 20.00 PLN',
+                     self.cfg.wording['English']['cross_border_as_quoted'],self.cfg.wording['English']['deposit']):
+            self.assertIn(text,body)
+        self.assertEqual(mail.outbox[0].to,['owner@example.com'])
+        self.assertFalse(Booking.objects.exists())
+
+    def test_required_optional_labels_and_provisional_hotel_address_both_languages(self):
+        for language in ('English','Hebrew'):
+            self.quote.language=language
+            self.quote.pickup_service='ADDRESS'
+            self.quote.save()
+            labels=self.cfg.wording[language]
+            data={**self.public_data,'pickup_address':'hotel in Krakow'}
+            form=DetailsForm(data,quote=self.quote,labels=labels)
+            self.assertTrue(form.is_valid(),form.errors)
+            self.assertIn(labels['field_required'],form.fields['pickup_address'].label)
+            self.assertIn(labels['field_optional'],form.fields['review_message'].label)
+            self.assertIn(labels['field_conditional'],form.fields['driver_1_age'].label)
+            self.assertEqual(form.fields['pickup_address'].help_text,labels['handover_address_hint'])
+            self.link.baseline=baseline(self.quote)
+            self.link.save()
+            response=self.client.get(self.public_url)
+            self.assertContains(response,labels['required_fields_hint'])
+            self.assertContains(response,labels['handover_address_hint'])
+            self.assertContains(response,'aria-describedby="id_pickup_address_helptext"')
+            missing=DetailsForm({**data,'pickup_address':''},quote=self.quote,labels=labels)
+            self.assertFalse(missing.is_valid())
+            self.assertIn('pickup_address',missing.errors)
+
     def cross_border_offer(self):
         from suppliers.models import SupplierExtra, SupplierExtraRate
         extra=SupplierExtra.objects.create(supplier=self.supplier,extra_code='CROSS_BORDER',name='TEST CROSS BORDER')

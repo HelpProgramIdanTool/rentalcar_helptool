@@ -1,5 +1,15 @@
 {
   "English": {
+    "field_required": "required",
+    "field_optional": "optional",
+    "field_conditional": "required when this driver condition is selected",
+    "required_fields_hint": "Fields marked required must be completed to send directly to the rental company. You can send incomplete details to Idan for review.",
+    "handover_address_hint": "Exact address not known yet? Enter, for example, hotel in Krakow. Please provide the full hotel name and address before collection or return.",
+    "price_breakdown": "Price breakdown from your offer",
+    "rental_price": "Car rental",
+    "price_adjustment": "Price adjustment",
+    "price_breakdown_unavailable": "This saved offer has no complete price breakdown. The agreed total is shown below; Idan can clarify the details.",
+    "cross_border_not_requested": "Travel abroad: not requested in this offer.",
     "blocked_calculation_review": "The calculation could not confirm the tariff or required services for this offer. Send the request to Idan for review. Your entered details are saved; nothing was sent to the rental company.",
     "cross_border_as_quoted": "Travel abroad: under the conditions of this offer.",
     "blocked_expired": "This offer or booking link has expired, or its collection time has passed. Ask Idan for an updated offer. Nothing was sent to the rental company.",
@@ -73,6 +83,16 @@
     "total": "Total", "deposit": "Deposit", "pickup": "Collection", "return": "Return"
   },
   "Hebrew": {
+    "field_required": "חובה",
+    "field_optional": "לא חובה",
+    "field_conditional": "חובה אם סומן תנאי זה עבור הנהג",
+    "required_fields_hint": "כדי לשלוח ישירות לחברת ההשכרה, יש למלא את השדות המסומנים כחובה. אפשר לשלוח לעידן לבדיקה גם עם פרטים חסרים.",
+    "handover_address_hint": "הכתובת המדויקת עדיין לא ידועה? אפשר לכתוב למשל hotel in Krakow. יש להעביר את שם המלון והכתובת המלאה לפני קבלת הרכב או החזרתו.",
+    "price_breakdown": "פירוט המחיר מההצעה שלכם",
+    "rental_price": "השכרת הרכב",
+    "price_adjustment": "התאמת מחיר",
+    "price_breakdown_unavailable": "בהצעה השמורה אין פירוט מחיר מלא. המחיר הכולל שסוכם מופיע למטה; אפשר לבקש מעידן הבהרה.",
+    "cross_border_not_requested": "יציאה לחו״ל: לא התבקשה בהצעה הזו.",
     "blocked_calculation_review": "החישוב לא אישר את התעריף או השירותים הנדרשים להצעה הזו. שלחו לעידן לבדיקה. הפרטים שמילאתם נשמרו; דבר לא נשלח לחברת ההשכרה.",
     "cross_border_as_quoted": "יציאה לחו״ל: בהתאם לתנאי ההצעה.",
     "blocked_expired": "תוקף ההצעה או הקישור הסתיים, או שמועד קבלת הרכב כבר עבר. בקשו מעידן הצעה מעודכנת. דבר לא נשלח לחברת ההשכרה.",

@@ -4,7 +4,7 @@ import hmac
 import json
 import re
 from datetime import timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from smtplib import SMTPException
 from urllib.parse import urlencode, urlsplit
 
@@ -22,6 +22,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
 from .models import Quote, CustomerBookingLink, CustomerBookingSettings
+from .localization import presentation_for, translate_text
 
 
 def config():
@@ -143,11 +144,21 @@ class DetailsForm(forms.Form):
                 self.fields[prefix+suffix] = forms.DecimalField(label=labels['seat_'+suffix],
                     min_value=Decimal('0.1'), max_value=300, max_digits=5, decimal_places=1)
             self.fields[prefix+'type_number'] = forms.CharField(label=labels['seat_type'], max_length=100)
-            self.seat_groups.append({'index': index, 'fields': [self[prefix+suffix]
-                for suffix in ('age_months', 'height', 'weight', 'type_number')]})
         for field in self.fields.values():
             for code in ('required', 'invalid', 'min_value', 'max_value', 'max_length'):
                 field.error_messages[code] = labels['invalid']
+        for key, field in self.fields.items():
+            conditional = key.endswith(('_age', '_license_months'))
+            required = field.required or key.endswith('_name')
+            marker = labels.get('field_conditional' if conditional else 'field_required' if required else 'field_optional', '')
+            if marker:
+                field.label = f'{field.label} ({marker})'
+            if key in ('pickup_address', 'return_address'):
+                field.help_text = labels.get('handover_address_hint', '')
+                field.widget.attrs['aria-describedby'] = f'id_{key}_helptext'
+        for index in range(1, min(self.seat_count, 10) + 1):
+            self.seat_groups.append({'index': index, 'fields': [self[f'child_seat_{index}_{suffix}']
+                for suffix in ('age_months', 'height', 'weight', 'type_number')]})
         self.contact_fields = [self[key] for key in ('phone','address','flight','pickup_address','return_address') if key in self.fields]
         self.driver_groups = [{'index': i, 'active': i <= self.selected_count, 'name': self[f'driver_{i}_name'], 'flag': self[f'driver_{i}_young'],
             'age': self[f'driver_{i}_age'], 'months': self[f'driver_{i}_license_months'],
@@ -319,6 +330,25 @@ def send_reserved(booking, delivery, cfg):
             changes={'delivery_id': delivery.pk, 'cc': cfg.owner_email})
 
 
+def saved_price_rows(option, labels, *, presentation=None):
+    """Display saved customer amounts only when they reconcile with the offer."""
+    snapshot = option.calculation_snapshot or {}
+    try:
+        base = Decimal(str(snapshot['base'])) + Decimal(str(snapshot.get('subagent_adjustment', 0)))
+        rows = [(labels.get('rental_price', ''), base)]
+        for line in snapshot.get('lines', []):
+            rows.append((translate_text(line['name'], presentation or {}), Decimal(str(line['price']))))
+        if sum((amount for _, amount in rows[1:]), Decimal(0)) != Decimal(str(snapshot['extras_total'])):
+            return []
+        if option.manual_adjustment_amount:
+            rows.append((option.manual_adjustment_label or labels.get('price_adjustment', ''), option.manual_adjustment_amount))
+        if any(not amount.is_finite() for _, amount in rows) or sum((amount for _, amount in rows), Decimal(0)) != option.total_price_gross:
+            return []
+        return [{'label': label, 'amount': format(amount, '.2f')} for label, amount in rows]
+    except (KeyError, TypeError, ValueError, InvalidOperation):
+        return []
+
+
 def owner_review(link, option, cfg, labels, submitted):
     """Reserve one owner notification before SMTP; never create a supplier order."""
     merged = {**{k: v for k, v in link.draft_data.items() if not k.startswith('_')}, **submitted.dict()}
@@ -339,8 +369,17 @@ def owner_review(link, option, cfg, labels, submitted):
     lines = [quote.quote_number, option.supplier_name_snapshot, option.vehicle_group_name_snapshot,
              f'{timezone.localtime(quote.pickup_datetime):%d.%m.%Y %H:%M} / {quote.pickup_city} / {quote.pickup_service}',
              f'{timezone.localtime(quote.return_datetime):%d.%m.%Y %H:%M} / {quote.return_city} / {quote.return_service}',
-             f'Offer total: {option.total_price_gross} {option.currency}',
              'No booking request was sent to the supplier.', review_url]
+    rows = saved_price_rows(option, labels, presentation=presentation_for(quote.language))
+    lines.append(labels.get('price_breakdown', ''))
+    lines.extend(f'{row["label"]}: {row["amount"]} {option.currency}' for row in rows)
+    if not rows:
+        lines.append(labels.get('price_breakdown_unavailable', ''))
+    lines.extend([f'{labels["total"]}: {option.total_price_gross} {option.currency}',
+                  f'{labels["deposit"]}: {option.deposit_amount} {option.deposit_currency}',
+                  labels.get('cross_border_as_quoted' if quote.cross_border_requested else 'cross_border_not_requested', '')])
+    if quote.extra_requests.get('CHILD_SEAT'):
+        lines.append(f'{labels["seats_title"]}: {quote.extra_requests["CHILD_SEAT"]}')
     lines.extend(f'{form.fields[key].label}: {value}' for key, value in values.items() if not key.startswith('_') and value)
     state = 'FAILED'
     try:
@@ -469,7 +508,7 @@ def customer_booking(request, token, option_id):
     manual = request.path + '?mode=email#manual-contact'
     response = render(request, 'quotes/customer_booking.html', {'labels': labels, 'form': form,
         'quote': quote, 'option': option, 'status': status, 'manual': manual,
-        'blocked_reason': blocked_reason,
+        'blocked_reason': blocked_reason, 'price_rows': saved_price_rows(option, labels, presentation=presentation_for(quote.language)),
         'contact_mode': request.GET.get('mode') == 'email' or status == 'manual_saved',
         'contact_email': cfg.owner_email, 'mailto': mailto, 'return_url': request.path,
         'pickup_service_label': labels.get('locations', {}).get(quote.pickup_service, quote.pickup_service),
@@ -514,6 +553,7 @@ def csrf_failure(request, reason=''):
     status = ('sent' if link.state == 'SENT' else 'pending') if link.booking_id else 'csrf_error'
     response = render(request, 'quotes/customer_booking.html', {'labels': labels, 'form': form,
         'quote': q, 'option': option, 'status': status, 'contact_mode': False,
+        'price_rows': saved_price_rows(option, labels, presentation=presentation_for(q.language)),
         'manual': request.path + '?mode=email#manual-contact', 'rtl': q.language == 'Hebrew',
         'pickup_service_label': labels.get('locations', {}).get(q.pickup_service, q.pickup_service),
         'return_service_label': labels.get('locations', {}).get(q.return_service, q.return_service),
