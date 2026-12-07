@@ -35,6 +35,7 @@ input[type=checkbox]{width:24px;height:24px;vertical-align:middle}button,.help{d
 <p>{{ labels.return }}: <bdi dir="ltr">{{ quote.return_datetime|date:'d.m.Y H:i' }}</bdi> · {{ quote.return_city }} · <strong>{{ return_service_label }}</strong> {{ return_address_display }}</p>
 <p><strong>{{ labels.total }}: <bdi>{{ option.total_price_gross }} {{ option.currency }}</bdi></strong></p>
 <p>{{ labels.deposit }}: <bdi>{{ option.deposit_amount }} {{ option.deposit_currency }}</bdi></p>
+{% if quote.cross_border_requested %}<p>{{ labels.cross_border_as_quoted }}</p>{% endif %}
 {% if option.customer_comment %}<p>{{ option.customer_comment|linebreaksbr }}</p>{% endif %}
 </section>
 {% if status == 'blocked' %}<p class="notice">{{ blocked_reason }}</p>

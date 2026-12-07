@@ -11,10 +11,29 @@ from django.utils import timezone
 from bookings.models import Booking, SupplierEmailDelivery
 from bookings import test_quote_conversion
 from .models import CustomerBookingSettings, CustomerBookingLink
-from .customer_booking import prepare_offer, secret, baseline, DetailsForm, validated_calculation
+from .customer_booking import prepare_offer, secret, baseline, DetailsForm, validated_calculation, blocking_reason
 
 
 class ProfileValidationTests(SimpleTestCase):
+    def test_eligibility_reasons_keep_expiry_and_supplier_guards_for_cross_border(self):
+        from types import SimpleNamespace
+        now=timezone.now()
+        quote=SimpleNamespace(valid_until=now+timedelta(days=7),pickup_datetime=now+timedelta(days=2),
+            status='SENT',local_rental_branch_id=None,cross_border_requested=True,driver_count=1,created_by_user_id=1)
+        link=SimpleNamespace(quote=quote,state='OPEN',revoked=False,expires_at=now+timedelta(days=7),baseline='TEST')
+        option=SimpleNamespace(vehicle_group=SimpleNamespace(is_active=True,supplier_id=1),
+            supplier=SimpleNamespace(status='ACTIVE'),supplier_id=1,calculation_snapshot={})
+        with patch('quotes.customer_booking.baseline',return_value='TEST'):
+            self.assertEqual(blocking_reason(link,option),'')
+            link.expires_at=now-timedelta(seconds=1)
+            self.assertEqual(blocking_reason(link,option),'expired')
+            link.expires_at=now+timedelta(days=7)
+            option.supplier.status='INACTIVE'
+            self.assertEqual(blocking_reason(link,option),'unavailable')
+            option.supplier.status='ACTIVE'
+            option.calculation_snapshot={'requires_manual_booking':True}
+            self.assertEqual(blocking_reason(link,option),'manual_review')
+
     def test_public_fields_validate_names_phone_and_driver_profile_without_database(self):
         from types import SimpleNamespace
         labels=json.loads(Path('quotes/customer_booking_copy.json').read_text(encoding='utf-8'))['English']
@@ -32,6 +51,74 @@ class ProfileValidationTests(SimpleTestCase):
 
 @override_settings(MAILERS={'default': {'BACKEND':'django.core.mail.backends.locmem.EmailBackend'}})
 class CustomerBookingTests(TestCase):
+    def cross_border_offer(self):
+        from suppliers.models import SupplierExtra, SupplierExtraRate
+        extra=SupplierExtra.objects.create(supplier=self.supplier,extra_code='CROSS_BORDER',name='TEST CROSS BORDER')
+        SupplierExtraRate.objects.create(extra=extra,calculation_type='PER_RENTAL',amount_gross=10,valid_from='2026-01-01')
+        self.quote.cross_border_requested=True
+        self.quote.save()
+        self.option.total_price_gross+=10
+        self.option.save()
+        self.link.baseline=baseline(self.quote)
+        self.link.save()
+
+    def test_quoted_cross_border_reaches_form_and_sends_when_price_matches(self):
+        self.cross_border_offer()
+        response=self.client.get(self.public_url)
+        self.assertEqual(response.context['status'],'')
+        self.assertContains(response,'id="customer-details"')
+        self.assertContains(response,self.cfg.wording['English']['cross_border_as_quoted'])
+        self.assertEqual(self.client.post(self.public_url,self.public_data).status_code,302)
+        booking=Booking.objects.get()
+        self.assertEqual(booking.total_price_gross,310)
+        self.assertTrue(booking.source_quote_snapshot['request']['cross_border_requested'])
+        self.assertTrue(booking.extras.filter(extra__extra_code='CROSS_BORDER').exists())
+        self.assertEqual(len(mail.outbox),1)
+
+    def test_child_seat_and_cross_border_together_send_once_at_saved_price(self):
+        data=self.seat_offer()
+        self.cross_border_offer()
+        self.assertEqual(self.client.get(self.public_url).context['status'],'')
+        self.assertEqual(self.client.post(self.public_url,data).status_code,302)
+        booking=Booking.objects.get()
+        self.assertEqual(booking.total_price_gross,340)
+        self.assertEqual(booking.child_seat_details[0]['age'],'18 months')
+        self.assertTrue(booking.extras.filter(extra__extra_code='CROSS_BORDER').exists())
+        self.client.post(self.public_url,data)
+        self.assertEqual(Booking.objects.count(),1)
+        self.assertEqual(len(mail.outbox),1)
+
+    def test_cross_border_missing_tariff_still_blocks_without_email(self):
+        self.quote.cross_border_requested=True
+        self.quote.save()
+        self.link.baseline=baseline(self.quote)
+        self.link.save()
+        self.assertEqual(self.client.get(self.public_url).context['status'],'')
+        response=self.client.post(self.public_url,self.public_data)
+        self.assertEqual(response.context['status'],'blocked')
+        self.assertContains(response,self.cfg.wording['English']['blocked_calculation_review'])
+        self.assertFalse(Booking.objects.exists())
+        self.assertEqual(len(mail.outbox),0)
+
+    def test_cross_border_cannot_be_removed_by_public_payload(self):
+        self.cross_border_offer()
+        self.client.post(self.public_url,{**self.public_data,'cross_border_requested':'','extra_choices':[]})
+        booking=Booking.objects.get()
+        self.assertTrue(booking.source_quote_snapshot['request']['cross_border_requested'])
+        self.assertEqual(booking.total_price_gross,310)
+
+    def test_blocked_form_shows_expired_and_changed_reasons(self):
+        self.cfg.wording['English'].update(blocked_expired='TEST EXPIRY FROM SETTINGS',blocked_changed='TEST CHANGE FROM SETTINGS')
+        self.cfg.save()
+        self.link.expires_at=timezone.now()-timedelta(seconds=1)
+        self.link.save()
+        self.assertContains(self.client.get(self.public_url),self.cfg.wording['English']['blocked_expired'])
+        self.link.expires_at=timezone.now()+timedelta(days=1)
+        self.link.save()
+        self.option.total_price_gross+=1
+        self.option.save()
+        self.assertContains(self.client.get(self.public_url),self.cfg.wording['English']['blocked_changed'])
+
     def seat_offer(self):
         from suppliers.models import SupplierExtra, SupplierExtraRate
         extra=SupplierExtra.objects.create(supplier=self.supplier,extra_code='CHILD_SEAT',name='TEST CHILD SEAT')

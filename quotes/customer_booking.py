@@ -250,7 +250,10 @@ def validated_calculation(option, details):
     form = BookingFromOfferForm(bound, initial=raw)
     if not form.is_valid():
         raise forms.ValidationError('Internal booking validation failed')
-    result = calculate(option, form.cleaned_data)
+    try:
+        result = calculate(option, form.cleaned_data)
+    except forms.ValidationError as error:
+        raise forms.ValidationError('Calculated conditions need review', code='calculation_review') from error
     if (result['total'] != option.total_price_gross or result['currency'] != option.currency
             or result['deposit_amount'] is None or result['deposit_amount'] != option.deposit_amount
             or result.get('deposit_currency', option.deposit_currency) != option.deposit_currency):
@@ -258,16 +261,33 @@ def validated_calculation(option, details):
     return form.cleaned_data, result
 
 
-def allowed(link, option):
+def blocking_reason(link, option):
+    """One eligibility check for both the form and the locked submission."""
     q = link.quote
-    return (link.state != 'OWNER_REVIEW' and not link.revoked and link.expires_at > timezone.now() and baseline(q) == link.baseline
-        and (q.valid_until is None or q.valid_until > timezone.now()) and q.pickup_datetime > timezone.now()
-        and q.status not in ('CANCELLED', 'CLOSED', 'REJECTED') and not q.local_rental_branch_id
-        and option.vehicle_group.is_active and option.supplier.status == 'ACTIVE'
-        and not q.cross_border_requested
-        and 1 <= q.driver_count <= 20 and option.supplier_id == option.vehicle_group.supplier_id
-        and not option.calculation_snapshot.get('requires_manual_booking', False)
-        and q.created_by_user_id is not None)
+    now = timezone.now()
+    if link.state == 'OWNER_REVIEW':
+        return 'manual_review'
+    if link.revoked or q.status in ('CANCELLED', 'CLOSED', 'REJECTED'):
+        return 'unavailable'
+    if link.expires_at <= now or (q.valid_until is not None and q.valid_until <= now) or q.pickup_datetime <= now:
+        return 'expired'
+    if baseline(q) != link.baseline:
+        return 'changed'
+    if q.local_rental_branch_id:
+        return 'local_review'
+    if not option.vehicle_group.is_active or option.supplier.status != 'ACTIVE' or option.supplier_id != option.vehicle_group.supplier_id:
+        return 'unavailable'
+    if not 1 <= q.driver_count <= 20:
+        return 'driver_review'
+    if option.calculation_snapshot.get('requires_manual_booking', False) or q.created_by_user_id is None:
+        return 'manual_review'
+    # Cross-border stays fixed to the saved offer. The shared booking calculator
+    # checks its tariff/conditions; the public payload cannot toggle it.
+    return ''
+
+
+def allowed(link, option):
+    return not blocking_reason(link, option)
 
 
 def send_reserved(booking, delivery, cfg):
@@ -373,6 +393,7 @@ def customer_booking(request, token, option_id):
         return redirect(request.path)
     elif not allowed(link, option):
         status = 'blocked'
+        blocked_reason = labels.get('blocked_' + blocking_reason(link, option), labels['blocked'])
     elif request.method == 'POST' and request.POST.get('action') == 'manual':
         # An explicit save for manual help, never an implicit GET side effect.
         with transaction.atomic():
@@ -401,8 +422,9 @@ def customer_booking(request, token, option_id):
                 option = quote.options.select_related('quote__customer', 'vehicle_group__supplier', 'supplier').get(pk=option_id)
                 if link.booking_id:
                     return redirect(request.path)
-                if not allowed(link, option) or Booking.all_objects.filter(source_quote=quote).exists():
-                    raise forms.ValidationError('Existing order or changed quote')
+                reason = blocking_reason(link, option)
+                if reason or Booking.all_objects.filter(source_quote=quote).exists():
+                    raise forms.ValidationError('Existing order or changed quote', code=reason or 'manual_review')
                 from config.email_addresses import validate_email_addresses
                 validate_email_addresses(option.supplier.booking_email)
                 if not option.supplier.booking_email.strip():
