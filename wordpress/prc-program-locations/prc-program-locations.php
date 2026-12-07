@@ -2,12 +2,12 @@
 /**
  * Plugin Name: PRC Program Locations
  * Description: Shared program city and handover choices for both rental enquiry forms.
- * Version: 1.0.1
+ * Version: 1.0.2
  */
 defined('ABSPATH') || exit;
 
 add_filter('script_loader_src', function ($src, $handle) {
-    return $handle === 'trip-page' ? plugins_url('trip-controller.js', __FILE__) . '?ver=1.0.1' : $src;
+    return $handle === 'trip-page' ? plugins_url('trip-controller.js', __FILE__) . '?ver=1.0.2' : $src;
 }, 20, 2);
 
 function prc_locations_valid_catalog($data) {
@@ -46,6 +46,24 @@ function prc_locations_catalog() {
         ? $saved['data'] : null;
 }
 
+function prc_locations_public_labels($data) {
+    if (!$data) return $data;
+    $labels = get_option('prc_program_city_labels_he', null);
+    if (!is_array($labels)) {
+        $labels = json_decode(file_get_contents(__DIR__ . '/city-labels-he.json'), true) ?: [];
+        update_option('prc_program_city_labels_he', $labels, false);
+    }
+    foreach ($data['cities'] as &$city) {
+        // Operator labels can be Russian. Never use them in the customer form.
+        $name = $city['value'];
+        $label = $labels[$name] ?? $name;
+        if (!is_string($label) || preg_match('/\p{Cyrillic}/u', $label)) $label = $name;
+        $city['label'] = $label === $name ? $name : $label . ' · ' . $name;
+    }
+    unset($city);
+    return $data;
+}
+
 register_activation_hook(__FILE__, function () {
     if (!is_readable(__DIR__ . '/trip-controller.js')) wp_die('Install the complete packaged plugin, including its Trip controller.');
     if (!prc_locations_catalog()) wp_die('Install the program update and its location wording before activating this plugin.');
@@ -58,11 +76,11 @@ add_action('wp_enqueue_scripts', function () {
     $native = has_shortcode($post->post_content, 'poland_car_request_form');
     $trip = has_shortcode($post->post_content, 'trip_car_request_form') || (is_page(85) && wp_script_is('trip-page', 'enqueued'));
     if (!$native && !$trip) return;
-    $data = prc_locations_catalog();
+    $data = prc_locations_public_labels(prc_locations_catalog());
     // Load before the existing Trip controller, so its validation uses the same cities.
     $handle = $trip ? 'trip-page' : 'poland-car-request-form';
     wp_add_inline_script($handle, 'window.PRC_PROGRAM_LOCATIONS=' . wp_json_encode($data) . ';', 'before');
-    wp_enqueue_script('prc-program-locations', plugins_url('locations.js', __FILE__), [$handle], '1.0.1', true);
+    wp_enqueue_script('prc-program-locations', plugins_url('locations.js', __FILE__), [$handle], '1.0.2', true);
 }, 100);
 
 function prc_locations_validate_submission($data, $catalog) {

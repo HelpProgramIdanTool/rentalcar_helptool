@@ -11,6 +11,7 @@ def build(destination):
     sources = {
         'prc-program-locations.php': root / 'wordpress/prc-program-locations/prc-program-locations.php',
         'locations.js': root / 'wordpress/prc-program-locations/locations.js',
+        'city-labels-he.json': root / 'wordpress/prc-program-locations/city-labels-he.json',
         'trip-controller.js': root / 'wordpress/trip-rental-page/page.js',
     }
     hashes = {}

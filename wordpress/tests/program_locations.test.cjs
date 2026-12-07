@@ -3,6 +3,11 @@ const fs = require('node:fs');
 const {JSDOM} = require('../../tmp/wordpress-qa/node_modules/jsdom');
 const Parser = require('../../tmp/wordpress-qa/node_modules/php-parser');
 const source = fs.readFileSync('wordpress/prc-program-locations/locations.js', 'utf8');
+const publicLabels = JSON.parse(fs.readFileSync('wordpress/prc-program-locations/city-labels-he.json', 'utf8'));
+for (const label of Object.values(publicLabels)) {
+  assert.match(label, /\p{Script=Hebrew}/u);
+  assert.doesNotMatch(label, /\p{Script=Cyrillic}/u);
+}
 new Parser({parser: {php7: true}, ast: {withPositions: true}}).parseCode(fs.readFileSync('wordpress/prc-program-locations/prc-program-locations.php', 'utf8'));
 const words = {choose:'TEST CHOOSE', other:'TEST OTHER', details:'TEST DETAILS', AIRPORT:'TEST AIRPORT', ADDRESS:'TEST ADDRESS', CITY_BRANCH:'TEST BRANCH'};
 const catalog = {version:1, cities:[{value:'TEST-CITY',label:'TEST CITY LABEL',foreign:false}], services:['AIRPORT','ADDRESS','CITY_BRANCH'], wording:{Hebrew:words, English:words}};
