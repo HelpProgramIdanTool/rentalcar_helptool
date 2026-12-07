@@ -85,17 +85,31 @@ class DetailsForm(forms.Form):
         for side in ('pickup_address', 'return_address'):
             if initial[side].strip().casefold() in placeholders:
                 initial[side] = ''
-        for name in ('phone', 'address', 'postcode', 'flight', 'pickup_address', 'return_address'):
-            required = name in ('phone', 'address', 'postcode') or (
+        for name in ('phone', 'address', 'flight', 'pickup_address', 'return_address'):
+            required = name in ('phone', 'address') or (
                 name == 'flight' and quote.pickup_service == 'AIRPORT') or (
                 name == 'pickup_address' and quote.pickup_service == 'ADDRESS') or (
                 name == 'return_address' and quote.return_service == 'ADDRESS')
             if required:
                 self.fields[name] = forms.CharField(label=labels[name], required=True, max_length=250,
                     initial=initial.get(name, ''))
-        for index in range(1, min(quote.driver_count, 20) + 1):
+        maximum = min(max(quote.driver_count, 3), 20)
+        self.fields['driver_count'] = forms.TypedChoiceField(label=labels['driver_count'], coerce=int,
+            choices=[(i, i) for i in range(1, maximum + 1)], initial=quote.driver_count,
+            widget=forms.Select(attrs={'data-driver-count': ''}))
+        try:
+            count = int(self.data.get('driver_count', quote.driver_count)) if self.is_bound else quote.driver_count
+        except (ValueError, TypeError):
+            count = quote.driver_count
+        self.selected_count = min(max(count, 1), maximum)
+        if self.is_bound and 'driver_count' not in self.data:
+            self.data = self.data.copy()
+            self.data['driver_count'] = str(quote.driver_count)
+        for index in range(1, maximum + 1):
+            active = index <= self.selected_count
             name = ' '.join(filter(None, [quote.customer.first_name, quote.customer.last_name])) if index == 1 else ''
-            self.fields[f'driver_{index}_name'] = forms.CharField(label=f'{index}. {labels["name"]}', max_length=200, initial=name)
+            self.fields[f'driver_{index}_name'] = forms.CharField(label=f'{index}. {labels["name"]}', max_length=200, initial=name,
+                required=active, disabled=not active, widget=forms.TextInput(attrs={'data-driver-name': ''}))
             rows = (quote.driver_requirements or {}).get('drivers', [])
             known = rows[index - 1] if index <= len(rows) else {}
             try:
@@ -107,25 +121,29 @@ class DetailsForm(forms.Form):
             initial_marked = bool(known) or index <= legacy_count
             flag = f'driver_{index}_young'
             self.fields[flag] = forms.BooleanField(label=labels.get('driver_exception', labels['profile_error']),
-                required=False, initial=initial_marked, widget=forms.CheckboxInput(attrs={'data-driver-exception': ''}))
-            marked = self.fields[flag].to_python(self.data.get(flag)) if self.is_bound else initial_marked
+                required=False, disabled=not active, initial=initial_marked, widget=forms.CheckboxInput(attrs={'data-driver-exception': ''}))
+            marked = active and (self.fields[flag].to_python(self.data.get(flag)) if self.is_bound else initial_marked)
             self.fields[f'driver_{index}_age'] = forms.IntegerField(label=labels['age'], min_value=18, max_value=100,
                 required=marked, disabled=not marked, initial=known.get('age'))
             self.fields[f'driver_{index}_license_months'] = forms.IntegerField(label=labels['months'], min_value=0, max_value=1019,
                 required=marked, disabled=not marked, initial=known.get('license_months'))
         self.fields['consent'] = forms.BooleanField(label=labels['consent'])
+        self.fields['review_message'] = forms.CharField(label=labels['review_message'], required=False, max_length=2000,
+            widget=forms.Textarea(attrs={'rows': 3}))
         for field in self.fields.values():
             for code in ('required', 'invalid', 'min_value', 'max_value', 'max_length'):
                 field.error_messages[code] = labels['invalid']
-        self.contact_fields = [self[key] for key in ('phone','address','postcode','flight','pickup_address','return_address') if key in self.fields]
-        self.driver_groups = [{'name': self[f'driver_{i}_name'], 'flag': self[f'driver_{i}_young'],
+        self.contact_fields = [self[key] for key in ('phone','address','flight','pickup_address','return_address') if key in self.fields]
+        self.driver_groups = [{'index': i, 'active': i <= self.selected_count, 'name': self[f'driver_{i}_name'], 'flag': self[f'driver_{i}_young'],
             'age': self[f'driver_{i}_age'], 'months': self[f'driver_{i}_license_months'],
-            'marked': bool(self[f'driver_{i}_young'].value())} for i in range(1,min(quote.driver_count,20)+1)]
+            'marked': bool(self[f'driver_{i}_young'].value())} for i in range(1,maximum+1)]
 
     def clean(self):
         data = super().clean()
+        if data.get('review_message', '').strip() and self.data.get('action') not in ('review', 'manual'):
+            self.add_error('review_message', self.labels['use_review'])
         for name, value in list(data.items()):
-            if name.endswith('_name') or name == 'address':
+            if (name.endswith('_name') and value) or name == 'address':
                 if not value.isascii() or (name.endswith('_name') and not re.fullmatch(r"[A-Za-z][A-Za-z '\-]+ [A-Za-z][A-Za-z '\-]*", value)):
                     self.add_error(name, self.labels['latin_error'])
         if 'phone' in data and not re.fullmatch(r'\+\d[\d ()-]{6,28}', data['phone']):
@@ -143,10 +161,11 @@ class DetailsForm(forms.Form):
         except (TypeError, ValueError):
             known_count = int(bool(self.quote.extra_requests.get('YOUNG_DRIVER')))
         known_count = max(len(known_rows), known_count, int(bool(self.quote.driver_requirements.get('exception'))))
-        marked_count = sum(bool(data.get(f'driver_{i}_young')) for i in range(1, min(self.quote.driver_count, 20) + 1))
+        count = data.get('driver_count', self.quote.driver_count)
+        marked_count = sum(bool(data.get(f'driver_{i}_young')) for i in range(1, count + 1))
         if marked_count < known_count:
             raise forms.ValidationError(self.labels['invalid'])
-        for index in range(1, min(self.quote.driver_count, 20) + 1):
+        for index in range(1, count + 1):
             if not data.get(f'driver_{index}_young'):
                 data[f'driver_{index}_age'] = data[f'driver_{index}_license_months'] = None
                 continue
@@ -164,7 +183,7 @@ def validated_calculation(option, details):
     from bookings.quote_conversion import BookingFromOfferForm, calculate
     quote = option.quote
     supplier = option.supplier
-    for index in range(1, quote.driver_count + 1):
+    for index in range(1, details['driver_count'] + 1):
         if not details.get(f'driver_{index}_young'):
             # The unchecked declaration establishes only the standard profile.
             # Stricter or missing supplier limits need the operator's review.
@@ -183,10 +202,12 @@ def validated_calculation(option, details):
     raw = _quote_form_initial(quote)
     raw.update(vehicle_group=option.vehicle_group_id, driver_detail_mode='conditional',
         full_name=details['driver_1_name'], phone_1=details['phone'],
-        address=details['address'] + ', ' + details['postcode'], flight_number=details.get('flight', ''),
+        address=details['address'], flight_number=details.get('flight', ''),
         manual_adjustment_label=option.manual_adjustment_label,
         manual_adjustment_amount=option.manual_adjustment_amount or '')
-    raw.update({k: v for k, v in details.items() if k.startswith('driver_') or k in ('pickup_address', 'return_address')})
+    raw.update({k: v for k, v in details.items() if (k == 'driver_count' or
+        any(k.startswith(f'driver_{i}_') for i in range(1, details['driver_count'] + 1)))
+        or k in ('pickup_address', 'return_address')})
     from config.driver_fees import YOUNG_DRIVER_CODES
     raw['extra_choices'] = [code for code in raw['extra_choices'] if code not in YOUNG_DRIVER_CODES]
     # Do not let the public request alter prices, dates, services, agents or quantities.
@@ -213,7 +234,7 @@ def validated_calculation(option, details):
 
 def allowed(link, option):
     q = link.quote
-    return (not link.revoked and link.expires_at > timezone.now() and baseline(q) == link.baseline
+    return (link.state != 'OWNER_REVIEW' and not link.revoked and link.expires_at > timezone.now() and baseline(q) == link.baseline
         and (q.valid_until is None or q.valid_until > timezone.now()) and q.pickup_datetime > timezone.now()
         and q.status not in ('CANCELLED', 'CLOSED', 'REJECTED') and not q.local_rental_branch_id
         and option.vehicle_group.is_active and option.supplier.status == 'ACTIVE'
@@ -252,6 +273,49 @@ def send_reserved(booking, delivery, cfg):
             changes={'delivery_id': delivery.pk, 'cc': cfg.owner_email})
 
 
+def owner_review(link, option, cfg, labels, submitted):
+    """Reserve one owner notification before SMTP; never create a supplier order."""
+    merged = {**{k: v for k, v in link.draft_data.items() if not k.startswith('_')}, **submitted.dict()}
+    form = DetailsForm(merged, quote=link.quote, labels=labels)
+    with transaction.atomic():
+        quote = Quote.objects.select_for_update().get(pk=link.quote_id)
+        locked = CustomerBookingLink.objects.select_for_update().get(pk=link.pk)
+        if locked.booking_id or quote.bookings.exists() or locked.state == 'OWNER_REVIEW':
+            return
+        values = {key: str(merged.get(key, ''))[:2000 if key == 'review_message' else 250]
+                  for key in form.fields if key != 'consent'}
+        values['driver_count'] = str(form.selected_count)
+        values['_review_delivery'] = 'SENDING'
+        values['_option_id'] = option.pk
+        locked.draft_data, locked.state = values, 'OWNER_REVIEW'
+        locked.save(update_fields=['draft_data', 'state'])
+    review_url = cfg.public_base_url.rstrip('/') + reverse('quotes:booking_from_offer', args=[quote.quote_number, option.pk])
+    lines = [quote.quote_number, option.supplier_name_snapshot, option.vehicle_group_name_snapshot,
+             f'{timezone.localtime(quote.pickup_datetime):%d.%m.%Y %H:%M} / {quote.pickup_city} / {quote.pickup_service}',
+             f'{timezone.localtime(quote.return_datetime):%d.%m.%Y %H:%M} / {quote.return_city} / {quote.return_service}',
+             f'Offer total: {option.total_price_gross} {option.currency}',
+             'No booking request was sent to the supplier.', review_url]
+    lines.extend(f'{form.fields[key].label}: {value}' for key, value in values.items() if not key.startswith('_') and value)
+    state = 'FAILED'
+    try:
+        validate_email(cfg.owner_email)
+        if getattr(settings, 'WORK_MAIL_MODE', 'live') != 'live':
+            raise SMTPException('Owner notification disabled by mail mode')
+        if any(word in settings.MAILERS['default']['BACKEND'] for word in ('console', 'dummy')):
+            raise SMTPException('No delivery backend')
+        message = EmailMultiAlternatives(subject=f'Customer review request {quote.quote_number}',
+            body='\n'.join(lines), to=[cfg.owner_email])
+        if message.send() == 1:
+            state = 'SENT'
+    except (SMTPException, OSError, ValueError):
+        pass
+    # Preserve a draft the operator may already have linked to a booking.
+    with transaction.atomic():
+        locked = CustomerBookingLink.objects.select_for_update().get(pk=link.pk)
+        locked.draft_data = {**locked.draft_data, '_review_delivery': state}
+        locked.save(update_fields=['draft_data'])
+
+
 @never_cache
 @require_http_methods(['GET', 'POST'])
 def customer_booking(request, token, option_id):
@@ -275,6 +339,11 @@ def customer_booking(request, token, option_id):
         status = 'sent' if link.state == 'SENT' else 'pending'
     elif quote.bookings.exists():
         status = 'pending'
+    elif link.state == 'OWNER_REVIEW':
+        status = 'owner_review' if link.draft_data.get('_review_delivery') == 'SENT' else 'owner_review_pending'
+    elif request.method == 'POST' and request.POST.get('action') == 'review':
+        owner_review(link, option, cfg, labels, request.POST)
+        return redirect(request.path)
     elif not allowed(link, option):
         status = 'blocked'
     elif request.method == 'POST' and request.POST.get('action') == 'manual':
@@ -284,6 +353,7 @@ def customer_booking(request, token, option_id):
             locked = CustomerBookingLink.objects.select_for_update().get(pk=link.pk)
             if not locked.booking_id:
                 locked.draft_data = {key: request.POST.get(key, '')[:250] for key in form.fields if key != 'consent'}
+                locked.draft_data['driver_count'] = str(form.selected_count)
                 locked.save(update_fields=['draft_data'])
         status = 'manual_saved'
     elif request.method == 'POST' and form.is_valid():
@@ -351,6 +421,8 @@ def customer_booking(request, token, option_id):
         'quote': quote, 'option': option, 'status': status, 'manual': manual,
         'contact_mode': request.GET.get('mode') == 'email' or status == 'manual_saved',
         'contact_email': cfg.owner_email, 'mailto': mailto, 'return_url': request.path,
+        'pickup_service_label': labels.get('locations', {}).get(quote.pickup_service, quote.pickup_service),
+        'return_service_label': labels.get('locations', {}).get(quote.return_service, quote.return_service),
         'rtl': quote.language == 'Hebrew', 'booking': link.booking if link.booking_id else None})
     response['X-Robots-Tag'] = 'noindex, nofollow, noarchive'
     response['Referrer-Policy'] = 'same-origin'
@@ -385,6 +457,8 @@ def csrf_failure(request, reason=''):
     response = render(request, 'quotes/customer_booking.html', {'labels': labels, 'form': form,
         'quote': q, 'option': option, 'status': status, 'contact_mode': False,
         'manual': request.path + '?mode=email#manual-contact', 'rtl': q.language == 'Hebrew',
+        'pickup_service_label': labels.get('locations', {}).get(q.pickup_service, q.pickup_service),
+        'return_service_label': labels.get('locations', {}).get(q.return_service, q.return_service),
         'booking': link.booking if link.booking_id else None}, status=403)
     response['Referrer-Policy'] = 'same-origin'
     response['X-Robots-Tag'] = 'noindex, nofollow, noarchive'

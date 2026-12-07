@@ -1,8 +1,11 @@
 {% load l10n %}{% localize off %}{% autoescape off %}{% for block in introduction_blocks %}{{ block.title }}
 {{ block.content }}
 
-{% endfor %}{% if customer_booking %}{{ customer_booking.title }}
+{% endfor %}{% if customer_booking %}{{ customer_booking.intro_title }}
 {{ customer_booking.intro }}
+{{ customer_booking.intro_online_title }}: {{ customer_booking.intro_online_text }}
+{{ customer_booking.intro_review_title }}: {{ customer_booking.intro_review_text }}
+{{ customer_booking.intro_confirmation }}
 
 {% endif %}{% if is_english %}Offer{% elif is_localized %}{{ offer_labels.offer }}{% else %}הצעה{% endif %} {{ quote.quote_number }}
 {% if price_guarantee %}{{ price_guarantee }}

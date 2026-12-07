@@ -442,11 +442,14 @@ def from_offer(request, quote_number, option_id):
                        flight_number=draft.get('flight', ''))
         if draft.get('driver_1_name'):
             initial['full_name'] = draft['driver_1_name']
-        for index in range(1, quote.driver_count + 1):
+        for index in range(1, min(int(draft.get('driver_count') or quote.driver_count), 20) + 1):
+            if f'driver_{index}_young' in draft:
+                initial[f'driver_{index}_young'] = forms.BooleanField(required=False).to_python(draft[f'driver_{index}_young'])
+                continue
             try:
                 initial[f'driver_{index}_young'] = (int(draft[f'driver_{index}_age']) < 24
                     or int(draft[f'driver_{index}_license_months']) < 12)
-            except (ValueError, KeyError):
+            except (ValueError, KeyError, TypeError):
                 initial[f'driver_{index}_young'] = True
     initial.update(vehicle_group=option.vehicle_group_id,
                    pickup_date=timezone.localtime(quote.pickup_datetime).date(),
@@ -519,6 +522,7 @@ def from_offer(request, quote_number, option_id):
         "form": form, "option": option, "quote": quote, "result": result,
         'additional_booking': additional_booking,
         'customer_draft': bool(customer_link and customer_link.draft_data),
+        'customer_review_message': customer_link.draft_data.get('review_message', '') if customer_link else '',
         "review_token": token, "changed": changed, "delta": delta, "active_menu": "orders",
         "deposit_form": deposit_form, "deposit_pending": deposit_pending, "deposit_once": deposit_once,
     })

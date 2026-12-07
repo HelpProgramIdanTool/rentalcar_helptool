@@ -79,10 +79,109 @@ class CustomerBookingTests(TestCase):
 
     def test_normal_driver_needs_no_age_or_licence_months_and_one_action(self):
         response=self.client.get(self.public_url)
-        self.assertContains(response,'type="submit"',count=1)
+        self.assertContains(response,'type="submit"',count=2)
         data={k:v for k,v in self.public_data.items() if not k.endswith(('_age','_license_months'))}
         self.assertEqual(self.client.post(self.public_url,data).status_code,302)
         self.assertEqual(len(mail.outbox),1)
+
+    def test_summary_shows_service_and_address_has_no_separate_postcode(self):
+        response=self.client.get(self.public_url)
+        self.assertContains(response,self.cfg.wording['English']['locations'][self.quote.pickup_service])
+        self.assertContains(response,self.cfg.wording['English']['locations'][self.quote.return_service])
+        self.assertNotContains(response,'name="postcode"')
+        self.client.post(self.public_url,self.public_data)
+        self.assertEqual(Booking.objects.get().customer_address_snapshot,'100 TEST STREET')
+
+    def test_customer_can_add_second_driver_without_changing_saved_price(self):
+        self.quote.driver_count=1
+        self.quote.save()
+        self.link.baseline=baseline(self.quote)
+        self.link.save()
+        response=self.client.post(self.public_url,{**self.public_data,'driver_count':'2'})
+        self.assertEqual(response.status_code,302)
+        self.assertEqual(Booking.objects.get().drivers.count(),2)
+        self.assertEqual(Booking.objects.get().total_price_gross,300)
+
+    def test_third_driver_needs_a_name_and_cannot_bypass_price_validation(self):
+        form=DetailsForm({**self.public_data,'driver_count':'3'},quote=self.quote,labels=self.cfg.wording['English'])
+        self.assertFalse(form.is_valid())
+        self.assertIn('driver_3_name',form.errors)
+        response=self.client.post(self.public_url,{**self.public_data,'driver_count':'3','driver_3_name':'TEST THIRD'})
+        self.assertEqual(response.context['status'],'blocked')
+        self.assertFalse(Booking.objects.exists())
+        self.assertEqual(len(mail.outbox),0)
+
+    def test_owner_review_sends_only_owner_once_and_blocks_parallel_direct_order(self):
+        data={**self.public_data,'action':'review','review_message':'TEST REVIEW MESSAGE','driver_count':'3','driver_3_name':'TEST THIRD'}
+        self.assertEqual(self.client.post(self.public_url,data).status_code,302)
+        self.assertEqual(len(mail.outbox),1)
+        self.assertEqual(mail.outbox[0].to,['owner@example.com'])
+        self.assertIn('TEST REVIEW MESSAGE',mail.outbox[0].body)
+        self.assertNotIn('supplier@example.com',mail.outbox[0].to)
+        self.assertFalse(Booking.objects.exists())
+        self.client.post(self.public_url,data)
+        self.client.post(self.public_url,self.public_data)
+        self.assertEqual(len(mail.outbox),1)
+        self.assertFalse(Booking.objects.exists())
+        self.client.force_login(self.user)
+        response=self.client.get(reverse('quotes:booking_from_offer',args=[self.quote.quote_number,self.option.pk]))
+        self.assertEqual(str(response.context['form'].initial['driver_count']),'3')
+        self.assertContains(response,'TEST REVIEW MESSAGE')
+
+    def test_owner_review_failure_is_not_retried_and_preserves_customer_message(self):
+        from smtplib import SMTPException
+        with patch('quotes.customer_booking.EmailMultiAlternatives.send',side_effect=SMTPException('test')):
+            self.client.post(self.public_url,{'action':'review','review_message':'TEST RETAIN'})
+        self.link.refresh_from_db()
+        self.assertEqual(self.link.draft_data['_review_delivery'],'FAILED')
+        self.assertEqual(self.link.draft_data['review_message'],'TEST RETAIN')
+        self.assertEqual(self.client.get(self.public_url).context['status'],'owner_review_pending')
+        self.client.post(self.public_url,{'action':'review'})
+        self.assertEqual(len(mail.outbox),0)
+
+    @override_settings(WORK_MAIL_MODE='preview')
+    def test_owner_review_respects_non_live_mail_mode(self):
+        self.client.post(self.public_url,{'action':'review','review_message':'TEST REVIEW'})
+        self.assertEqual(len(mail.outbox),0)
+        self.link.refresh_from_db()
+        self.assertEqual(self.link.draft_data['_review_delivery'],'FAILED')
+
+    def test_owner_review_keeps_third_driver_after_direct_price_check_blocks(self):
+        self.client.post(self.public_url,{**self.public_data,'driver_count':'3','driver_3_name':'TEST THIRD'})
+        self.client.post(self.public_url,{'action':'review','review_message':'PLEASE CHECK'})
+        self.link.refresh_from_db()
+        self.assertEqual(self.link.draft_data['driver_count'],'3')
+        self.assertEqual(self.link.draft_data['driver_3_name'],'TEST THIRD')
+        self.assertIn('TEST THIRD',mail.outbox[0].body)
+        self.assertFalse(Booking.objects.exists())
+
+    def test_new_booking_guide_uses_editable_short_sections_in_html_and_text(self):
+        from .views import _quote_preview_context
+        from django.template.loader import render_to_string
+        for key in ('intro_title','intro_online_title','intro_online_text','intro_review_title','intro_review_text','intro_confirmation'):
+            self.cfg.wording['English'][key]='TEST '+key
+        self.cfg.save()
+        context=_quote_preview_context(self.quote,is_email=True)
+        html=render_to_string('quotes/quote_preview.html',context)
+        plain=render_to_string('quotes/quote_email.txt',context)
+        self.assertIn('class="customer-booking-guide"',html)
+        for key in ('intro_online_title','intro_online_text','intro_review_title','intro_review_text','intro_confirmation'):
+            self.assertIn('TEST '+key,html)
+            self.assertIn('TEST '+key,plain)
+
+    def test_review_wording_migration_preserves_custom_labels_and_configuration(self):
+        import importlib
+        from django.apps import apps
+        migration=importlib.import_module('quotes.migrations.0041_customer_booking_review_choices')
+        self.cfg.wording['English']['intro']='CUSTOM INTRO'
+        self.cfg.wording['Hebrew']['intro']=migration.PATCHES['Hebrew']['intro']['before']
+        self.cfg.save()
+        migration.update_wording(apps,None)
+        self.cfg.refresh_from_db()
+        self.assertEqual(self.cfg.wording['English']['intro'],'CUSTOM INTRO')
+        self.assertEqual(self.cfg.wording['Hebrew']['intro'],migration.PATCHES['Hebrew']['intro']['after'])
+        self.assertTrue(self.cfg.enabled)
+        self.assertEqual(self.cfg.owner_email,'owner@example.com')
 
     def test_marked_driver_requires_age_and_licence_months(self):
         data={k:v for k,v in self.public_data.items() if not k.endswith(('_age','_license_months'))}
@@ -125,7 +224,7 @@ class CustomerBookingTests(TestCase):
     def test_invalid_missing_fields_do_not_progress_or_send(self):
         response=self.client.post(self.public_url,{'driver_1_name':'BAD'})
         self.assertEqual(response.context['status'],'invalid')
-        self.assertContains(response,self.cfg.wording['English']['manual'])
+        self.assertContains(response,self.cfg.wording['English']['owner_review_button'])
         self.assertFalse(Booking.objects.exists())
         self.assertEqual(len(mail.outbox),0)
 
