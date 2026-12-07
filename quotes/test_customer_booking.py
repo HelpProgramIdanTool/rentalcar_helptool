@@ -452,14 +452,14 @@ class CustomerBookingTests(TestCase):
     def test_new_booking_guide_uses_editable_short_sections_in_html_and_text(self):
         from .views import _quote_preview_context
         from django.template.loader import render_to_string
-        for key in ('intro_title','intro_online_title','intro_online_text','intro_review_title','intro_review_text','intro_confirmation'):
+        for key in ('intro_title','intro_online_title','intro_online_text','intro_review_title','intro_review_text','intro_support','intro_confirmation'):
             self.cfg.wording['English'][key]='TEST '+key
         self.cfg.save()
         context=_quote_preview_context(self.quote,is_email=True)
         html=render_to_string('quotes/quote_preview.html',context)
         plain=render_to_string('quotes/quote_email.txt',context)
         self.assertIn('class="customer-booking-guide"',html)
-        for key in ('intro_online_title','intro_online_text','intro_review_title','intro_review_text','intro_confirmation'):
+        for key in ('intro_online_title','intro_online_text','intro_review_title','intro_review_text','intro_support','intro_confirmation'):
             self.assertIn('TEST '+key,html)
             self.assertIn('TEST '+key,plain)
 
@@ -788,7 +788,7 @@ class CustomerBookingTests(TestCase):
             self.assertIn('TEST NEXT STEP FROM DATA',html)
             self.assertIn('TEST NEXT STEP FROM DATA',plain)
             self.assertIn('class="customer-booking-button"',html)
-            self.assertIn('background:#193b56;color:#ffffff',html)
+            self.assertIn('background:#086b63;color:#ffffff',html)
             self.assertIn('font-size:22px',html)
             if os.environ.get('CUSTOMER_BOOKING_PREVIEW_DIR'):
                 path=Path(os.environ['CUSTOMER_BOOKING_PREVIEW_DIR'])
@@ -809,6 +809,24 @@ class CustomerBookingTests(TestCase):
         self.cfg.refresh_from_db()
         self.assertEqual(self.cfg.wording['Hebrew']['button'],migration.BUTTONS['Hebrew']['button'])
         self.assertEqual(self.cfg.wording['English']['button'],'CUSTOM LABEL')
+        self.assertTrue(self.cfg.enabled)
+
+    def test_booking_guidance_migration_preserves_custom_text_and_updates_old_defaults(self):
+        import importlib
+        from django.apps import apps
+        old = importlib.import_module('quotes.migrations.0041_customer_booking_review_choices')
+        migration = importlib.import_module('quotes.migrations.0045_offer_booking_guidance')
+        self.cfg.wording['English'].update(old.ADDITIONS['English'])
+        self.cfg.wording['English']['intro'] = old.PATCHES['English']['intro']['after']
+        self.cfg.wording['English'].pop('intro_support', None)
+        self.cfg.wording['Hebrew']['intro'] = 'TEST CUSTOM INTRO'
+        self.cfg.save()
+        migration.update_wording(apps, None)
+        migration.update_wording(apps, None)
+        self.cfg.refresh_from_db()
+        for key, value in migration.WORDING['English'].items():
+            self.assertEqual(self.cfg.wording['English'][key], value)
+        self.assertEqual(self.cfg.wording['Hebrew']['intro'], 'TEST CUSTOM INTRO')
         self.assertTrue(self.cfg.enabled)
 
     def test_customer_text_is_read_from_editable_configuration_and_render_preview(self):

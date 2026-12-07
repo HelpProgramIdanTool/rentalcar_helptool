@@ -2,7 +2,7 @@ from pathlib import Path
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render
 
-APP_VERSION = '2026.12.07.5'
+APP_VERSION = '2026.12.07.6'
 
 
 def app_version(request):
