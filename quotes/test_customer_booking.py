@@ -247,7 +247,7 @@ class CustomerBookingTests(TestCase):
                 html=render_to_string('quotes/quote_preview.html',_quote_preview_context(self.quote,is_email=True))
                 (path/(language+'-seat-offer.html')).write_text(html,encoding='utf-8')
 
-    def test_email_layout_has_readable_base_size_without_large_button_jump(self):
+    def test_email_layout_has_readable_base_size_and_distinct_booking_action(self):
         from .views import _quote_preview_context
         from django.template.loader import render_to_string
         from html.parser import HTMLParser
@@ -263,7 +263,9 @@ class CustomerBookingTests(TestCase):
         document.feed(render_to_string('quotes/quote_preview.html',_quote_preview_context(self.quote,is_email=True)))
         self.assertIn('font-size:16px',document.styles['page'])
         self.assertNotIn('font-size:10px',document.styles['page'])
-        self.assertIn('font-size:18px',document.styles['customer-booking-button'])
+        import re
+        size=lambda style:int(re.search(r'font-size:(\d+)px',style).group(1))
+        self.assertGreaterEqual(size(document.styles['customer-booking-button']),size(document.styles['page'])+6)
         self.assertIn('width:auto',document.styles['customer-booking-button'])
         self.assertIn('table-layout:fixed',document.styles['customer-booking-guide'])
         for style in document.styles.get('email_links',[]):
@@ -798,8 +800,13 @@ class CustomerBookingTests(TestCase):
             self.assertIn('TEST NEXT STEP FROM DATA',html)
             self.assertIn('TEST NEXT STEP FROM DATA',plain)
             self.assertIn('class="customer-booking-button"',html)
-            self.assertIn('background:#086b63;color:#ffffff',html)
-            self.assertIn('font-size:22px',html)
+            self.assertIn('background:#b54708;color:#ffffff',html)
+            self.assertIn('font-size:24px!important',html)
+            self.assertIn('class="customer-booking-action"',html)
+            self.assertIn("font-family:Tahoma,'Segoe UI',Arial,sans-serif",html)
+            self.assertLess(html.index('class="price-row"'),html.index('class="customer-booking-button"'))
+            self.assertLess(html.index('class="customer-booking-button"'),html.index('class="list-box included"'))
+            self.assertEqual(html.count('class="customer-booking-button"'),len(context['options']))
             if os.environ.get('CUSTOMER_BOOKING_PREVIEW_DIR'):
                 path=Path(os.environ['CUSTOMER_BOOKING_PREVIEW_DIR'])
                 path.mkdir(parents=True,exist_ok=True)

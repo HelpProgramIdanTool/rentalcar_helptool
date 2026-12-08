@@ -17,6 +17,46 @@ class SupplierNewFormatTests(TestCase):
     review = manual_data.ManualBookingTests.review
     confirm = manual_data.ManualBookingTests.confirm
 
+    def test_new_and_update_letters_use_editable_pending_hotel_address(self):
+        from quotes.models import QuoteTemplate
+        booking=self.create()
+        self.enable(booking)
+        template=QuoteTemplate.objects.filter(language='English',is_active=True).first()
+        template.presentation={**template.presentation,'supplier_pending_hotel_address':'TEST PENDING ADDRESS FROM DATA'}
+        template.save()
+        booking.pickup_address='כתובת של המלון שלך'
+        booking.return_address=''
+        booking.hotel_name=booking.return_hotel_name=''
+        booking.pickup_location=booking.return_location=None
+        booking.source_quote_snapshot={**booking.source_quote_snapshot,'request':{
+            'pickup_city':'TEST-CITY','return_city':'TEST-CITY',
+            'pickup_service':'ADDRESS','return_service':'ADDRESS'}}
+        before=deepcopy(booking.source_quote_snapshot)
+        for kind in ('NEW','UPDATE'):
+            body=order_body(booking,kind=kind)
+            self.assertEqual(body.count('TEST PENDING ADDRESS FROM DATA'),2)
+            self.assertNotIn('כתובת של המלון שלך',body)
+            self.assertNotIn('[street address]',body)
+        self.assertEqual(booking.source_quote_snapshot,before)
+        self.assertEqual(booking.pickup_address,'כתובת של המלון שלך')
+
+    def test_pending_address_migration_preserves_custom_text_and_merges_aliases_once(self):
+        from django.apps import apps
+        from quotes.models import QuoteTemplate
+        migration=importlib.import_module('quotes.migrations.0047_supplier_pending_hotel_address')
+        template=QuoteTemplate.objects.filter(language='English',is_active=True).first()
+        template.presentation={**template.presentation,'supplier_pending_hotel_address':'TEST CUSTOM NOTICE',
+                               'supplier_address_placeholders':['TEST CUSTOM ALIAS']}
+        template.save()
+        migration.configure_address_wording(apps,None)
+        migration.configure_address_wording(apps,None)
+        template.refresh_from_db()
+        self.assertEqual(template.presentation['supplier_pending_hotel_address'],'TEST CUSTOM NOTICE')
+        aliases=template.presentation['supplier_address_placeholders']
+        self.assertIn('TEST CUSTOM ALIAS',aliases)
+        self.assertEqual(len(aliases),len(set(aliases)))
+        self.assertTrue(set(migration.PLACEHOLDERS).issubset(aliases))
+
     def test_both_supplier_formats_show_configured_capacity_title(self):
         booking = self.create()
         group=booking.vehicle_group

@@ -52,12 +52,12 @@ def _airport(booking, side):
     return request.get(side+'_service') == 'AIRPORT' or bool(location and location.location_type == 'AIRPORT')
 
 
-def _location(booking, side, options):
+def _location(booking, side, options, presentation):
     city = booking.source_quote_snapshot.get('request',{}).get(side+'_city','')
     translated = options.get('city_names',{}).get(city)
     if translated and _airport(booking,side):
         return translated+' Airport'
-    return supplier_location(booking,side)
+    return supplier_location(booking,side,presentation=presentation)
 
 
 def _services(booking, extras, options):
@@ -117,7 +117,7 @@ def render_supplier_booking(booking, *, kind='NEW', extras=None,driver_fallback=
         body = render_to_string('bookings/supplier_message.txt',dict(booking=booking,
             driver_names=' // '.join(drivers) or booking.customer_name_snapshot or driver_fallback,
             young_driver_names=young_driver_names(booking),price_breakdown=price_breakdown(booking,extras),
-            pickup_location=supplier_location(booking,'pickup'),return_location=supplier_location(booking,'return'),
+            pickup_location=supplier_location(booking,'pickup',presentation=english),return_location=supplier_location(booking,'return',presentation=english),
             extras=[extra for extra in extras if extra.included_in_total])).strip()
         return _with_invoice(booking,body)
     options = booking.supplier.new_booking_email_options
@@ -139,9 +139,9 @@ def render_supplier_booking(booking, *, kind='NEW', extras=None,driver_fallback=
                     booking.customer_country_snapshot,booking.customer_postal_code_snapshot] if value),
         phone=' // '.join(value for value in [booking.customer_phone_1_snapshot,booking.customer_phone_2_snapshot,
                     booking.customer_phone_3_snapshot] if value), email=booking.customer_email_snapshot,
-        pickup_date=_english_datetime(booking.pickup_datetime),pickup_location=_location(booking,'pickup',options),
+        pickup_date=_english_datetime(booking.pickup_datetime),pickup_location=_location(booking,'pickup',options,english),
         flight_number=booking.flight_number,return_date=_english_datetime(booking.return_datetime),
-        return_location=_location(booking,'return',options),vehicle_class=vehicle,days=str(booking.rental_days or ''),
+        return_location=_location(booking,'return',options,english),vehicle_class=vehicle,days=str(booking.rental_days or ''),
         services=_services(booking,extras,options),deposit=deposit,price_calculation=price_breakdown(booking,extras))
     body = Template(booking.supplier.new_booking_email_template).substitute(values).strip()
     return _with_invoice(booking,body)

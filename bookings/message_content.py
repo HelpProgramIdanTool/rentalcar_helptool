@@ -1,4 +1,5 @@
 from decimal import Decimal, InvalidOperation
+import re
 from django.utils.translation import gettext as _
 from config.driver_fees import YOUNG_DRIVER_CODES
 
@@ -92,20 +93,39 @@ def price_breakdown(booking, extras):
     return "+".join(parts) + "=" + amount_text(booking.total_price_gross) + " " + booking.currency
 
 
-def supplier_location(booking, side):
+def _location_placeholder_key(value):
+    # Ignore direction marks and formatting around a placeholder, not real words.
+    value = str(value or '').translate(dict.fromkeys(map(ord, '\u200b\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\ufeff')))
+    return ' '.join(value.split()).strip(' .,;:—-\'"').casefold()
+
+
+def supplier_location(booking, side, *, presentation=None):
+    presentation = presentation or {}
+    values = presentation.get('supplier_address_placeholders', []) or []
+    values = [values] if isinstance(values, str) else values
+    placeholders = {_location_placeholder_key(value) for value in values if isinstance(value, str) and value.strip()}
+    pending = presentation.get('supplier_pending_hotel_address') or '[street address]'
+    clean = lambda value: '' if _location_placeholder_key(value) in placeholders else str(value or '').strip()
     request = booking.source_quote_snapshot.get("request", {})
     city = request.get(f"{side}_city", "")
     service = request.get(f"{side}_service", "")
-    address = getattr(booking, f"{side}_address")
+    address = clean(getattr(booking, f"{side}_address"))
+    hotel_field = 'hotel_name' if side == 'pickup' else 'return_hotel_name'
+    hotel = clean(getattr(booking, hotel_field, ''))
     if city and service == "AIRPORT":
         return f"{city} Airport"
     if city and service == "CITY_BRANCH":
         return f"{city} city branch"
-    if city and service == "ADDRESS":
-        hotel_field = 'hotel_name' if side == 'pickup' else 'return_hotel_name'
-        hotel = getattr(booking, hotel_field, '') or ''
+    if service == "ADDRESS":
         parts = list(dict.fromkeys(part.strip() for part in (hotel, address, city) if part and part.strip()))
         if not hotel and not address:
-            parts.insert(0, '[street address]')
+            parts.insert(0, pending)
         return ', '.join(parts)
-    return ", ".join(filter(None, [getattr(booking, f"{side}_location_text"), address]))
+    raw_location = str(getattr(booking, f"{side}_location_text", '') or '').strip()
+    chunks = re.split(r'\s*(?:,|;|:|\n|—| – )\s*', raw_location)
+    has_placeholder = any(_location_placeholder_key(part) in placeholders for part in chunks)
+    location = ', '.join(filter(None, (clean(part) for part in chunks))) if has_placeholder else clean(raw_location)
+    parts = [location, hotel, address]
+    if not address and not hotel and has_placeholder:
+        parts.append(pending)
+    return ', '.join(dict.fromkeys(part for part in parts if part))
