@@ -23,6 +23,7 @@ from django.views.decorators.http import require_http_methods
 
 from .models import Quote, CustomerBookingLink, CustomerBookingSettings
 from .localization import presentation_for, translate_text
+from .child_seat_details import child_seat_age
 
 
 def config():
@@ -139,15 +140,25 @@ class DetailsForm(forms.Form):
         self.seat_groups = []
         for index in range(1, min(self.seat_count, 10) + 1):
             prefix = f'child_seat_{index}_'
-            self.fields[prefix+'age_months'] = forms.IntegerField(label=labels['seat_age_months'], min_value=0, max_value=216)
+            self.fields[prefix+'age_years'] = forms.DecimalField(label=labels['seat_age_years'], required=False,
+                min_value=0, max_value=18, max_digits=4, decimal_places=2)
             for suffix in ('height', 'weight'):
                 self.fields[prefix+suffix] = forms.DecimalField(label=labels['seat_'+suffix],
-                    min_value=Decimal('0.1'), max_value=300, max_digits=5, decimal_places=1)
-            self.fields[prefix+'type_number'] = forms.CharField(label=labels['seat_type'], max_length=100)
+                    min_value=Decimal('0.1'), max_value=300, max_digits=5, decimal_places=1, required=False)
+            self.fields[prefix+'type_number'] = forms.CharField(label=labels['seat_type'], max_length=100, required=False)
+            for suffix in ('age_years', 'height', 'weight', 'type_number'):
+                self.fields[prefix+suffix].widget.attrs['data-seat-detail'] = ''
+            # A form opened before the update may still submit the old months field.
+            if self.is_bound and self.data.get(prefix+'age_months') not in (None, ''):
+                self.fields[prefix+'age_months'] = forms.IntegerField(label=labels['seat_age_months'],
+                    min_value=0, max_value=216, required=False,
+                    widget=forms.HiddenInput(attrs={'data-seat-detail': ''}))
         for field in self.fields.values():
             for code in ('required', 'invalid', 'min_value', 'max_value', 'max_length'):
                 field.error_messages[code] = labels['invalid']
         for key, field in self.fields.items():
+            if key.startswith('child_seat_'):
+                continue  # These fields share one group requirement, not four separate requirements.
             conditional = key.endswith(('_age', '_license_months'))
             required = field.required or key.endswith('_name')
             marker = labels.get('field_conditional' if conditional else 'field_required' if required else 'field_optional', '')
@@ -157,8 +168,9 @@ class DetailsForm(forms.Form):
                 field.help_text = labels.get('handover_address_hint', '')
                 field.widget.attrs['aria-describedby'] = f'id_{key}_helptext'
         for index in range(1, min(self.seat_count, 10) + 1):
-            self.seat_groups.append({'index': index, 'fields': [self[f'child_seat_{index}_{suffix}']
-                for suffix in ('age_months', 'height', 'weight', 'type_number')]})
+            self.seat_groups.append({'index': index, 'error': '', 'fields': [self[f'child_seat_{index}_{suffix}']
+                for suffix in ('age_years', 'height', 'weight', 'type_number')],
+                'legacy_age': self[f'child_seat_{index}_age_months'] if f'child_seat_{index}_age_months' in self.fields else None})
         self.contact_fields = [self[key] for key in ('phone','address','flight','pickup_address','return_address') if key in self.fields]
         self.driver_groups = [{'index': i, 'active': i <= self.selected_count, 'name': self[f'driver_{i}_name'], 'flag': self[f'driver_{i}_young'],
             'age': self[f'driver_{i}_age'], 'months': self[f'driver_{i}_license_months'],
@@ -166,6 +178,11 @@ class DetailsForm(forms.Form):
 
     def clean(self):
         data = super().clean()
+        for seat in self.seat_groups:
+            fields = seat['fields'] + ([seat['legacy_age']] if seat['legacy_age'] is not None else [])
+            if all(data.get(field.name) in (None, '') for field in fields) and not any(field.name in self._errors for field in fields):
+                seat['error'] = self.labels['seat_required']
+                self.add_error(None, f'{self.labels["seat"]} {seat["index"]}: {seat["error"]}')
         if data.get('review_message', '').strip() and self.data.get('action') not in ('review', 'manual'):
             self.add_error('review_message', self.labels['use_review'])
         for name, value in list(data.items()):
@@ -242,11 +259,13 @@ def validated_calculation(option, details):
     raw['extra_choices'] = [code for code in raw['extra_choices'] if code not in YOUNG_DRIVER_CODES]
     for index in range(1, seat_count + 1):
         prefix = f'child_seat_{index}_'
-        if any(details.get(prefix+suffix) in (None, '') for suffix in ('age_months', 'height', 'weight', 'type_number')):
+        age = child_seat_age(details, prefix)
+        if not age and all(details.get(prefix+suffix) in (None, '') for suffix in ('height', 'weight', 'type_number')):
             raise forms.ValidationError('Child seat details need review', code='seat_review')
-        raw[prefix+'age'] = f"{details[prefix+'age_months']} months"
+        raw[prefix+'age'] = age
         for suffix in ('height', 'weight', 'type_number'):
-            raw[prefix+suffix] = str(details[prefix+suffix])
+            value = details.get(prefix+suffix)
+            raw[prefix+suffix] = '' if value in (None, '') else str(value)
     # Do not let the public request alter prices, dates, services, agents or quantities.
     bound = QueryDict(mutable=True)
     for key, value in raw.items():

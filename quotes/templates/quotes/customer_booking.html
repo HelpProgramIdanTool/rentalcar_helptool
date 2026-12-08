@@ -2,7 +2,7 @@
 <html lang="{% if rtl %}he{% else %}en{% endif %}" dir="{% if rtl %}rtl{% else %}ltr{% endif %}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="same-origin">
-<script src="{% static 'quotes/customer_booking.js' %}?v=20261207-1" defer></script>
+<script src="{% static 'quotes/customer_booking.js' %}?v=20261208-4" defer></script>
 <title>{{ labels.title }}</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#163247;background:#f4f7fa;font:1.25rem/1.6 Arial,sans-serif}
@@ -55,7 +55,7 @@ input[type=checkbox]{width:24px;height:24px;vertical-align:middle}button,.help{d
 <label class="checkbox-row">{{ driver.flag }}<span>{{ driver.flag.label }}</span></label>{{ driver.flag.errors }}
 <div data-driver-details {% if not driver.marked %}hidden{% endif %}>{{ driver.age.label_tag }}{{ driver.age.errors }}{{ driver.age }}{{ driver.months.label_tag }}{{ driver.months.errors }}{{ driver.months }}</div>
 </fieldset>{% endfor %}
-{% if form.seat_groups %}<section class="child-seats"><h2>{{ labels.seats_title }}</h2><p>{{ labels.seats_hint }}</p>{% for seat in form.seat_groups %}<fieldset class="driver-card"><legend>{{ labels.seat }} {{ seat.index }}</legend>{% for field in seat.fields %}{{ field.label_tag }}{{ field.errors }}{{ field }}{% endfor %}</fieldset>{% endfor %}</section>{% endif %}
+{% if form.seat_groups %}<section class="child-seats"><h2>{{ labels.seats_title }}</h2><p id="seat-details-hint"><strong>{{ labels.seats_hint }}</strong></p>{% for seat in form.seat_groups %}<fieldset class="driver-card" data-customer-seat="{{ seat.index }}" data-seat-required="{{ labels.seat_required }}" aria-describedby="seat-details-hint"><legend>{{ labels.seat }} {{ seat.index }}</legend>{% if seat.error %}<p class="errorlist" role="alert">{{ seat.error }}</p>{% endif %}{% if seat.legacy_age is not None %}{{ seat.legacy_age }}{{ seat.legacy_age.errors }}<p>{{ seat.legacy_age.label }}: {{ seat.legacy_age.value }}</p>{% endif %}{% for field in seat.fields %}{{ field.label_tag }}{{ field.errors }}{{ field }}{% endfor %}</fieldset>{% endfor %}</section>{% endif %}
 <label class="checkbox-row">{{ form.consent }}<span>{{ form.consent.label }}</span></label>{{ form.consent.errors }}
 {{ form.review_message.label_tag }}{{ form.review_message.errors }}{{ form.review_message }}
 <button type="submit">{{ labels.send }}</button>

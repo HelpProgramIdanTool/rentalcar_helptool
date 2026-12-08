@@ -21,6 +21,7 @@ from employees.models import Employee
 from suppliers.models import SupplierLocation, VehicleGroup
 from quotes.forms import FirstInquiryForm
 from quotes.airport_pickup import airport_code_for_city
+from quotes.child_seat_details import child_seat_age
 from quotes.models import Quote, QuoteOption
 from quotes.services import calculate_quote_options, _active_extra_rate, _quoted_extra_price
 from decimal import Decimal
@@ -440,9 +441,9 @@ def from_offer(request, quote_number, option_id):
         initial.update({key: value for key, value in draft.items() if key.startswith('driver_')
                         or key.startswith('child_seat_') or key in ('pickup_address', 'return_address')})
         for index in range(1, min(int(quote.extra_requests.get('CHILD_SEAT', 0) or 0), 10) + 1):
-            months = draft.get(f'child_seat_{index}_age_months')
-            if months not in (None, ''):
-                initial[f'child_seat_{index}_age'] = f'{months} months'
+            age = child_seat_age(draft, f'child_seat_{index}_')
+            if age:
+                initial[f'child_seat_{index}_age'] = age
         initial.update(phone_1=draft.get('phone', initial.get('phone_1', '')),
                        address=', '.join(filter(None, [draft.get('address'), draft.get('postcode')])),
                        flight_number=draft.get('flight', ''))

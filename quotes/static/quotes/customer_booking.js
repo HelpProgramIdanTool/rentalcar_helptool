@@ -20,4 +20,11 @@
     count?.addEventListener('change', sync);
     sync();
   });
+  document.querySelectorAll('[data-customer-seat]').forEach(group => {
+    const fields = [...group.querySelectorAll('[data-seat-detail]')];
+    if (!fields.length) return;
+    const sync = () => fields[0].setCustomValidity(fields.some(field => field.value.trim() !== '') ? '' : group.dataset.seatRequired);
+    fields.forEach(field => field.addEventListener('input', sync));
+    sync();
+  });
 })();

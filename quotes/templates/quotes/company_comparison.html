@@ -1,19 +1,19 @@
 {% if company_comparison %}
-<section class="offer-company-comparison" style="margin:12px 0 20px;padding:12px;border:1px solid #d3deea;border-radius:8px;background:#f5f8fc;font-size:12px;line-height:1.5">
+<section class="offer-company-comparison" style="margin:12px 0 20px;padding:12px;border:1px solid #d3deea;border-radius:8px;background:#f5f8fc;font-size:15px;line-height:1.5">
   <strong style="color:#163960">{{ company_comparison.title }}</strong>
   <div class="comparison-cards" style="margin:8px 0;font-size:0;text-align:{% if is_ltr %}left{% else %}right{% endif %}">
   {% for company in company_comparison.companies %}
-    <div class="comparison-company" style="display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;padding:0 4px 8px;font-size:13px;line-height:1.5">
-      <table cellpadding="0" cellspacing="0" aria-label="{{ company.name }}" style="width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;line-height:1.5;text-align:{% if is_ltr %}left{% else %}right{% endif %};overflow-wrap:anywhere;word-wrap:break-word">
-        <thead><tr><th colspan="2" scope="colgroup" style="background:#163960;color:#fff;padding:8px;border:1px solid #d3deea;font-size:14px"><bdi>{{ company.name }}</bdi></th></tr></thead>
+    <div class="comparison-company" style="display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;padding:0 4px 8px;font-size:15px;line-height:1.5">
+      <table cellpadding="0" cellspacing="0" aria-label="{{ company.name }}" style="width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse;font-size:15px;line-height:1.5;text-align:{% if is_ltr %}left{% else %}right{% endif %};overflow-wrap:anywhere;word-wrap:break-word">
+        <thead><tr><th colspan="2" scope="colgroup" style="background:#163960;color:#fff;padding:8px;border:1px solid #d3deea;font-size:15px"><bdi>{{ company.name }}</bdi></th></tr></thead>
         <tbody>{% for row in company.rows %}<tr><th scope="row" style="width:38%;padding:7px;border:1px solid #d3deea;vertical-align:top;font-weight:bold">{{ row.label }}</th><td style="padding:7px;border:1px solid #d3deea;vertical-align:top">{{ row.value }}</td></tr>{% endfor %}</tbody>
       </table>
     </div>
   {% endfor %}
   </div>
   <div class="comparison-explanation" style="margin-top:12px;padding:16px;background:#fff;border:1px solid #d3deea;border-radius:6px">
-    <p style="margin:0 0 10px;color:#263c50;font-family:Arial,sans-serif;font-size:14px;line-height:1.7">{{ company_comparison.common }}</p>
-    <p style="margin:0;color:#586b7c;font-family:Arial,sans-serif;font-size:13px;line-height:1.7">{{ company_comparison.note }}</p>
+    <p style="margin:0 0 10px;color:#263c50;font-family:Arial,sans-serif;font-size:15px;line-height:1.7">{{ company_comparison.common }}</p>
+    <p style="margin:0;color:#586b7c;font-family:Arial,sans-serif;font-size:15px;line-height:1.7">{{ company_comparison.note }}</p>
     <div class="comparison-guide-links" style="margin-top:14px;padding-top:12px;border-top:1px solid #e0e7ef;line-height:1.6">
       <a href="{{ company_comparison.url }}" style="display:inline-block;max-width:100%;box-sizing:border-box;margin:4px 0;padding:10px 14px;border:1px solid #b8ccdf;border-radius:5px;background:#eaf2fa;color:#163960;font-family:Arial,sans-serif;font-size:15px;font-weight:700;line-height:1.5;text-decoration:none;overflow-wrap:anywhere">{{ company_comparison.link_label }}</a>
       {% if company_comparison.driver_guide_url %}<br><a href="{{ company_comparison.driver_guide_url }}" style="display:inline-block;max-width:100%;box-sizing:border-box;margin:4px 0;padding:10px 14px;border:1px solid #b8ccdf;border-radius:5px;background:#eaf2fa;color:#163960;font-family:Arial,sans-serif;font-size:15px;font-weight:700;line-height:1.5;text-decoration:none;overflow-wrap:anywhere">{{ company_comparison.driver_guide_label }}</a>{% endif %}

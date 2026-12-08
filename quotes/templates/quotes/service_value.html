@@ -1,4 +1,4 @@
 {% if service_value %}<section class="service-value" style="width:100%;max-width:100%;box-sizing:border-box;margin:18px 0;padding:16px;background:#edf8f4;border:1px solid #cce5da;border-radius:10px;color:#183d35;text-align:{% if is_ltr %}left{% else %}right{% endif %};overflow-wrap:anywhere;word-wrap:break-word">
   <h2 style="margin:0 0 10px;font-family:Arial,sans-serif;font-size:20px;line-height:1.4;color:#183d35">{{ service_value.title }}</h2>
-  <ul style="list-style:none;padding:0;margin:0;font-family:Arial,sans-serif;font-size:16px;line-height:1.6;color:#183d35">{% for item in service_value.items %}<li style="margin:6px 0"><span aria-hidden="true" style="color:#17634c;font-weight:bold">&#10003;</span> {{ item }}</li>{% endfor %}</ul>
+  <ul style="list-style:none;padding:0;margin:0;font-family:Arial,sans-serif;font-size:17px;line-height:1.6;color:#183d35">{% for item in service_value.items %}<li style="margin:6px 0"><span aria-hidden="true" style="color:#17634c;font-weight:bold">&#10003;</span> {{ item }}</li>{% endfor %}</ul>
 </section>{% endif %}

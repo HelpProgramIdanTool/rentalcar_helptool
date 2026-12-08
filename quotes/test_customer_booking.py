@@ -16,6 +16,30 @@ from .customer_booking import prepare_offer, secret, baseline, DetailsForm, vali
 
 
 class ProfileValidationTests(SimpleTestCase):
+    def test_child_seat_choice_validation_without_database(self):
+        from types import SimpleNamespace
+        from .child_seat_details import child_seat_age
+        labels=json.loads(Path('quotes/customer_booking_copy.json').read_text(encoding='utf-8'))['English']
+        quote=SimpleNamespace(customer=SimpleNamespace(first_name='TEST',last_name='DRIVER',phone_1='',address=''),
+            pickup_address='',return_address='',pickup_service='CITY_BRANCH',return_service='CITY_BRANCH',driver_count=1,
+            driver_requirements={},extra_requests={'CHILD_SEAT':1})
+        data=dict(phone='+48123456789',address='100 TEST STREET',driver_1_name='TEST DRIVER',consent='on')
+        for field,value in [('age_years','0'),('age_years','0.5'),('height','90'),('weight','12'),('type_number','#5')]:
+            with self.subTest(field=field,value=value):
+                form=DetailsForm({**data,'child_seat_1_'+field:value},quote=quote,labels=labels)
+                self.assertTrue(form.is_valid(),form.errors)
+                for suffix in ('age_years','height','weight','type_number'):
+                    self.assertFalse(form.fields['child_seat_1_'+suffix].required)
+        blank=DetailsForm(data,quote=quote,labels=labels)
+        self.assertFalse(blank.is_valid())
+        self.assertIn(labels['seat_required'],str(blank.non_field_errors()))
+        for field,value in [('age_years','-1'),('height','-2'),('weight','NaN')]:
+            invalid=DetailsForm({**data,'child_seat_1_type_number':'#5','child_seat_1_'+field:value},quote=quote,labels=labels)
+            self.assertFalse(invalid.is_valid())
+            self.assertIn('child_seat_1_'+field,invalid.errors)
+        self.assertEqual(child_seat_age({'child_seat_1_age_years':Decimal('0.5')},'child_seat_1_'),'0.5 years')
+        self.assertEqual(child_seat_age({'child_seat_1_age_months':'18'},'child_seat_1_'),'18 months')
+
     def test_saved_price_breakdown_uses_saved_values_and_hides_internal_margin(self):
         from types import SimpleNamespace
         option=SimpleNamespace(calculation_snapshot={'base':'300','subagent_adjustment':'20',
@@ -166,7 +190,7 @@ class CustomerBookingTests(TestCase):
         self.assertEqual(self.client.post(self.public_url,data).status_code,302)
         booking=Booking.objects.get()
         self.assertEqual(booking.total_price_gross,340)
-        self.assertEqual(booking.child_seat_details[0]['age'],'18 months')
+        self.assertEqual(booking.child_seat_details[0]['age'],'1.5 years')
         self.assertTrue(booking.extras.filter(extra__extra_code='CROSS_BORDER').exists())
         self.client.post(self.public_url,data)
         self.assertEqual(Booking.objects.count(),1)
@@ -213,13 +237,13 @@ class CustomerBookingTests(TestCase):
         self.option.save()
         self.link.baseline=baseline(self.quote)
         self.link.save()
-        return {**self.public_data,'child_seat_1_age_months':'18','child_seat_1_height':'80',
+        return {**self.public_data,'child_seat_1_age_years':'1.5','child_seat_1_height':'80',
                 'child_seat_1_weight':'12','child_seat_1_type_number':'2'}
 
     def test_child_seat_has_fields_and_missing_details_block_without_email(self):
         self.seat_offer()
         response=self.client.get(self.public_url)
-        for field in ('age_months','height','weight','type_number'):
+        for field in ('age_years','height','weight','type_number'):
             self.assertContains(response,f'name="child_seat_1_{field}"')
         response=self.client.post(self.public_url,self.public_data)
         self.assertEqual(response.context['status'],'invalid')
@@ -261,7 +285,7 @@ class CustomerBookingTests(TestCase):
                     self.styles.setdefault('email_links',[]).append(attrs.get('style',''))
         document=Elements()
         document.feed(render_to_string('quotes/quote_preview.html',_quote_preview_context(self.quote,is_email=True)))
-        self.assertIn('font-size:16px',document.styles['page'])
+        self.assertIn('font-size:17px',document.styles['page'])
         self.assertNotIn('font-size:10px',document.styles['page'])
         import re
         size=lambda style:int(re.search(r'font-size:(\d+)px',style).group(1))
@@ -279,9 +303,9 @@ class CustomerBookingTests(TestCase):
         booking=Booking.objects.get()
         self.assertEqual(booking.total_price_gross,330)
         self.assertEqual(booking.extras.get().quantity,1)
-        self.assertEqual(booking.child_seat_details,[{'age':'18 months','height':'80','weight':'12','type_number':'2'}])
+        self.assertEqual(booking.child_seat_details,[{'age':'1.5 years','height':'80','weight':'12','type_number':'2'}])
         self.assertEqual(len(mail.outbox),1)
-        self.assertIn('18 months',mail.outbox[0].body)
+        self.assertIn('1.5 years',mail.outbox[0].body)
         self.assertIn('12',mail.outbox[0].body)
 
     def test_each_of_two_child_seats_requires_its_own_details(self):
@@ -294,12 +318,47 @@ class CustomerBookingTests(TestCase):
         self.link.save()
         self.assertEqual(self.client.post(self.public_url,data).context['status'],'invalid')
         self.assertEqual(len(mail.outbox),0)
-        data.update(child_seat_2_age_months='60',child_seat_2_height='110',child_seat_2_weight='18',child_seat_2_type_number='Booster')
+        data.update(child_seat_2_type_number='Booster')
         self.assertEqual(self.client.post(self.public_url,data).status_code,302)
         booking=Booking.objects.get()
         self.assertEqual(booking.total_price_gross,360)
         self.assertEqual(len(booking.child_seat_details),2)
-        self.assertEqual(booking.child_seat_details[1]['age'],'60 months')
+        self.assertEqual(booking.child_seat_details[1]['age'],'')
+        self.assertEqual(booking.child_seat_details[1]['type_number'],'Booster')
+
+    def check_seat_with_one_detail(self, field, value):
+        data=self.seat_offer()
+        data={key:value for key,value in data.items() if not key.startswith('child_seat_')}
+        data['child_seat_1_'+field]=value
+        response=self.client.post(self.public_url,data)
+        self.assertEqual(response.status_code,302)
+        booking=Booking.objects.get()
+        self.assertEqual(booking.total_price_gross,330)
+        self.assertEqual(booking.extras.get().quantity,1)
+        self.assertEqual(len(mail.outbox),1)
+        self.assertNotIn('None',str(booking.child_seat_details))
+        return booking
+
+    def test_seat_age_only_sends_years_to_supplier(self):
+        booking=self.check_seat_with_one_detail('age_years','0.5')
+        self.assertEqual(booking.child_seat_details[0]['age'],'0.5 years')
+        self.assertIn('0.5 years',mail.outbox[0].body)
+
+    def test_seat_weight_only_can_be_booked(self):
+        booking=self.check_seat_with_one_detail('weight','12')
+        self.assertEqual(booking.child_seat_details[0]['weight'],'12')
+
+    def test_seat_height_only_can_be_booked(self):
+        booking=self.check_seat_with_one_detail('height','90')
+        self.assertEqual(booking.child_seat_details[0]['height'],'90')
+
+    def test_seat_number_only_can_be_booked(self):
+        booking=self.check_seat_with_one_detail('type_number','#5')
+        self.assertEqual(booking.child_seat_details[0]['type_number'],'#5')
+
+    def test_old_open_form_preserves_months_instead_of_reinterpreting_them_as_years(self):
+        booking=self.check_seat_with_one_detail('age_months','18')
+        self.assertEqual(booking.child_seat_details[0]['age'],'18 months')
 
     def test_child_seat_price_mismatch_explains_review_and_sends_nothing(self):
         data=self.seat_offer()
@@ -319,8 +378,30 @@ class CustomerBookingTests(TestCase):
         self.client.force_login(self.user)
         response=self.client.get(reverse('quotes:booking_from_offer',args=[self.quote.quote_number,self.option.pk]))
         initial=response.context['form'].initial
-        self.assertEqual(initial['child_seat_1_age'],'18 months')
+        self.assertEqual(initial['child_seat_1_age'],'1.5 years')
         self.assertEqual(initial['child_seat_1_weight'],'12')
+
+    def test_old_review_draft_keeps_its_recorded_months(self):
+        self.seat_offer()
+        self.link.draft_data={'child_seat_1_age_months':'18'}
+        self.link.save(update_fields=['draft_data'])
+        self.client.force_login(self.user)
+        response=self.client.get(reverse('quotes:booking_from_offer',args=[self.quote.quote_number,self.option.pk]))
+        self.assertEqual(response.context['form'].initial['child_seat_1_age'],'18 months')
+
+    def test_seat_choice_wording_migration_preserves_custom_text_and_enabled_settings(self):
+        import importlib
+        from django.apps import apps
+        migration=importlib.import_module('quotes.migrations.0048_customer_booking_seat_choices')
+        self.cfg.wording['English']['seats_hint']=migration.OLD_HINTS['English']
+        self.cfg.wording['Hebrew']['seat_age_years']='TEST CUSTOM YEARS'
+        self.cfg.save()
+        migration.update_wording(apps,None)
+        self.cfg.refresh_from_db()
+        self.assertEqual(self.cfg.wording['English']['seats_hint'],migration.ADDITIONS['English']['seats_hint'])
+        self.assertEqual(self.cfg.wording['Hebrew']['seat_age_years'],'TEST CUSTOM YEARS')
+        self.assertTrue(self.cfg.enabled)
+        self.assertEqual(self.cfg.owner_email,'owner@example.com')
 
     def test_child_seat_wording_migration_preserves_custom_text_and_enabled_settings(self):
         import importlib
