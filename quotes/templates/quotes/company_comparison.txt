@@ -1,0 +1,9 @@
+{% if company_comparison %}{{ company_comparison.title }}
+{% for company in company_comparison.companies %}{{ company.name }}: {{ company.values|join:" / " }}
+{% endfor %}{{ company_comparison.common }}
+{{ company_comparison.note }}
+{{ company_comparison.link_label }}: {{ company_comparison.url }}
+{% if company_comparison.driver_guide_url %}{{ company_comparison.driver_guide_label }}: {{ company_comparison.driver_guide_url }}
+{% endif %}
+
+{% endif %}

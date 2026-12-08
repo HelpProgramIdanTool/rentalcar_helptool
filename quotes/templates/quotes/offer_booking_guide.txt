@@ -1,0 +1,8 @@
+{% if customer_booking %}{{ customer_booking.intro_title }}
+{{ customer_booking.intro }}
+{{ customer_booking.intro_online_title }}: {{ customer_booking.intro_online_text }}
+{{ customer_booking.intro_review_title }}: {{ customer_booking.intro_review_text }}
+{% if customer_booking.intro_support %}{{ customer_booking.intro_support }}
+{% endif %}{{ customer_booking.intro_confirmation }}
+
+{% endif %}

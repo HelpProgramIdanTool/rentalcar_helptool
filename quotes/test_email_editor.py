@@ -117,6 +117,9 @@ class EmailEditorTests(TestCase):
         self.assertContains(response, "100.00")
 
     def test_suppliers_switch_only_changes_newly_loaded_introduction(self):
+        source=self.quote.document_blocks.get(block_key='GREETING').source_block
+        source.content='TEST SUPPLIER LIST: {suppliers}'
+        source.save(update_fields=['content'])
         Supplier.objects.filter(supplier_code="01").update(show_in_introduction=True)
         load_email_template(self.quote, replace=True)
         greeting = self.quote.document_blocks.get(block_key="GREETING").content

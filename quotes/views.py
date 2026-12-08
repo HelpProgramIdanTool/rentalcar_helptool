@@ -626,6 +626,7 @@ def _quote_preview_context(quote, *, is_email=False):
         option.display_included_items = [translate_text(item, presentation) for item in option.display_included_items]
         option.display_excluded_items = [translate_text(item, presentation) for item in option.display_excluded_items]
         option.display_included_items = [localize_country_text(item, quote, country=country) for item in option.display_included_items]
+        option.display_included_items = list(dict.fromkeys(option.display_included_items))
         option.display_excluded_items = [localize_country_text(item, quote, country=country) for item in option.display_excluded_items]
         if is_russian or is_english or is_polish:
             option.display_vehicle_class = translate_text(option.display_vehicle_class, presentation)
@@ -636,7 +637,8 @@ def _quote_preview_context(quote, *, is_email=False):
     for block in blocks:
         block.title = localize_country_text(block.title, quote, country=country)
         block.content = localize_country_text(block.content, quote, country=country)
-    introduction_keys = {"GREETING", "IMPORTANT", "CROSS_BORDER"}
+    value_first = presentation.get('offer_layout') == 'value_first'
+    introduction_keys = {"GREETING"} if value_first else {"GREETING", "IMPORTANT", "CROSS_BORDER"}
     introduction_blocks = [block for block in blocks if block.block_key in introduction_keys]
     blocks = [block for block in blocks if block.block_key not in introduction_keys]
     blocks.sort(key=lambda block: block.block_key != "ORDER_DETAILS")
@@ -675,6 +677,8 @@ def _quote_preview_context(quote, *, is_email=False):
     if customer_booking:
         blocks = [block for block in blocks if block.block_key not in {'ORDER_DETAILS', 'BOOKING_PROCESS'}]
     return {
+        'value_first': value_first,
+        'service_value': presentation.get('service_value') if value_first else None,
         'customer_booking': customer_booking,
         "company_comparison": None if quote.local_rental_branch_id else offer_company_comparison(options, quote.language),
         "quote": quote, "options": options, "blocks": blocks,
