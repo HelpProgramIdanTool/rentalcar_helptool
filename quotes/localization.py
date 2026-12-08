@@ -1,5 +1,8 @@
 import re
 
+from django.core.exceptions import ValidationError
+from django.core.validators import URLValidator
+
 from .models import QuoteTemplate
 
 
@@ -31,6 +34,39 @@ def readable_terms(content):
     """Separate sentences for display without rewriting the stored conditions."""
     return [part.strip() for part in re.split(r"(?<=[.!?])\s+(?=[A-ZА-Я\u0590-\u05ff])|\n+", content)
             if part.strip()]
+
+
+def apply_offer_reading_guidance(block, presentation):
+    """Add the template's current guidance without rewriting a saved offer."""
+    sections = presentation.get('offer_reading_guidance')
+    guidance = sections.get(block.block_key) if isinstance(sections, dict) else None
+    if not isinstance(guidance, dict):
+        return
+    block.document_notice = guidance.get('notice', '')
+    old_content = guidance.get('previous_default')
+    new_content = guidance.get('default_content')
+    if old_content and new_content and block.content.replace('\r\n', '\n').strip() == old_content:
+        block.content = new_content
+
+    block.article_links = []
+    seen = set()
+    https_url = URLValidator(schemes=['https'])
+    links = guidance.get('links', [])
+    if not isinstance(links, list):
+        return
+    for link in links:
+        if not isinstance(link, dict) or not all(isinstance(link.get(key), str) for key in ('label', 'url')):
+            continue
+        label = link['label'].strip()
+        url = link['url'].strip()
+        if not label or url in seen:
+            continue
+        try:
+            https_url(url)
+        except ValidationError:
+            continue
+        block.article_links.append({'label': label, 'url': url})
+        seen.add(url)
 
 
 def signature_display(content):

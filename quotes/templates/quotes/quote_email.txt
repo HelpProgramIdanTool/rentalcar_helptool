@@ -1,5 +1,8 @@
 {% load l10n %}{% localize off %}{% autoescape off %}{% for block in introduction_blocks %}{{ block.title }}
-{{ block.content }}
+{% if block.document_notice %}{{ block.document_notice }}
+
+{% endif %}{{ block.content }}
+{% if block.article_links %}{% include "quotes/offer_article_links.txt" %}{% endif %}
 
 {% endfor %}{% if value_first %}{% if service_value %}{{ service_value.title }}
 {% for item in service_value.items %}• {{ item }}
@@ -49,7 +52,10 @@
 {% endfor %}
 {% for block in blocks %}--------------------
 {{ block.title }}
-{{ block.content }}
+{% if block.document_notice %}{{ block.document_notice }}
+
+{% endif %}{{ block.content }}
+{% if block.article_links %}{% include "quotes/offer_article_links.txt" %}{% endif %}
 
 {% endfor %}{% endautoescape %}
 {% endlocalize %}

@@ -53,7 +53,7 @@
     </td></tr></table>
     {% else %}
     {% if block.title %}<h2 style="text-align:{% if is_ltr %}left{% else %}right{% endif %};font-size:20px">{{ block.title }}</h2>{% endif %}<div class="offer-copy" style="text-align:{% if is_ltr %}left{% else %}right{% endif %};white-space:pre-line;font-size:17px;line-height:{% if is_email %}1.55{% else %}1.75{% endif %};padding:{% if is_email %}10px 12px{% else %}13px 16px{% endif %};margin-bottom:12px;border-right:4px solid #83afe6;background:#f3f8ff;border-radius:8px">{{ block.content|urlize }}</div>
-    {% endif %}{% endfor %}
+    {% endif %}{% include "quotes/offer_article_links.html" %}{% endfor %}
     {% if value_first %}{% include "quotes/service_value.html" %}{% if price_guarantee %}<p class="price-guarantee" style="padding:12px 16px;background:#edf4ff;border:1px solid #c9daf5;border-radius:8px;font-weight:bold">{{ price_guarantee }}</p>{% endif %}{% endif %}
 <h1 style="text-align:{% if is_ltr %}left{% else %}right{% endif %};font-size:{% if is_email %}20px{% else %}30px{% endif %};line-height:1.25">{% if is_english %}Rental details{% elif is_localized %}{{ offer_labels.rental_details }}{% else %}פרטי ההשכרה{% endif %}</h1><p style="text-align:{% if is_ltr %}left{% else %}right{% endif %}"><strong>{{ quote.customer }}</strong></p>{% if rental_country_name %}<p><strong>{{ rental_country_caption }}:</strong> {{ rental_country_name }}</p>{% endif %}
     <div style="text-align:{% if is_ltr %}left{% else %}right{% endif %};height:1px;background:#dce5f0;margin:18px 0"></div><div class="route" style="text-align:{% if is_ltr %}left{% else %}right{% endif %};display:block;margin-top:8px">
@@ -107,7 +107,12 @@
       {% if block.block_key == 'BOOKING_PROCESS' %}</ol>{% else %}</ul>{% endif %}
     </section>
     {% else %}
-    <section class="card terms-card" style="text-align:{% if is_ltr %}left{% else %}right{% endif %};background:#ffffff;padding:{% if is_email %}15px 17px{% else %}24px 28px{% endif %};border-radius:14px;margin-bottom:14px;border:1px solid #dce5f0;border-right:4px solid #bfd3ef"><h2 style="text-align:{% if is_ltr %}left{% else %}right{% endif %};font-size:{% if value_first %}20px!important{% elif is_email %}20px{% else %}20px{% endif %};color:#174ea6;margin:0 0 12px">{{ block.title }}</h2><div class="block-content" style="text-align:{% if is_ltr %}left{% else %}right{% endif %};white-space:pre-line;font-size:17px;line-height:{% if is_email %}1.55{% else %}1.8{% endif %};color:#344054">{{ block.content|urlize }}</div></section>
+    <section class="card terms-card" style="text-align:{% if is_ltr %}left{% else %}right{% endif %};background:#ffffff;padding:{% if is_email %}15px 17px{% else %}24px 28px{% endif %};border-radius:14px;margin-bottom:14px;border:1px solid #dce5f0;border-right:4px solid #bfd3ef">
+      <h2 style="text-align:{% if is_ltr %}left{% else %}right{% endif %};font-size:{% if value_first %}20px!important{% else %}20px{% endif %};color:#174ea6;margin:0 0 12px">{{ block.title }}</h2>
+      {% if block.document_notice %}<p class="offer-document-notice" style="margin:0 0 12px;padding:12px 14px;background:#fff2df;border:1px solid #e8c788;border-radius:8px;color:#422906;font-size:17px;line-height:1.55"><strong>{{ block.document_notice }}</strong></p>{% endif %}
+      <div class="block-content" style="text-align:{% if is_ltr %}left{% else %}right{% endif %};white-space:pre-line;font-size:17px;line-height:{% if is_email %}1.55{% else %}1.8{% endif %};color:#344054">{{ block.content|urlize }}</div>
+      {% include "quotes/offer_article_links.html" %}
+    </section>
     {% endif %}
   {% endfor %}
   {% if not is_email %}{% include "quotes/preview_actions.html" %}{% endif %}

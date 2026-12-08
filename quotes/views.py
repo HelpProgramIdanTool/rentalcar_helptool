@@ -28,7 +28,10 @@ from .models import Quote, QuoteOption, QuoteEmailDelivery
 from .email_tools import load_email_template, seat_guides, child_seat_text
 from .email_forms import EmailSubjectForm, BlockFormSet, OptionFormSet
 from .email_content import REQUIRED_BLOCKS
-from .localization import presentation_for, translate_text, offer_subject, prepare_calculation_display, readable_terms, signature_display
+from .localization import (
+    apply_offer_reading_guidance, offer_subject, prepare_calculation_display,
+    presentation_for, readable_terms, signature_display, translate_text,
+)
 from .airport_pickup import airport_service_messages
 from .services import find_or_create_customer
 from .price_validation import quote_price_issues
@@ -635,6 +638,8 @@ def _quote_preview_context(quote, *, is_email=False):
                 option.calculation_snapshot[key] = translate_text(option.calculation_snapshot.get(key, ""), presentation)
     blocks = quote.document_blocks.filter(Q(is_enabled=True) | Q(block_key__in=REQUIRED_BLOCKS)).exclude(content="")
     for block in blocks:
+        if quote.rental_country == 'PL':
+            apply_offer_reading_guidance(block, presentation)
         block.title = localize_country_text(block.title, quote, country=country)
         block.content = localize_country_text(block.content, quote, country=country)
     value_first = presentation.get('offer_layout') == 'value_first'
