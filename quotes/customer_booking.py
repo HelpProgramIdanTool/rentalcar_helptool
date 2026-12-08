@@ -366,7 +366,7 @@ def owner_review(link, option, cfg, labels, submitted):
         locked.draft_data, locked.state = values, 'OWNER_REVIEW'
         locked.save(update_fields=['draft_data', 'state'])
     review_url = cfg.public_base_url.rstrip('/') + reverse('quotes:booking_from_offer', args=[quote.quote_number, option.pk])
-    lines = [quote.quote_number, option.supplier_name_snapshot, option.vehicle_group_name_snapshot,
+    lines = [quote.quote_number, option.supplier_name_snapshot, option.customer_vehicle_name,
              f'{timezone.localtime(quote.pickup_datetime):%d.%m.%Y %H:%M} / {quote.pickup_city} / {quote.pickup_service}',
              f'{timezone.localtime(quote.return_datetime):%d.%m.%Y %H:%M} / {quote.return_city} / {quote.return_service}',
              'No booking request was sent to the supplier.', review_url]

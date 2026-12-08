@@ -6,7 +6,7 @@
 {{ booking.pickup_datetime|date:'d/m/y, H:i' }}, {{ pickup_location }}{% if booking.flight_number %} {{ booking.flight_number }}{% endif %}
 {{ booking.return_datetime|date:'d/m/y, H:i' }}, {{ return_location }}
 {{ booking.rental_days }} days
-{{ booking.vehicle_group.group_name|default:'[vehicle group]' }}{% if booking.vehicle_group %} ({{ booking.vehicle_group.group_code }}){% endif %}
+{{ booking.vehicle_group.supplier_display_name|default:'[vehicle group]' }}{% if booking.vehicle_group %} ({{ booking.vehicle_group.group_code }}){% endif %}
 {% if booking.source_quote_snapshot.request.vehicle_note %}{{ booking.source_quote_snapshot.request.vehicle_note }}
 {% endif %}Additional driver for free + full insurance with zero excess + unlimited mileage{% if booking.source_quote_snapshot.request.cross_border_requested %} + border crossing to EU countries{% endif %}{% for extra in extras %} + {{ extra.supplier_visible_name }} x {{ extra.quantity }}{% endfor %}
 {% for extra in extras %}{{ extra.supplier_visible_name }} x {{ extra.quantity }}{% if not extra.calculation_complete %} [price requires confirmation]{% endif %}

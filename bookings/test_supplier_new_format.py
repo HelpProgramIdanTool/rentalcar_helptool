@@ -17,6 +17,17 @@ class SupplierNewFormatTests(TestCase):
     review = manual_data.ManualBookingTests.review
     confirm = manual_data.ManualBookingTests.confirm
 
+    def test_both_supplier_formats_show_configured_capacity_title(self):
+        booking = self.create()
+        group=booking.vehicle_group
+        group.customer_name_en='TEST NINE SEATS INCLUDING DRIVER'
+        group.save(update_fields=['customer_name_en'])
+        booking.supplier.new_booking_email_template=''
+        booking.supplier.save()
+        self.assertIn('TEST NINE SEATS INCLUDING DRIVER',render_supplier_booking(booking))
+        self.enable(booking)
+        self.assertIn('TEST NINE SEATS INCLUDING DRIVER',render_supplier_booking(booking))
+
     def create(self, **changes):
         data,response = self.review(**changes)
         self.confirm(data,response)

@@ -476,8 +476,7 @@ def email_editor(request, quote_number):
     presentation = presentation_for(quote.language)
     for form in options.forms:
         form.instance.display_vehicle_class = translate_text(
-            (form.instance.calculation_snapshot.get("hebrew_vehicle_class") or form.instance.vehicle_group_name_snapshot)
-            if quote.language == "Russian" else form.instance.vehicle_group_name_snapshot,
+            form.instance.customer_vehicle_name,
             presentation,
         )
     direction = "rtl" if quote.language == "Hebrew" else "ltr"
@@ -615,10 +614,7 @@ def _quote_preview_context(quote, *, is_email=False):
         if is_polish and not option.supplier_badges:
             translations = presentation.get("translations", {})
             option.supplier_badges = [translations[badge] for badge in option.supplier.offer_badges.get("Hebrew", []) if badge in translations]
-        option.display_vehicle_class = (
-            option.vehicle_group.customer_name_en or option.vehicle_group_name_snapshot
-            if is_english or is_polish else option.calculation_snapshot.get("hebrew_vehicle_class", option.vehicle_group_name_snapshot)
-        )
+        option.display_vehicle_class = option.customer_vehicle_name
         option.display_included_items = [
             translate_item(item, option.supplier_id) if is_english else item
             for item in option.calculation_snapshot.get("included_items", [])

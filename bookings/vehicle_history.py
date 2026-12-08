@@ -4,7 +4,7 @@
 def booking_vehicle_label(booking):
     if booking.vehicle_group_id:
         group = booking.vehicle_group
-        return group.group_name, group.group_code
+        return group.supplier_display_name, group.group_code
     raw = (booking.source_quote_snapshot or {}).get('historical_import', {}).get('raw', {})
     return str(raw.get('D') or '').strip(), ''
 

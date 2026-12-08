@@ -141,12 +141,26 @@ class QuoteOption(models.Model):
     is_selected_by_customer = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    @property
+    def customer_vehicle_name(self):
+        group = self.vehicle_group
+        if self.quote.language == 'Hebrew':
+            return group.customer_name_he or self.calculation_snapshot.get('hebrew_vehicle_class') or self.vehicle_group_name_snapshot
+        if self.quote.language == 'Russian':
+            from .localization import presentation_for, translate_text
+            title = group.customer_name_he or self.calculation_snapshot.get('hebrew_vehicle_class') or self.vehicle_group_name_snapshot
+            return translate_text(title, presentation_for(self.quote.language))
+        if self.quote.language == 'Polish':
+            from .localization import presentation_for, translate_text
+            return translate_text(group.customer_name_en or self.vehicle_group_name_snapshot, presentation_for(self.quote.language))
+        return group.customer_name_en or self.vehicle_group_name_snapshot
+
     class Meta:
         ordering = ["display_order", "total_price_gross"]
         constraints = [models.UniqueConstraint(fields=["quote", "vehicle_group"], name="one_option_per_quote_vehicle_group")]
 
     def __str__(self):
-        return f"{self.quote.quote_number} - {self.supplier_name_snapshot} - {self.vehicle_group_name_snapshot}"
+        return f"{self.quote.quote_number} - {self.supplier_name_snapshot} - {self.customer_vehicle_name}"
 
 
 class QuoteTemplate(models.Model):

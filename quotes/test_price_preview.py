@@ -13,6 +13,25 @@ from .views import _quote_preview_context
 
 
 class PricePreviewTests(TestCase):
+    def test_corrected_vehicle_names_reach_saved_offer_and_email_without_repricing(self):
+        self.group.customer_name_he = 'TEST-HE-NINE-SEATS'
+        self.group.customer_name_en = 'TEST-EN-NINE-SEATS'
+        self.group.save(update_fields=['customer_name_he','customer_name_en'])
+        option = QuoteOption.objects.create(quote=self.quote,supplier=self.supplier,vehicle_group=self.group,
+            comparison_class=self.comparison,total_price_gross=428,supplier_name_snapshot='TEST-SUPPLIER',
+            vehicle_group_name_snapshot='OLD INTERNAL CODE',calculation_snapshot={'hebrew_vehicle_class':'OLD TITLE',
+                'base':'428','extras_total':'0','lines':[]})
+        for language, marker in [('Hebrew','TEST-HE-NINE-SEATS'),('English','TEST-EN-NINE-SEATS')]:
+            self.quote.language=language
+            context=_quote_preview_context(self.quote,is_email=True)
+            for template in ('quotes/quote_preview.html','quotes/quote_email.txt'):
+                self.assertIn(marker,render_to_string(template,context))
+        option.refresh_from_db()
+        self.assertEqual(option.total_price_gross,428)
+        self.assertEqual(option.calculation_snapshot['base'],'428')
+        self.assertEqual(option.calculation_snapshot['extras_total'],'0')
+        self.assertEqual(option.calculation_snapshot['lines'],[])
+
     def test_group_availability_depends_on_pickup_date_in_preview_and_calculation(self):
         from datetime import datetime
         from zoneinfo import ZoneInfo

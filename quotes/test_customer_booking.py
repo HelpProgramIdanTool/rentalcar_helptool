@@ -67,6 +67,16 @@ class ProfileValidationTests(SimpleTestCase):
 
 @override_settings(MAILERS={'default': {'BACKEND':'django.core.mail.backends.locmem.EmailBackend'}})
 class CustomerBookingTests(TestCase):
+    def test_corrected_vehicle_name_reaches_public_form_review_email_without_invalidating_link(self):
+        group = self.option.vehicle_group
+        group.customer_name_en = 'TEST NINE SEATS INCLUDING DRIVER'
+        group.save(update_fields=['customer_name_en'])
+        before = baseline(self.quote)
+        self.assertContains(self.client.get(self.public_url), 'TEST NINE SEATS INCLUDING DRIVER')
+        self.client.post(self.public_url, {'action':'review', 'review_message':'CHECK'})
+        self.assertIn('TEST NINE SEATS INCLUDING DRIVER', mail.outbox[0].body)
+        self.assertEqual(before, baseline(self.quote))
+
     def test_summary_wording_migration_preserves_custom_values_and_enabled_state(self):
         import importlib
         from django.apps import apps

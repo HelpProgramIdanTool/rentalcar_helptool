@@ -119,7 +119,7 @@ def statistics(request):
     for booking in year_bookings.select_related('supplier', 'vehicle_group'):
         group = booking.vehicle_group
         legacy = booking.source_quote_snapshot.get('historical_import', {}).get('raw', {}).get('D', '')
-        label = f'{group.group_name} ({group.group_code})' if group else str(legacy or '').strip()
+        label = f'{group.supplier_display_name} ({group.group_code})' if group else str(legacy or '').strip()
         days = booking.rental_days
         if not days and booking.pickup_datetime and booking.return_datetime and booking.return_datetime > booking.pickup_datetime:
             days = calculate_rental_days(booking.pickup_datetime, booking.return_datetime)

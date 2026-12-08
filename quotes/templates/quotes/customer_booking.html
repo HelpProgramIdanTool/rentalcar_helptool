@@ -30,7 +30,7 @@ input[type=checkbox]{width:24px;height:24px;vertical-align:middle}button,.help{d
 {% elif status == 'sent' or status == 'pending' %}
 <section class="card"><p>{% if status == 'sent' %}{{ labels.sent }}{% else %}{{ labels.pending }}{% endif %}</p>{% if booking %}<p><bdi>{{ booking.booking_number }}</bdi></p>{% endif %}</section>
 {% else %}
-<section class="card"><h2>{{ option.supplier_name_snapshot }} · {{ option.vehicle_group_name_snapshot }}</h2>
+<section class="card"><h2>{{ option.supplier_name_snapshot }} · {{ option.customer_vehicle_name }}</h2>
 <p>{{ option.vehicle_models_snapshot }}</p>
 <p>{{ labels.pickup }}: <bdi dir="ltr">{{ quote.pickup_datetime|date:'d.m.Y H:i' }}</bdi> · {{ quote.pickup_city }} · <strong>{{ pickup_service_label }}</strong> {{ pickup_address_display }}</p>
 <p>{{ labels.return }}: <bdi dir="ltr">{{ quote.return_datetime|date:'d.m.Y H:i' }}</bdi> · {{ quote.return_city }} · <strong>{{ return_service_label }}</strong> {{ return_address_display }}</p>

@@ -14,7 +14,7 @@
 {% else %}<a href="{% url 'quotes:inquiry_saved' quote.quote_number %}">← {{ quote.quote_number }}</a>
 <h1>{% translate "Создать заказ из оферты" %}</h1>
 <p>Измените нужные поля и пересчитайте стоимость. {% translate "Данные клиента" %} сохранятся в заказе; исходная оферта сохранится.</p>
-<p>Выбранная оферта: {{ option.supplier_name_snapshot }} · {{ option.vehicle_group_name_snapshot }} — <strong>{{ option.total_price_gross }} {{ option.currency }}</strong></p>
+<p>Выбранная оферта: {{ option.supplier_name_snapshot }} · {{ option.customer_vehicle_name }} — <strong>{{ option.total_price_gross }} {{ option.currency }}</strong></p>
 {% endif %}
 <form method="post" class="booking-form">{% csrf_token %}
 {% if customer_draft %}<p role="status">Клиент сохранил данные перед переходом к оформлению по email. Данные ещё не проверены; проверьте все поля и расчёт перед созданием заказа.</p>{% endif %}

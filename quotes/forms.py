@@ -275,7 +275,7 @@ class FirstInquiryForm(forms.Form):
         self.fields["vehicle_groups"].widget.supplier_ids_by_group = {}
         for group in self.fields["vehicle_groups"].queryset:
             grouped_choices[vehicle_group_section(group)].append(
-                (group.pk, f"{group.group_name} ({group.group_code})")
+                (group.pk, f"{group.supplier_display_name} ({group.group_code})")
             )
             self.fields["vehicle_groups"].widget.suppliers_by_group[str(group.pk)] = group.supplier.supplier_name
             self.fields["vehicle_groups"].widget.supplier_ids_by_group[str(group.pk)] = str(group.supplier_id)

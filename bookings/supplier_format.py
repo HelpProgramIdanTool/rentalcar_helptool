@@ -129,7 +129,7 @@ def render_supplier_booking(booking, *, kind='NEW', extras=None,driver_fallback=
         raise ValidationError('Проверьте формат нового заказа поставщика: '+str(error))
     group = booking.vehicle_group
     raw = booking.source_quote_snapshot.get('historical_import',{}).get('raw',{})
-    vehicle = f'{group.group_name.upper()} ({group.group_code})' if group else str(raw.get('D',''))
+    vehicle = f'{group.supplier_display_name.upper()} ({group.group_code})' if group else str(raw.get('D',''))
     deposit = booking.source_quote_snapshot.get('deposit')
     deposit = (str(deposit)+' '+booking.source_quote_snapshot.get('deposit_currency',booking.currency)
                if deposit is not None and str(deposit) not in ('','None') else '[please specify]')

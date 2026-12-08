@@ -101,7 +101,7 @@ def booking_details(booking):
         names = [fallback] if fallback else []
         source_label = _('Имя из исходной записи') if original else _('Имя из заказа') if fallback else ''
     group = booking.vehicle_group
-    vehicle_class = (f'{group.group_name} ({group.group_code})' if group else str(raw.get('D') or '').strip())
+    vehicle_class = (f'{group.supplier_display_name} ({group.group_code})' if group else str(raw.get('D') or '').strip())
     return dict(driver_names=names, driver_source=source_label, vehicle_class=vehicle_class)
 
 

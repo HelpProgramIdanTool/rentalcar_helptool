@@ -337,8 +337,12 @@ class VehicleGroup(models.Model):
     def effective_deposit_amount(self):
         return self.effective_rate_group.deposit_amount
 
+    @property
+    def supplier_display_name(self):
+        return self.customer_name_en or self.group_name
+
     def __str__(self):
-        return f"{self.supplier.supplier_name} — {self.group_name} ({self.group_code})"
+        return f"{self.supplier.supplier_name} — {self.supplier_display_name} ({self.group_code})"
 
 
 class FormVehicleCategory(models.Model):

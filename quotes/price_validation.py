@@ -86,7 +86,7 @@ def quote_price_issues(quote):
         for extra in supplier.extras.filter(is_active=True, extra_code__in=('OUT_OF_HOURS', 'NIGHT_SERVICE')):
             quantity = requests.get(extra.extra_code, Decimal(0))
             rate = _active_extra_rate(extra, pickup_date, quote.rental_days) if quantity else None
-            prefix = f'{supplier.supplier_name} · {option.vehicle_group_name_snapshot}'
+            prefix = f'{supplier.supplier_name} · {option.customer_vehicle_name}'
             if quantity and rate is None:
                 issues.append(f'{prefix}: нет действующего тарифа обслуживания вне рабочих часов.')
                 continue
