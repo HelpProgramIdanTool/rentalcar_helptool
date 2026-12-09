@@ -1,9 +1,50 @@
 {% extends 'customers/base.html' %}{% load i18n %}
 {% block title %}{% translate 'Выдачи и возвраты за период' %}{% endblock %}
 {% block content %}
+<style>
+  .operations-date-control { display:flex; gap:8px; }
+  .operations-date-control input { min-width:0; height:42px; }
+  .operations-calendar-button {
+    position:relative; flex:none; width:42px; height:42px;
+    border:1px solid #cdd5df; border-radius:6px; background:#e8efff; color:#173b72;
+  }
+  .operations-calendar-button:not([hidden]) { display:grid; place-items:center; }
+  .operations-calendar-button::before {
+    content:""; width:18px; height:18px; border:2px solid currentColor;
+    border-top-width:6px; border-radius:3px;
+  }
+  .operations-calendar-button:focus-within { outline:2px solid #155eef; outline-offset:2px; }
+  .operations-calendar-button .operations-calendar {
+    position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer;
+  }
+  .operations-calendar::-webkit-datetime-edit { display:none; }
+  .operations-calendar::-webkit-calendar-picker-indicator {
+    position:absolute; inset:0; width:auto; height:auto; margin:0; padding:0; cursor:pointer;
+  }
+</style>
 <p><a href="{% url 'quotes:statistics' %}">← {% translate 'Статистика и подсчёты' %}</a></p>
 <h1>{% translate 'Выдачи и возвраты за период' %}</h1>
-<form method="get" class="list-filters">{{ form.as_p }}<button>{% translate 'Показать' %}</button></form>
+<form method="get" class="list-filters">
+  {{ form.non_field_errors }}
+  {% for field in form.visible_fields %}
+    {{ field.errors }}
+    <p>
+      {{ field.label_tag }}
+      {% if field.name == 'start' or field.name == 'end' %}
+        <span class="operations-date-control">
+          {{ field }}
+          <span class="operations-calendar-button" hidden>
+            <input type="date" class="operations-calendar" data-date-field="{{ field.id_for_label }}" aria-label="{{ field.label }}" title="{{ field.label }}">
+          </span>
+        </span>
+      {% else %}
+        {{ field }}
+      {% endif %}
+    </p>
+  {% endfor %}
+  {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+  <button type="submit">{% translate 'Показать' %}</button>
+</form>
 <p>{% translate 'Для одного дня укажите одинаковые даты. Обе границы периода включены. Даты и время — по Варшаве.' %}</p>
 <p>{% translate 'Считаются даты в заказах, включая будущие операции.' %}</p><p>{% translate 'Выдача и возврат считаются отдельно, каждый по своей дате. Отмены, неявки и архив исключены. Черновики включаются только переключателем.' %}</p>
 {% if form.is_valid %}
@@ -34,4 +75,26 @@
 </tr>{% empty %}<tr><td colspan="8">{% translate 'Нет операций за выбранный период.' %}</td></tr>{% endfor %}
 </tbody></table></div>
 {% endif %}
+<script>
+  for (const calendar of document.querySelectorAll('.operations-calendar')) {
+    if (calendar.type !== 'date') continue;
+    const field = document.getElementById(calendar.dataset.dateField);
+    const syncCalendar = () => {
+      const parts = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(field.value);
+      calendar.value = parts ? `${parts[3]}-${parts[2]}-${parts[1]}` : '';
+    };
+    field.addEventListener('input', syncCalendar);
+    calendar.addEventListener('change', () => {
+      const [year, month, day] = calendar.value.split('-');
+      field.value = calendar.value ? `${day}.${month}.${year}` : '';
+    });
+    calendar.addEventListener('click', () => {
+      if (typeof calendar.showPicker === 'function') {
+        try { calendar.showPicker(); } catch (_) { /* The native input remains usable. */ }
+      }
+    });
+    syncCalendar();
+    calendar.parentElement.hidden = false;
+  }
+</script>
 {% endblock %}

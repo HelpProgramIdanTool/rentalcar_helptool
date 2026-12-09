@@ -73,6 +73,18 @@ class OperationsSmallTests(SimpleTestCase):
 
 
 class OperationsPageTests(TestCase):
+    def test_both_period_fields_have_calendar_controls(self):
+        response = self.client.get(self.url, self.query)
+        for field_name in ('start', 'end'):
+            field = response.context['form'][field_name]
+            self.assertContains(
+                response,
+                '<span class="operations-calendar-button" hidden>'
+                f'<input type="date" class="operations-calendar" data-date-field="{field.id_for_label}" '
+                f'aria-label="{field.label}" title="{field.label}"></span>',
+                html=True,
+            )
+
     def test_table_always_shows_supplier_numbers_all_drivers_and_class(self):
         group = VehicleGroup.objects.create(supplier=self.supplier,group_code='TEST-CODE',group_name='TEST-VEHICLE-CLASS')
         Booking.objects.filter(pk=self.booking.pk).update(vehicle_group=group)
