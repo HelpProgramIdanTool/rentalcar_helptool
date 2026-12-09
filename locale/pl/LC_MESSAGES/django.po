@@ -97,6 +97,9 @@ msgstr "Voucher dostawcy"
 msgid "Ваучеры поставщика"
 msgstr "Vouchery dostawcy"
 
+msgid "Вернуть в очередь"
+msgstr "Przywróć do kolejki"
+
 msgid "Версия"
 msgstr "Wersja"
 
@@ -391,11 +394,17 @@ msgstr "Zapytanie"
 msgid "Запрошен"
 msgstr "Zamówiono"
 
+msgid "Заявка возвращена в очередь."
+msgstr "Zgłoszenie przywrócono do kolejki."
+
 msgid "Заявка на проверку"
 msgstr "Zgłoszenie do sprawdzenia"
 
 msgid "Заявка отправлена поставщику. Ожидается подтверждение."
 msgstr "Zgłoszenie wysłano do dostawcy. Oczekuje na potwierdzenie."
+
+msgid "Заявка убрана из очереди."
+msgstr "Zgłoszenie usunięto z kolejki."
 
 msgid "Заявки от клиентов"
 msgstr "Zgłoszenia klientów"
@@ -459,6 +468,9 @@ msgstr "Suma przed dopłatą ręczną"
 
 msgid "К расчёту"
 msgstr "Do obliczenia"
+
+msgid "К текущим заявкам"
+msgstr "Wróć do aktywnych zgłoszeń"
 
 msgid "Карточка клиента"
 msgstr "Karta klienta"
@@ -850,6 +862,9 @@ msgstr "Telefonicznie"
 msgid "По фирмам и городам"
 msgstr "Według firm i miast"
 
+msgid "По этой оферте уже есть более новая заявка или оформленный заказ."
+msgstr "Do tej oferty istnieje nowsze zgłoszenie lub rezerwacja."
+
 msgid "По этой оферте уже есть заказ. Проверьте карточку в списке заказов."
 msgstr "Do tej oferty istnieje już rezerwacja. Sprawdź ją na liście rezerwacji."
 
@@ -1200,6 +1215,12 @@ msgstr "Wymaga sprawdzenia"
 
 msgid "Требуют внимания"
 msgstr "Wymagają uwagi"
+
+msgid "Убранные заявки"
+msgstr "Usunięte z kolejki"
+
+msgid "Убрать из очереди"
+msgstr "Usuń z kolejki"
 
 msgid "Удалить водителя"
 msgstr "Usuń kierowcę"

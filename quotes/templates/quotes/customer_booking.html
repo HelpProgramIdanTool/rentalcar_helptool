@@ -27,6 +27,8 @@ input[type=checkbox]{width:24px;height:24px;vertical-align:middle}button,.help{d
 {% else %}
 {% if status == 'owner_review' %}
 <section class="card"><p>{{ labels.owner_review_received|default:labels.owner_review_sent }}</p></section>
+{% elif status == 'owner_review_dismissed' %}
+<section class="card"><p>{{ labels.owner_review_dismissed|default:labels.manual_instructions }}</p></section>
 {% elif status == 'sent' or status == 'pending' %}
 <section class="card"><p>{% if status == 'sent' %}{{ labels.sent }}{% else %}{{ labels.pending }}{% endif %}</p>{% if booking %}<p><bdi>{{ booking.booking_number }}</bdi></p>{% endif %}</section>
 {% else %}

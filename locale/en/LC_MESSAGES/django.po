@@ -97,6 +97,9 @@ msgstr "Supplier voucher"
 msgid "Ваучеры поставщика"
 msgstr "Supplier vouchers"
 
+msgid "Вернуть в очередь"
+msgstr "Return to queue"
+
 msgid "Версия"
 msgstr "Version"
 
@@ -391,11 +394,17 @@ msgstr "Request"
 msgid "Запрошен"
 msgstr "Requested"
 
+msgid "Заявка возвращена в очередь."
+msgstr "The request was returned to the queue."
+
 msgid "Заявка на проверку"
 msgstr "Request for review"
 
 msgid "Заявка отправлена поставщику. Ожидается подтверждение."
 msgstr "The request was sent to the supplier. Awaiting confirmation."
+
+msgid "Заявка убрана из очереди."
+msgstr "The request was removed from the queue."
 
 msgid "Заявки от клиентов"
 msgstr "Customer requests"
@@ -459,6 +468,9 @@ msgstr "Total before manual surcharge"
 
 msgid "К расчёту"
 msgstr "Calculate"
+
+msgid "К текущим заявкам"
+msgstr "Back to active requests"
 
 msgid "Карточка клиента"
 msgstr "Customer record"
@@ -850,6 +862,9 @@ msgstr "By phone"
 msgid "По фирмам и городам"
 msgstr "By supplier and city"
 
+msgid "По этой оферте уже есть более новая заявка или оформленный заказ."
+msgstr "A newer request or a booking already exists for this offer."
+
 msgid "По этой оферте уже есть заказ. Проверьте карточку в списке заказов."
 msgstr "A booking already exists for this offer. Check it in the booking list."
 
@@ -1200,6 +1215,12 @@ msgstr "Needs review"
 
 msgid "Требуют внимания"
 msgstr "Need attention"
+
+msgid "Убранные заявки"
+msgstr "Removed requests"
+
+msgid "Убрать из очереди"
+msgstr "Remove from queue"
 
 msgid "Удалить водителя"
 msgstr "Remove driver"

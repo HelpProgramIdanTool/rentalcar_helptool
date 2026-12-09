@@ -441,3 +441,10 @@ Cancelled	Anulowana	Cancelled
 Данные или письмо изменились. Проверьте новый предпросмотр перед отправкой.	Dane lub wiadomość się zmieniły. Sprawdź nowy podgląd przed wysłaniem.	The details or the email changed. Check the new preview before sending.
 Заявка отправлена поставщику. Ожидается подтверждение.	Zgłoszenie wysłano do dostawcy. Oczekuje na potwierdzenie.	The request was sent to the supplier. Awaiting confirmation.
 Отправка не подтверждена. Проверьте историю письма в карточке заказа.	Wysyłka nie jest potwierdzona. Sprawdź historię wiadomości w rezerwacji.	Check the email history in the booking to verify delivery.
+Убрать из очереди	Usuń z kolejki	Remove from queue
+Вернуть в очередь	Przywróć do kolejki	Return to queue
+Убранные заявки	Usunięte z kolejki	Removed requests
+К текущим заявкам	Wróć do aktywnych zgłoszeń	Back to active requests
+Заявка убрана из очереди.	Zgłoszenie usunięto z kolejki.	The request was removed from the queue.
+Заявка возвращена в очередь.	Zgłoszenie przywrócono do kolejki.	The request was returned to the queue.
+По этой оферте уже есть более новая заявка или оформленный заказ.	Do tej oferty istnieje nowsze zgłoszenie lub rezerwacja.	A newer request or a booking already exists for this offer.

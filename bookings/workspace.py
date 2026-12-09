@@ -137,7 +137,9 @@ def attention_queue(request):
             return redirect("quotes:attention_queue")
     bookings = attention_bookings(request.user)
     page = Paginator(bookings, 30).get_page(request.GET.get("page"))
-    review_page = Paginator(attention_customer_requests(request.user).select_related('quote__customer'), 20).get_page(
+    show_dismissed = request.GET.get('requests') == 'removed'
+    reviews = attention_customer_requests(request.user, dismissed=show_dismissed).select_related('quote__customer')
+    review_page = Paginator(reviews, 20).get_page(
         request.GET.get('requests_page'))
     option_ids = [review.draft_data.get('_option_id') for review in review_page]
     options = QuoteOption.objects.filter(pk__in=[pk for pk in option_ids if isinstance(pk, int)], is_included=True).in_bulk()
@@ -148,6 +150,8 @@ def attention_queue(request):
         row.queue_number = number if row.pk == edited_booking_id else row.supplier_booking_number
     return render(request, "bookings/attention.html", {
         "page_obj": page, 'review_page': review_page, "edited_booking_id": edited_booking_id,
+        'show_dismissed': show_dismissed,
+        'has_dismissed': show_dismissed or attention_customer_requests(request.user, dismissed=True).exists(),
         "edited_booking_number": edited_booking_number,
         "conflicts": conflicts, "hidden_conflicts": hidden_conflicts,
         "error": error, "active_menu": "attention",

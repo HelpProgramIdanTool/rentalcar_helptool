@@ -456,11 +456,13 @@ def from_offer(request, quote_number, option_id):
     from quotes.models import CustomerBookingLink
     customer_link = CustomerBookingLink.objects.select_for_update().filter(quote=quote).order_by('-created_at').first()
     additional_booking = request.POST.get('additional_booking') == 'yes' or request.GET.get('additional_booking') == 'yes'
-    pending_review = customer_link and customer_link.state == 'OWNER_REVIEW'
-    if pending_review:
+    pending_review = customer_link and customer_link.state == CustomerBookingLink.OWNER_REVIEW
+    if customer_link and customer_link.state in CustomerBookingLink.REVIEW_STATES:
         from .attention import visible_customer_requests
         if not visible_customer_requests(request.user).filter(pk=customer_link.pk).exists():
             raise PermissionDenied
+        if customer_link.state == CustomerBookingLink.DISMISSED and not additional_booking:
+            return redirect('quotes:customer_review', pk=customer_link.pk)
     if customer_link and customer_link.booking_id and not additional_booking:
         return redirect('quotes:booking_detail', pk=customer_link.booking_id)
     option = get_object_or_404(QuoteOption.objects.select_related("quote__customer"),

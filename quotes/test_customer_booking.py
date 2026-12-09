@@ -589,6 +589,7 @@ class CustomerBookingTests(TestCase):
         self.assertEqual(mail.outbox[0].body, page.context['letter']['body'])
         self.assertNotIn('CHECK WITH IDAN', mail.outbox[0].body)
         self.assertRedirects(self.client.post(url, submitted), response.url, fetch_redirect_response=False)
+        self.assertRedirects(self.client.post(url, {'action': 'dismiss'}), response.url, fetch_redirect_response=False)
         self.assertEqual(Booking.objects.count(), 1)
         self.assertEqual(len(mail.outbox), 1)
         self.assertNotContains(self.client.get(reverse('quotes:attention_queue')), url)
@@ -606,6 +607,71 @@ class CustomerBookingTests(TestCase):
         response = self.client.post(url, {**corrected, 'action': 'send', 'send_token': response.context['send_token']})
         self.assertEqual(response.status_code, 302)
         self.assertEqual(len(mail.outbox), 1)
+
+    def test_expired_review_can_be_removed_and_restored_without_changing_offer(self):
+        self.link.expires_at = timezone.now() - timedelta(hours=1)
+        self.link.save(update_fields=['expires_at'])
+        quote_status = self.quote.status
+        url, data, page = self.open_operator_review()
+        self.assertContains(page, 'Срок оферты истёк')
+        self.assertContains(page, 'Убрать из очереди')
+        self.assertNotContains(page, 'name="send_token"')
+        queue_url = reverse('quotes:attention_queue')
+        for _attempt in range(2):
+            self.assertRedirects(self.client.post(url, {'action': 'dismiss'}), queue_url)
+        self.link.refresh_from_db()
+        self.quote.refresh_from_db()
+        self.assertEqual(self.quote.status, quote_status)
+        self.assertEqual(self.link.state, CustomerBookingLink.DISMISSED)
+        self.assertEqual(self.link.draft_data['driver_1_name'], data['driver_1_name'])
+        response = self.client.get(queue_url)
+        self.assertNotContains(response, url)
+        self.assertEqual(response.context['booking_attention_count'], 0)
+        self.assertContains(self.client.get(queue_url, {'requests': 'removed'}), url)
+        self.assertContains(self.client.get(url), 'Вернуть в очередь')
+        public = self.client.post(self.public_url, {**data, 'action': 'review'})
+        self.assertContains(public, self.cfg.wording['English']['owner_review_dismissed'])
+        self.assertRedirects(self.client.post(url, {'action': 'restore'}), queue_url)
+        self.assertContains(self.client.get(queue_url), url)
+        self.assertContains(self.client.get(url), 'Срок оферты истёк')
+        self.assertFalse(Booking.objects.exists())
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_removing_an_incomplete_request_needs_no_form_fields(self):
+        url, _data, page = self.open_operator_review(phone='')
+        self.assertIn('phone', page.context['form'].errors)
+        self.assertContains(page, 'Убрать из очереди')
+        self.assertRedirects(self.client.post(url, {'action': 'dismiss'}), reverse('quotes:attention_queue'))
+        self.link.refresh_from_db()
+        self.assertEqual(self.link.state, CustomerBookingLink.DISMISSED)
+        self.assertFalse(Booking.objects.exists())
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_removed_request_blocks_public_and_stale_staff_sends(self):
+        url, data, page = self.open_operator_review()
+        signed = {**data, 'action': 'send', 'send_token': page.context['send_token']}
+        self.client.post(url, {'action': 'dismiss'})
+        self.assertRedirects(self.client.post(url, signed), url)
+        self.assertRedirects(self.client.get(self.url), url)
+        self.assertContains(self.client.post(self.public_url, data), self.cfg.wording['English']['owner_review_dismissed'])
+        self.client.post(url, {'action': 'restore'})
+        self.assertContains(self.client.post(url, signed), 'Проверьте новый предпросмотр')
+        self.assertFalse(Booking.objects.exists())
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_removing_latest_request_does_not_revive_an_older_request(self):
+        url, _data, _page = self.open_operator_review()
+        self.link.refresh_from_db()
+        older = CustomerBookingLink.objects.create(
+            quote=self.quote, token_digest='older-test-link', baseline=self.link.baseline,
+            expires_at=self.link.expires_at, revoked=True, state=CustomerBookingLink.OWNER_REVIEW,
+            draft_data=self.link.draft_data,
+        )
+        CustomerBookingLink.objects.filter(pk=older.pk).update(created_at=self.link.created_at - timedelta(days=1))
+        self.client.post(url, {'action': 'dismiss'})
+        response = self.client.get(reverse('quotes:attention_queue'))
+        self.assertEqual(response.context['booking_attention_count'], 0)
+        self.assertNotContains(response, reverse('quotes:customer_review', args=[older.pk]))
 
     def test_changed_price_disables_approval_even_with_a_saved_preview(self):
         url, data, page = self.open_operator_review()
@@ -644,11 +710,13 @@ class CustomerBookingTests(TestCase):
         client = Client(enforce_csrf_checks=True)
         client.force_login(self.user)
         self.assertEqual(client.post(url, payload).status_code, 403)
+        self.assertEqual(client.post(url, {'action': 'dismiss'}).status_code, 403)
         self.client.logout()
         self.assertEqual(self.client.get(url).status_code, 302)
         self.client.force_login(get_user_model().objects.create_user(username='other-operator'))
         self.assertEqual(self.client.get(url).status_code, 404)
         self.assertEqual(self.client.post(url, payload).status_code, 404)
+        self.assertEqual(self.client.post(url, {'action': 'dismiss'}).status_code, 404)
         self.assertNotContains(self.client.get(reverse('quotes:attention_queue')), url)
         self.assertFalse(Booking.objects.exists())
         self.assertEqual(len(mail.outbox), 0)

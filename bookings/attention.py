@@ -34,11 +34,12 @@ def visible_customer_requests(user):
     return requests.filter(quote__created_by_user=user)
 
 
-def attention_customer_requests(user):
-    pending = visible_customer_requests(user).filter(state='OWNER_REVIEW', booking__isnull=True)
-    latest = pending.filter(quote_id=OuterRef('quote_id')).order_by('-created_at', '-pk')
+def attention_customer_requests(user, *, dismissed=False):
+    reviews = visible_customer_requests(user).filter(state__in=CustomerBookingLink.REVIEW_STATES, booking__isnull=True)
+    latest = reviews.filter(quote_id=OuterRef('quote_id')).order_by('-created_at', '-pk')
     orders = Booking.all_objects.filter(source_quote_id=OuterRef('quote_id'))
-    return pending.filter(pk=Subquery(latest.values('pk')[:1])).filter(~Exists(orders)).order_by('quote__pickup_datetime', 'pk')
+    state = CustomerBookingLink.DISMISSED if dismissed else CustomerBookingLink.OWNER_REVIEW
+    return reviews.filter(pk=Subquery(latest.values('pk')[:1]), state=state).filter(~Exists(orders)).order_by('quote__pickup_datetime', 'pk')
 
 
 def attention_bookings(user):

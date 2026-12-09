@@ -43,6 +43,7 @@
     "owner_review_button": "Send to Idan for review",
     "owner_review_sent": "Your details and message have been sent to Idan for review. Nothing was sent to the rental company. Please wait for Idan to continue; do not send a second booking request.",
     "owner_review_received": "Idan received your request for review. He will check the details before sending it to the rental company.",
+    "owner_review_dismissed": "This request was closed. To continue, reply to your offer email.",
     "owner_review_pending": "Your request is saved for Idan to review, but email delivery could not be confirmed. Please reply to your offer email to contact Idan. Nothing was sent to the rental company.",
     "use_review": "To send this message to Idan, choose Send to Idan for review.",
     "locations": {
@@ -146,6 +147,7 @@
     "owner_review_button": "שליחה לעידן לבדיקה",
     "owner_review_sent": "הפרטים וההודעה נשלחו לעידן לבדיקה. דבר לא נשלח לחברת ההשכרה. המתינו להמשך הטיפול של עידן ואל תשלחו בקשת הזמנה נוספת.",
     "owner_review_received": "הבקשה התקבלה אצל עידן לבדיקה. עידן יבדוק את הפרטים לפני העברת הבקשה לחברת ההשכרה.",
+    "owner_review_dismissed": "הבקשה נסגרה. אם תרצו להמשיך, השיבו למייל עם ההצעה.",
     "owner_review_pending": "הבקשה נשמרה לבדיקה של עידן, אך לא ניתן לאשר שהמייל נמסר. השיבו למייל עם ההצעה כדי ליצור קשר עם עידן. דבר לא נשלח לחברת ההשכרה.",
     "use_review": "כדי לשלוח הודעה זו לעידן, בחרו בשליחה לעידן לבדיקה.",
     "locations": {

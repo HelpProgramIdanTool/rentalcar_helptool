@@ -1,11 +1,15 @@
 {% extends 'customers/base.html' %}{% load i18n %}
 {% block title %}{% translate "Требуют внимания" %}{% endblock %}
 {% block content %}
-<h1>{% translate "Требуют внимания" %} — {{ page_obj.paginator.count|add:review_page.paginator.count }}</h1>
+<h1>{% translate "Требуют внимания" %} — {{ booking_attention_count }}</h1>
 {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+{% if has_dismissed %}<p>
+  {% if show_dismissed %}<a href="{% url 'quotes:attention_queue' %}">← {% translate 'К текущим заявкам' %}</a>
+  {% else %}<a href="?requests=removed">{% translate 'Убранные заявки' %}</a>{% endif %}
+</p>{% endif %}
 {% if review_page.paginator.count %}
 <section aria-labelledby="customer-requests-title">
-  <h2 id="customer-requests-title">{% translate 'Заявки от клиентов' %} — {{ review_page.paginator.count }}</h2>
+  <h2 id="customer-requests-title">{% if show_dismissed %}{% translate 'Убранные заявки' %}{% else %}{% translate 'Заявки от клиентов' %}{% endif %} — {{ review_page.paginator.count }}</h2>
   {% for review in review_page %}
   <article class="customer-info" style="display:block;background:white;border:1px solid #d7dfeb;border-radius:12px">
     <h3><a href="{% url 'quotes:customer_review' review.pk %}">{{ review.quote.quote_number }}</a> · <bdi>{{ review.quote.customer }}</bdi></h3>
@@ -14,9 +18,9 @@
     <p><a href="{% url 'quotes:customer_review' review.pk %}">{% translate 'Открыть заявку' %}</a></p>
   </article>
   {% endfor %}
-  {% if review_page.has_previous %}<a href="?page={{ page_obj.number }}&amp;requests_page={{ review_page.previous_page_number }}">{% translate 'Назад' %}</a>{% endif %}
+  {% if review_page.has_previous %}<a href="?page={{ page_obj.number }}&amp;requests_page={{ review_page.previous_page_number }}{% if show_dismissed %}&amp;requests=removed{% endif %}">{% translate 'Назад' %}</a>{% endif %}
   {% if review_page.paginator.num_pages > 1 %}<span>{{ review_page.number }} / {{ review_page.paginator.num_pages }}</span>{% endif %}
-  {% if review_page.has_next %}<a href="?page={{ page_obj.number }}&amp;requests_page={{ review_page.next_page_number }}">{% translate 'Далее' %}</a>{% endif %}
+  {% if review_page.has_next %}<a href="?page={{ page_obj.number }}&amp;requests_page={{ review_page.next_page_number }}{% if show_dismissed %}&amp;requests=removed{% endif %}">{% translate 'Далее' %}</a>{% endif %}
 </section>
 {% endif %}
 <p>Ближайшие даты получения машины — сверху.</p>
@@ -63,7 +67,7 @@
   </form>{% endif %}
 </section>
 {% empty %}<p>{% translate "Заказов" %}, требующих внимания, нет.</p>{% endfor %}
-{% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}">{% translate "Назад" %}</a>{% endif %}
+{% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}{% if show_dismissed %}&amp;requests=removed{% endif %}">{% translate "Назад" %}</a>{% endif %}
 <span>{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
-{% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}">{% translate "Далее" %}</a>{% endif %}
+{% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}{% if show_dismissed %}&amp;requests=removed{% endif %}">{% translate "Далее" %}</a>{% endif %}
 {% endblock %}

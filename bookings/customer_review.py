@@ -7,6 +7,7 @@ from django.core import signing
 from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
@@ -14,7 +15,7 @@ from django.views.decorators.http import require_http_methods
 from config.email_addresses import parse_email_addresses
 from quotes import customer_booking as customer_flow
 from quotes.models import CustomerBookingLink, Quote
-from .attention import visible_customer_requests
+from .attention import attention_customer_requests, visible_customer_requests
 from .message_content import booking_price_error
 from .models import Booking
 from .quote_conversion import create_draft, fingerprint, preview_draft, review_snapshot
@@ -77,13 +78,18 @@ def _review_page(request, link, cfg):
     option = quote.options.filter(pk=link.draft_data.get('_option_id'), is_included=True).select_related(
         'supplier', 'vehicle_group__supplier').first()
     labels = (cfg.wording.get('English') or cfg.wording.get(quote.language)) if cfg else None
-    context = {'link': link, 'quote': quote, 'option': option, 'labels': labels, 'active_menu': 'attention'}
+    dismissed = link.state == CustomerBookingLink.DISMISSED
+    context = {'link': link, 'quote': quote, 'option': option, 'labels': labels, 'active_menu': 'attention',
+               'dismissed': dismissed}
+    if labels:
+        location_labels = labels.get('locations', {})
+        context.update(pickup_service=location_labels.get(quote.pickup_service, quote.pickup_service),
+                       return_service=location_labels.get(quote.return_service, quote.return_service))
+    if dismissed:
+        return context, None
     if not labels:
         context['error'] = _('Проверьте настройки клиентских заявок.')
         return context, None
-    location_labels = labels.get('locations', {})
-    context.update(pickup_service=location_labels.get(quote.pickup_service, quote.pickup_service),
-                   return_service=location_labels.get(quote.return_service, quote.return_service))
     if Booking.all_objects.filter(source_quote=quote).exists():
         context['error'] = _('По этой оферте уже есть заказ. Проверьте карточку в списке заказов.')
         return context, None
@@ -106,6 +112,7 @@ def _review_page(request, link, cfg):
     stamp = {
         'request': str(link.pk), 'user': request.user.pk,
         'fingerprint': fingerprint({'snapshot': snapshot, 'letter': letter, 'baseline': link.baseline}),
+        'queue_revision': link.draft_data.get('_queue_revision'),
     }
     mail_ready = getattr(settings, 'WORK_MAIL_MODE', 'live') == 'live' and not any(
         word in settings.MAILERS['default']['BACKEND'] for word in ('console', 'dummy')
@@ -152,6 +159,31 @@ def _show_review(request, context):
     return render(request, 'bookings/customer_review.html', context)
 
 
+@transaction.atomic
+def _update_review_queue(request, link, action):
+    Quote.objects.select_for_update().get(pk=link.quote_id)
+    link = CustomerBookingLink.objects.select_for_update().get(pk=link.pk)
+    if link.booking_id:
+        return redirect('quotes:booking_detail', pk=link.booking_id)
+    if link.state not in CustomerBookingLink.REVIEW_STATES:
+        raise Http404
+    if action == 'restore':
+        state = CustomerBookingLink.OWNER_REVIEW
+        feedback = _('Заявка возвращена в очередь.')
+        if link.state != state and not attention_customer_requests(request.user, dismissed=True).filter(pk=link.pk).exists():
+            messages.error(request, _('По этой оферте уже есть более новая заявка или оформленный заказ.'))
+            return redirect('quotes:attention_queue')
+    else:
+        state = CustomerBookingLink.DISMISSED
+        feedback = _('Заявка убрана из очереди.')
+    if link.state != state:
+        link.state = state
+        link.draft_data['_queue_revision'] = timezone.now().isoformat()
+        link.save(update_fields=['state', 'draft_data'])
+        messages.success(request, feedback)
+    return redirect('quotes:attention_queue')
+
+
 @login_required
 @never_cache
 @require_http_methods(['GET', 'POST'])
@@ -159,10 +191,13 @@ def customer_review(request, pk):
     link = get_object_or_404(visible_customer_requests(request.user).select_related('quote__customer'), pk=pk)
     if link.booking_id:
         return redirect('quotes:booking_detail', pk=link.booking_id)
-    if link.state != 'OWNER_REVIEW':
+    if link.state not in CustomerBookingLink.REVIEW_STATES:
         raise Http404
+    action = request.POST.get('action') if request.method == 'POST' else None
+    if action in ('dismiss', 'restore'):
+        return _update_review_queue(request, link, action)
     cfg = customer_flow.config()
-    if request.method != 'POST' or request.POST.get('action') != 'send':
+    if action != 'send':
         context, _prepared = _review_page(request, link, cfg)
         return _show_review(request, context)
     with transaction.atomic():
@@ -172,7 +207,9 @@ def customer_review(request, pk):
         link.quote = quote
         if link.booking_id:
             return redirect('quotes:booking_detail', pk=link.booking_id)
-        if link.state != 'OWNER_REVIEW':
+        if link.state == CustomerBookingLink.DISMISSED:
+            return redirect('quotes:customer_review', pk=link.pk)
+        if link.state != CustomerBookingLink.OWNER_REVIEW:
             raise Http404
         list(quote.options.select_for_update().values_list('pk', flat=True))
         list(quote.document_blocks.select_for_update().values_list('pk', flat=True))

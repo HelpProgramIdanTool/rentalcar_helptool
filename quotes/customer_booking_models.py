@@ -15,6 +15,10 @@ class CustomerBookingSettings(models.Model):
 
 
 class CustomerBookingLink(models.Model):
+    OWNER_REVIEW = 'OWNER_REVIEW'
+    DISMISSED = 'DISMISSED'
+    REVIEW_STATES = (OWNER_REVIEW, DISMISSED)
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     quote = models.ForeignKey('quotes.Quote', on_delete=models.CASCADE, related_name='customer_booking_links')
     token_digest = models.CharField(max_length=64, unique=True)

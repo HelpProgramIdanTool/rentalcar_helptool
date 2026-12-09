@@ -306,7 +306,7 @@ def blocking_reason(link, option, *, operator_review=False):
     """One eligibility check for both the form and the locked submission."""
     q = link.quote
     now = timezone.now()
-    if link.state == 'OWNER_REVIEW' and not operator_review:
+    if link.state == CustomerBookingLink.DISMISSED or (link.state == CustomerBookingLink.OWNER_REVIEW and not operator_review):
         return 'manual_review'
     if link.revoked or q.status in ('CANCELLED', 'CLOSED', 'REJECTED'):
         return 'unavailable'
@@ -390,14 +390,14 @@ def owner_review(link, option, cfg, labels, submitted):
     with transaction.atomic():
         quote = Quote.objects.select_for_update().get(pk=link.quote_id)
         locked = CustomerBookingLink.objects.select_for_update().get(pk=link.pk)
-        if locked.booking_id or quote.bookings.exists() or locked.state == 'OWNER_REVIEW':
+        if locked.booking_id or quote.bookings.exists() or locked.state in CustomerBookingLink.REVIEW_STATES:
             return
         values = {key: str(merged.get(key, ''))[:2000 if key == 'review_message' else 250]
                   for key in form.fields if key != 'consent'}
         values['driver_count'] = str(form.selected_count)
         values['_review_delivery'] = 'SENDING' if cfg.email_owner_on_review else 'SKIPPED'
         values['_option_id'] = option.pk
-        locked.draft_data, locked.state = values, 'OWNER_REVIEW'
+        locked.draft_data, locked.state = values, CustomerBookingLink.OWNER_REVIEW
         locked.save(update_fields=['draft_data', 'state'])
     if not cfg.email_owner_on_review:
         return
@@ -451,8 +451,10 @@ def customer_booking(request, token, option_id):
         status = 'sent' if link.state == 'SENT' else 'pending'
     elif quote.bookings.exists():
         status = 'pending'
-    elif link.state == 'OWNER_REVIEW':
+    elif link.state == CustomerBookingLink.OWNER_REVIEW:
         status = 'owner_review'
+    elif link.state == CustomerBookingLink.DISMISSED:
+        status = 'owner_review_dismissed'
     elif request.method == 'POST' and request.POST.get('action') == 'review':
         owner_review(link, option, cfg, labels, request.POST)
         return redirect(request.path)

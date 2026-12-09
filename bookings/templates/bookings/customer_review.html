@@ -4,6 +4,8 @@
 <style>
   .review-panel { background:white; border:1px solid #d7dfeb; border-radius:12px; padding:16px; margin-block:14px; }
   .review-panel h2 { margin-top:0; }
+  .review-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-block:14px; }
+  .review-heading h1 { margin:0; }
   .review-dates { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr)); gap:12px; }
   .review-panel label { display:block; font-weight:600; margin-top:12px; }
   .review-panel input:not([type=checkbox]), .review-panel select { width:min(100%,520px); padding:8px; border:1px solid #8698aa; border-radius:6px; font:inherit; }
@@ -20,8 +22,15 @@
   .review-error { color:#84231d; background:#fff1f0; border-radius:8px; padding:12px; }
 </style>
 <script src="{% static 'quotes/customer_booking.js' %}?v=20261208-4" defer></script>
-<p><a href="{% url 'quotes:attention_queue' %}">← {% translate 'Требуют внимания' %}</a></p>
-<h1>{% translate 'Заявка на проверку' %} <bdi>{{ quote.quote_number }}</bdi></h1>
+<p><a href="{% url 'quotes:attention_queue' %}{% if dismissed %}?requests=removed{% endif %}">← {% if dismissed %}{% translate 'Убранные заявки' %}{% else %}{% translate 'Требуют внимания' %}{% endif %}</a></p>
+<div class="review-heading">
+  <h1>{% translate 'Заявка на проверку' %} <bdi>{{ quote.quote_number }}</bdi></h1>
+  <form method="post" class="review-actions">{% csrf_token %}
+    {% if dismissed %}<button type="submit" class="review-refresh" name="action" value="restore">{% translate 'Вернуть в очередь' %}</button>
+    {% else %}<button type="submit" class="review-refresh" name="action" value="dismiss">{% translate 'Убрать из очереди' %}</button>{% endif %}
+  </form>
+</div>
+{% if dismissed %}<p role="status">{% translate 'Заявка убрана из очереди.' %}</p>{% endif %}
 
 <section class="review-panel">
   {% if option %}<h2>{{ option.supplier_name_snapshot }} · {{ option.customer_vehicle_name }}</h2>{% endif %}
@@ -64,9 +73,9 @@
     </details>
   </form>
 {% endif %}
-{% if option %}
+{% if not dismissed and option %}
   <p><a href="{% url 'quotes:booking_from_offer' quote.quote_number option.pk %}">{% translate 'Открыть обычное оформление' %}</a></p>
-{% else %}
+{% elif not dismissed %}
   <p><a href="{% url 'quotes:inquiry_saved' quote.quote_number %}">{% translate 'Открыть оферту' %}</a></p>
 {% endif %}
 {% endblock %}
