@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 import re
+from unicodedata import name as unicode_name
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 from smtplib import SMTPException
@@ -18,6 +19,7 @@ from django.http import Http404, QueryDict
 from django.shortcuts import render, redirect
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
@@ -79,8 +81,9 @@ def prepare_offer(quote, options, *, presentation=None):
 
 
 class DetailsForm(forms.Form):
-    def __init__(self, *args, quote, labels, **kwargs):
+    def __init__(self, *args, quote, labels, operator_review=False, **kwargs):
         self.quote, self.labels = quote, labels
+        self.operator_review = operator_review
         super().__init__(*args, **kwargs)
         initial = {'phone': quote.customer.phone_1, 'address': quote.customer.address,
                    'pickup_address': quote.pickup_address, 'return_address': quote.return_address}
@@ -130,9 +133,10 @@ class DetailsForm(forms.Form):
                 required=marked, disabled=not marked, initial=known.get('age'))
             self.fields[f'driver_{index}_license_months'] = forms.IntegerField(label=labels['months'], min_value=0, max_value=1019,
                 required=marked, disabled=not marked, initial=known.get('license_months'))
-        self.fields['consent'] = forms.BooleanField(label=labels['consent'])
-        self.fields['review_message'] = forms.CharField(label=labels['review_message'], required=False, max_length=2000,
-            widget=forms.Textarea(attrs={'rows': 3}))
+        if not operator_review:
+            self.fields['consent'] = forms.BooleanField(label=labels['consent'])
+            self.fields['review_message'] = forms.CharField(label=labels['review_message'], required=False, max_length=2000,
+                widget=forms.Textarea(attrs={'rows': 3}))
         try:
             self.seat_count = max(0, int(quote.extra_requests.get('CHILD_SEAT', 0) or 0))
         except (ValueError, TypeError):
@@ -197,8 +201,11 @@ class DetailsForm(forms.Form):
             self.add_error('flight', self.labels['flight_error'])
         placeholders = {value.strip().casefold() for value in self.labels.get('address_placeholders', [])}
         for side in ('pickup_address', 'return_address'):
-            if data.get(side, '').strip().casefold() in placeholders:
+            address = data.get(side, '')
+            if address.strip().casefold() in placeholders:
                 self.add_error(side, self.labels['address_error'])
+            elif self.operator_review and any(char.isalpha() and 'LATIN' not in unicode_name(char, '') for char in address):
+                self.add_error(side, _('Укажите адрес латиницей. Польские буквы допустимы.'))
         from config.driver_eligibility import validate_driver_profile
         known_rows = (self.quote.driver_requirements or {}).get('drivers', [])
         try:
@@ -223,7 +230,13 @@ class DetailsForm(forms.Form):
         return data
 
 
-def validated_calculation(option, details):
+def matches_offer_price(option, result):
+    return (result['total'] == option.total_price_gross and result['currency'] == option.currency
+            and result['deposit_amount'] is not None and result['deposit_amount'] == option.deposit_amount
+            and result.get('deposit_currency', option.deposit_currency) == option.deposit_currency)
+
+
+def validated_calculation(option, details, *, require_offer_price=True):
     from .views import _quote_form_initial
     from bookings.quote_conversion import BookingFromOfferForm, calculate
     quote = option.quote
@@ -234,12 +247,12 @@ def validated_calculation(option, details):
             # Stricter or missing supplier limits need the operator's review.
             if (supplier.minimum_driver_age is None or supplier.minimum_license_months is None
                     or supplier.minimum_driver_age > 24 or supplier.minimum_license_months > 12):
-                raise forms.ValidationError('Driver requirements need review')
+                raise forms.ValidationError('Driver requirements need review', code='driver_review')
             continue
         if (supplier.minimum_driver_age is None or supplier.minimum_license_months is None
                 or details[f'driver_{index}_age'] < supplier.minimum_driver_age
                 or details[f'driver_{index}_license_months'] < supplier.minimum_license_months):
-            raise forms.ValidationError('Driver requirements need review')
+            raise forms.ValidationError('Driver requirements need review', code='driver_review')
     try:
         seat_count = max(0, int(quote.extra_requests.get('CHILD_SEAT', 0) or 0))
     except (ValueError, TypeError):
@@ -284,18 +297,16 @@ def validated_calculation(option, details):
         result = calculate(option, form.cleaned_data)
     except forms.ValidationError as error:
         raise forms.ValidationError('Calculated conditions need review', code='calculation_review') from error
-    if (result['total'] != option.total_price_gross or result['currency'] != option.currency
-            or result['deposit_amount'] is None or result['deposit_amount'] != option.deposit_amount
-            or result.get('deposit_currency', option.deposit_currency) != option.deposit_currency):
+    if require_offer_price and not matches_offer_price(option, result):
         raise forms.ValidationError('Offer price or deposit needs manual review', code='price_review')
     return form.cleaned_data, result
 
 
-def blocking_reason(link, option):
+def blocking_reason(link, option, *, operator_review=False):
     """One eligibility check for both the form and the locked submission."""
     q = link.quote
     now = timezone.now()
-    if link.state == 'OWNER_REVIEW':
+    if link.state == 'OWNER_REVIEW' and not operator_review:
         return 'manual_review'
     if link.revoked or q.status in ('CANCELLED', 'CLOSED', 'REJECTED'):
         return 'unavailable'
@@ -320,7 +331,7 @@ def allowed(link, option):
     return not blocking_reason(link, option)
 
 
-def send_reserved(booking, delivery, cfg):
+def send_reserved(booking, delivery, cfg, *, operator_review=False):
     """Never retry an uncertain SMTP outcome automatically."""
     from bookings.models import Booking, BookingHistoryEvent
     from bookings.supplier_format import new_booking_html
@@ -328,8 +339,10 @@ def send_reserved(booking, delivery, cfg):
     try:
         if any(word in settings.MAILERS['default']['BACKEND'] for word in ('console', 'dummy')):
             raise SMTPException('No delivery backend')
+        owner_email = [cfg.owner_email] if cfg.owner_email else []
         message = EmailMultiAlternatives(subject=delivery.subject, body=delivery.body,
-            to=parse_email_addresses(delivery.recipient), cc=[cfg.owner_email], reply_to=[cfg.owner_email])
+            to=parse_email_addresses(delivery.recipient), cc=[] if operator_review else owner_email,
+            reply_to=owner_email)
         html = new_booking_html(booking, 'NEW', delivery.body)
         if html:
             message.attach_alternative(html, 'text/html')
@@ -343,10 +356,12 @@ def send_reserved(booking, delivery, cfg):
     with transaction.atomic():
         delivery.status, delivery.sent_at = 'SENT', timezone.now()
         delivery.save(update_fields=['status', 'sent_at'])
-        Booking.objects.filter(pk=booking.pk).update(status=Booking.Status.WAITING_CONFIRMATION)
+        Booking.objects.filter(pk=booking.pk, status=Booking.Status.DRAFT).update(
+            status=Booking.Status.WAITING_CONFIRMATION, updated_at=timezone.now())
         CustomerBookingLink.objects.filter(booking=booking).update(state='SENT')
-        booking.log_history(BookingHistoryEvent.EventType.NOTE, 'Customer request sent directly to supplier',
-            changes={'delivery_id': delivery.pk, 'cc': cfg.owner_email})
+        description = 'Operator sent customer review request to supplier' if operator_review else 'Customer request sent directly to supplier'
+        booking.log_history(BookingHistoryEvent.EventType.NOTE, description,
+            changes={'delivery_id': delivery.pk, 'cc': '' if operator_review else cfg.owner_email})
 
 
 def saved_price_rows(option, labels, *, presentation=None):
@@ -369,7 +384,7 @@ def saved_price_rows(option, labels, *, presentation=None):
 
 
 def owner_review(link, option, cfg, labels, submitted):
-    """Reserve one owner notification before SMTP; never create a supplier order."""
+    """Save the request for the operator and optionally notify by email."""
     merged = {**{k: v for k, v in link.draft_data.items() if not k.startswith('_')}, **submitted.dict()}
     form = DetailsForm(merged, quote=link.quote, labels=labels)
     with transaction.atomic():
@@ -380,26 +395,18 @@ def owner_review(link, option, cfg, labels, submitted):
         values = {key: str(merged.get(key, ''))[:2000 if key == 'review_message' else 250]
                   for key in form.fields if key != 'consent'}
         values['driver_count'] = str(form.selected_count)
-        values['_review_delivery'] = 'SENDING'
+        values['_review_delivery'] = 'SENDING' if cfg.email_owner_on_review else 'SKIPPED'
         values['_option_id'] = option.pk
         locked.draft_data, locked.state = values, 'OWNER_REVIEW'
         locked.save(update_fields=['draft_data', 'state'])
-    review_url = cfg.public_base_url.rstrip('/') + reverse('quotes:booking_from_offer', args=[quote.quote_number, option.pk])
-    lines = [quote.quote_number, option.supplier_name_snapshot, option.customer_vehicle_name,
-             f'{timezone.localtime(quote.pickup_datetime):%d.%m.%Y %H:%M} / {quote.pickup_city} / {quote.pickup_service}',
-             f'{timezone.localtime(quote.return_datetime):%d.%m.%Y %H:%M} / {quote.return_city} / {quote.return_service}',
-             'No booking request was sent to the supplier.', review_url]
-    rows = saved_price_rows(option, labels, presentation=presentation_for(quote.language))
-    lines.append(labels.get('price_breakdown', ''))
-    lines.extend(f'{row["label"]}: {row["amount"]} {option.currency}' for row in rows)
-    if not rows:
-        lines.append(labels.get('price_breakdown_unavailable', ''))
-    lines.extend([f'{labels["total"]}: {option.total_price_gross} {option.currency}',
-                  f'{labels["deposit"]}: {option.deposit_amount} {option.deposit_currency}',
-                  labels.get('cross_border_as_quoted' if quote.cross_border_requested else 'cross_border_not_requested', '')])
-    if quote.extra_requests.get('CHILD_SEAT'):
-        lines.append(f'{labels["seats_title"]}: {quote.extra_requests["CHILD_SEAT"]}')
-    lines.extend(f'{form.fields[key].label}: {value}' for key, value in values.items() if not key.startswith('_') and value)
+    if not cfg.email_owner_on_review:
+        return
+    review_url = cfg.public_base_url.rstrip('/') + reverse('quotes:customer_review', args=[link.pk])
+    pickup = timezone.localtime(quote.pickup_datetime)
+    returned = timezone.localtime(quote.return_datetime)
+    lines = [f'{quote.quote_number} · {option.supplier_name_snapshot} · {option.customer_vehicle_name}',
+             f'{pickup:%d.%m.%Y %H:%M} — {returned:%d.%m.%Y %H:%M}',
+             f'{labels["total"]}: {option.total_price_gross} {option.currency}', '', review_url]
     state = 'FAILED'
     try:
         validate_email(cfg.owner_email)
@@ -411,7 +418,7 @@ def owner_review(link, option, cfg, labels, submitted):
             body='\n'.join(lines), to=[cfg.owner_email])
         if message.send() == 1:
             state = 'SENT'
-    except (SMTPException, OSError, ValueError):
+    except (SMTPException, OSError, ValueError, forms.ValidationError):
         pass
     # Preserve a draft the operator may already have linked to a booking.
     with transaction.atomic():
@@ -445,7 +452,7 @@ def customer_booking(request, token, option_id):
     elif quote.bookings.exists():
         status = 'pending'
     elif link.state == 'OWNER_REVIEW':
-        status = 'owner_review' if link.draft_data.get('_review_delivery') == 'SENT' else 'owner_review_pending'
+        status = 'owner_review'
     elif request.method == 'POST' and request.POST.get('action') == 'review':
         owner_review(link, option, cfg, labels, request.POST)
         return redirect(request.path)

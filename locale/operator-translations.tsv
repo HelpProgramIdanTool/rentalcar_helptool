@@ -410,3 +410,34 @@ Cancelled	Anulowana	Cancelled
 Язык интерфейса	Język interfejsu	Interface language
 Навигация по оферте	Nawigacja oferty	Offer navigation
 Запрос	Zapytanie	Request
+Заявки от клиентов	Zgłoszenia klientów	Customer requests
+Открыть заявку	Otwórz zgłoszenie	Open request
+Открыть заявку клиента	Otwórz zgłoszenie klienta	Open customer request
+Заявка на проверку	Zgłoszenie do sprawdzenia	Request for review
+Цена из оферты	Cena z oferty	Quoted price
+Сообщение клиента	Wiadomość klienta	Customer message
+Подтвердить и отправить	Zatwierdź i wyślij	Approve and send
+Данные заявки	Dane zgłoszenia	Request details
+Проверить и подготовить письмо	Sprawdź i przygotuj wiadomość	Check and prepare email
+Открыть обычное оформление	Otwórz standardowy formularz rezerwacji	Open standard booking form
+Открыть оферту	Otwórz ofertę	Open offer
+Проверьте отправку письма поставщику	Sprawdź wysyłkę wiadomości do dostawcy	Check supplier email delivery
+Укажите адрес латиницей. Польские буквы допустимы.	Podaj adres alfabetem łacińskim. Polskie znaki są dozwolone.	Use the Latin alphabet for the address. Polish letters are accepted.
+Укажите email для новых заказов в настройках поставщика.	Podaj adres e-mail do nowych rezerwacji w ustawieniach dostawcy.	Set the email address for new bookings in the supplier settings.
+Выбранный вариант больше недоступен. Откройте оферту и проверьте условия.	Wybrany wariant jest już niedostępny. Otwórz ofertę i sprawdź warunki.	The selected option is unavailable. Open the offer and review the terms.
+Условия оферты изменились. Сверьте заявку с актуальной офертой.	Warunki oferty się zmieniły. Porównaj zgłoszenie z aktualną ofertą.	The offer terms have changed. Compare the request with the current offer.
+Срок оферты истёк или время получения машины прошло. Проверьте даты и цену.	Oferta wygasła lub termin odbioru minął. Sprawdź daty i cenę.	The offer has expired or the pickup time has passed. Check the dates and price.
+Эту версию оферты или выбранный вариант нужно проверить вручную.	Sprawdź ręcznie tę wersję oferty lub wybrany wariant.	Review this offer version or selected option manually.
+Для условий этой аренды требуется обычное оформление заказа.	Warunki tego wynajmu wymagają standardowego formularza rezerwacji.	Use the standard booking form for these rental terms.
+Цена или депозит изменились. Итог в оферте %(quoted)s %(quoted_currency)s, сейчас %(current)s %(currency)s. Депозит в оферте %(deposit)s %(deposit_currency)s, сейчас %(new_deposit)s %(new_deposit_currency)s.	Cena lub kaucja się zmieniły. Suma w ofercie %(quoted)s %(quoted_currency)s, aktualnie %(current)s %(currency)s. Kaucja w ofercie %(deposit)s %(deposit_currency)s, aktualnie %(new_deposit)s %(new_deposit_currency)s.	The price or deposit has changed. Quoted total %(quoted)s %(quoted_currency)s, current total %(current)s %(currency)s. Quoted deposit %(deposit)s %(deposit_currency)s, current deposit %(new_deposit)s %(new_deposit_currency)s.
+Проверьте настройки клиентских заявок.	Sprawdź ustawienia zgłoszeń klientów.	Check the customer request settings.
+По этой оферте уже есть заказ. Проверьте карточку в списке заказов.	Do tej oferty istnieje już rezerwacja. Sprawdź ją na liście rezerwacji.	A booking already exists for this offer. Check it in the booking list.
+Проверьте возраст и стаж водителей по условиям поставщика.	Sprawdź wiek i staż kierowców zgodnie z warunkami dostawcy.	Check driver age and licence experience against the supplier's terms.
+Проверьте заполнение данных для каждого детского кресла.	Sprawdź dane każdego fotelika dziecięcego.	Check the details for each child seat.
+Не удалось подтвердить тариф или услуги. Проверьте расчёт в обычном оформлении.	Nie udało się potwierdzić taryfy lub usług. Sprawdź kalkulację w standardowym formularzu.	Verify the tariff and services in the standard booking form.
+Рабочая отправка писем отключена. Проверьте настройки почты.	Wysyłka wiadomości roboczych jest wyłączona. Sprawdź ustawienia poczty.	Check the email settings to enable sending.
+Письмо изменилось при сохранении. Проверьте расчёт и предпросмотр.	Wiadomość zmieniła się podczas zapisu. Sprawdź kalkulację i podgląd.	The email changed while saving. Check the calculation and preview.
+Отправка этой заявки уже зарегистрирована. Проверьте историю.	Wysyłka tego zgłoszenia jest już zarejestrowana. Sprawdź historię.	Sending is already recorded for this request. Check the history.
+Данные или письмо изменились. Проверьте новый предпросмотр перед отправкой.	Dane lub wiadomość się zmieniły. Sprawdź nowy podgląd przed wysłaniem.	The details or the email changed. Check the new preview before sending.
+Заявка отправлена поставщику. Ожидается подтверждение.	Zgłoszenie wysłano do dostawcy. Oczekuje na potwierdzenie.	The request was sent to the supplier. Awaiting confirmation.
+Отправка не подтверждена. Проверьте историю письма в карточке заказа.	Wysyłka nie jest potwierdzona. Sprawdź historię wiadomości w rezerwacji.	Check the email history in the booking to verify delivery.

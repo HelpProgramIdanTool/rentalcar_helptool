@@ -1,0 +1,72 @@
+{% extends 'customers/base.html' %}{% load i18n static %}
+{% block title %}{% translate 'Заявка на проверку' %} {{ quote.quote_number }}{% endblock %}
+{% block content %}
+<style>
+  .review-panel { background:white; border:1px solid #d7dfeb; border-radius:12px; padding:16px; margin-block:14px; }
+  .review-panel h2 { margin-top:0; }
+  .review-dates { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr)); gap:12px; }
+  .review-panel label { display:block; font-weight:600; margin-top:12px; }
+  .review-panel input:not([type=checkbox]), .review-panel select { width:min(100%,520px); padding:8px; border:1px solid #8698aa; border-radius:6px; font:inherit; }
+  .review-panel .checkbox-row { display:flex; gap:8px; align-items:start; }
+  .review-panel .driver-card { border:1px solid #d7dfeb; border-radius:8px; padding:12px; margin-block:12px; min-width:0; }
+  .review-panel .field-hint { color:#40576a; }
+  .review-panel .errorlist { max-width:none; }
+  .review-panel summary { cursor:pointer; font-weight:600; }
+  .review-letter { white-space:pre-wrap; overflow-wrap:anywhere; background:#f4f7fa; border-radius:8px; padding:12px; font:inherit; line-height:1.55; }
+  .review-actions { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  .review-actions button { padding:10px 14px; border-radius:7px; cursor:pointer; font:inherit; font-weight:600; }
+  .review-send { background:#173b5b; border:1px solid #173b5b; color:white; }
+  .review-refresh { background:white; border:1px solid #8698aa; color:#173b5b; }
+  .review-error { color:#84231d; background:#fff1f0; border-radius:8px; padding:12px; }
+</style>
+<script src="{% static 'quotes/customer_booking.js' %}?v=20261208-4" defer></script>
+<p><a href="{% url 'quotes:attention_queue' %}">← {% translate 'Требуют внимания' %}</a></p>
+<h1>{% translate 'Заявка на проверку' %} <bdi>{{ quote.quote_number }}</bdi></h1>
+
+<section class="review-panel">
+  {% if option %}<h2>{{ option.supplier_name_snapshot }} · {{ option.customer_vehicle_name }}</h2>{% endif %}
+  <div class="review-dates">
+    <p><strong>{% translate 'Получение' %}</strong><br>{{ quote.pickup_datetime|date:'d.m.Y H:i' }} · {{ quote.pickup_city }}{% if pickup_service %} · {{ pickup_service }}{% endif %}</p>
+    <p><strong>{% translate 'Возврат' %}</strong><br>{{ quote.return_datetime|date:'d.m.Y H:i' }} · {{ quote.return_city }}{% if return_service %} · {{ return_service }}{% endif %}</p>
+  </div>
+  {% if option %}<p><strong>{% translate 'Цена из оферты' %} <bdi>{{ option.total_price_gross }} {{ option.currency }}</bdi></strong>
+    {% if option.deposit_amount is not None %} · {% translate 'Депозит' %} <bdi>{{ option.deposit_amount }} {{ option.deposit_currency }}</bdi>{% endif %}</p>{% endif %}
+  {% if price_rows %}<details><summary>{{ labels.price_breakdown }}</summary>
+    <ul>{% for row in price_rows %}<li>{{ row.label }} · <bdi>{{ row.amount }} {{ option.currency }}</bdi></li>{% endfor %}</ul>
+  </details>{% endif %}
+  {% if link.draft_data.review_message %}<h3>{% translate 'Сообщение клиента' %}</h3><div dir="auto">{{ link.draft_data.review_message|linebreaksbr }}</div>{% endif %}
+</section>
+
+{% if error %}<p class="review-error" role="alert">{{ error }}</p>{% endif %}
+{% if form %}
+  <form method="post">{% csrf_token %}
+    {% if form.non_field_errors %}<div class="review-error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+    {% if letter %}
+      <section class="review-panel">
+        <h2>{% translate 'Письмо поставщику' %}</h2>
+        <p><strong>{% translate 'Получатель' %}</strong> <bdi>{{ letter.recipient }}</bdi></p>
+        <p><strong>{% translate 'Тема' %}</strong> <bdi>{{ letter.subject }}</bdi></p>
+        <pre class="review-letter" dir="ltr">{{ letter.body }}</pre>
+        {% if send_token %}
+          <input type="hidden" name="send_token" value="{{ send_token }}">
+          <div class="review-actions">
+            <button type="submit" class="review-send" name="action" value="send">{% translate 'Подтвердить и отправить' %}</button>
+          </div>
+        {% endif %}
+      </section>
+    {% endif %}
+    <details class="review-panel" {% if not letter or form.errors %}open{% endif %}>
+      <summary>{% translate 'Данные заявки' %}</summary>
+      {% include 'quotes/customer_booking_fields.html' %}
+      <p class="review-actions">
+        <button type="submit" class="review-refresh" name="action" value="preview">{% translate 'Проверить и подготовить письмо' %}</button>
+      </p>
+    </details>
+  </form>
+{% endif %}
+{% if option %}
+  <p><a href="{% url 'quotes:booking_from_offer' quote.quote_number option.pk %}">{% translate 'Открыть обычное оформление' %}</a></p>
+{% else %}
+  <p><a href="{% url 'quotes:inquiry_saved' quote.quote_number %}">{% translate 'Открыть оферту' %}</a></p>
+{% endif %}
+{% endblock %}

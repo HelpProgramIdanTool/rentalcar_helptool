@@ -73,7 +73,8 @@ class VoucherUploadForm(forms.Form):
 @transaction.atomic
 @never_cache
 def attention_queue(request):
-    from .attention import attention_bookings, visible_bookings
+    from .attention import attention_bookings, attention_customer_requests, visible_bookings
+    from quotes.models import QuoteOption
     error = ""
     number = ""
     edited_booking_id = None
@@ -85,7 +86,8 @@ def attention_queue(request):
             from django.http import Http404
             raise Http404
         booking = get_object_or_404(
-            attention_bookings(request.user).select_for_update(of=("self",)), pk=request.POST.get("booking_id"),
+            attention_bookings(request.user).exclude(status=Booking.Status.DRAFT).select_for_update(of=("self",)),
+            pk=request.POST.get("booking_id"),
         )
         old_status = booking.status
         edited_booking_id = booking.pk
@@ -135,10 +137,17 @@ def attention_queue(request):
             return redirect("quotes:attention_queue")
     bookings = attention_bookings(request.user)
     page = Paginator(bookings, 30).get_page(request.GET.get("page"))
+    review_page = Paginator(attention_customer_requests(request.user).select_related('quote__customer'), 20).get_page(
+        request.GET.get('requests_page'))
+    option_ids = [review.draft_data.get('_option_id') for review in review_page]
+    options = QuoteOption.objects.filter(pk__in=[pk for pk in option_ids if isinstance(pk, int)], is_included=True).in_bulk()
+    for review in review_page:
+        option = options.get(review.draft_data.get('_option_id'))
+        review.option = option if option and option.quote_id == review.quote_id else None
     for row in page:
         row.queue_number = number if row.pk == edited_booking_id else row.supplier_booking_number
     return render(request, "bookings/attention.html", {
-        "page_obj": page, "edited_booking_id": edited_booking_id,
+        "page_obj": page, 'review_page': review_page, "edited_booking_id": edited_booking_id,
         "edited_booking_number": edited_booking_number,
         "conflicts": conflicts, "hidden_conflicts": hidden_conflicts,
         "error": error, "active_menu": "attention",

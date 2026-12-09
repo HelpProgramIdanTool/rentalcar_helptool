@@ -1,0 +1,31 @@
+{% for field in form.contact_fields %}
+  <div>{{ field.label_tag }}{{ field.errors }}{{ field }}
+    {% if field.help_text %}<p class="field-hint" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
+  </div>
+{% endfor %}
+{{ form.driver_count.label_tag }}{{ form.driver_count.errors }}{{ form.driver_count }}
+<p class="field-hint">{{ labels.driver_count_hint }}</p>
+{% for driver in form.driver_groups %}
+  <fieldset class="driver-card" data-customer-driver="{{ driver.index }}" {% if not driver.active %}hidden{% endif %}>
+    {{ driver.name.label_tag }}{{ driver.name.errors }}{{ driver.name }}
+    <label class="checkbox-row">{{ driver.flag }}<span>{{ driver.flag.label }}</span></label>{{ driver.flag.errors }}
+    <div data-driver-details {% if not driver.marked %}hidden{% endif %}>
+      {{ driver.age.label_tag }}{{ driver.age.errors }}{{ driver.age }}
+      {{ driver.months.label_tag }}{{ driver.months.errors }}{{ driver.months }}
+    </div>
+  </fieldset>
+{% endfor %}
+{% if form.seat_groups %}
+  <section class="child-seats">
+    <h2>{{ labels.seats_title }}</h2>
+    <p id="seat-details-hint"><strong>{{ labels.seats_hint }}</strong></p>
+    {% for seat in form.seat_groups %}
+      <fieldset class="driver-card" data-customer-seat="{{ seat.index }}" data-seat-required="{{ labels.seat_required }}" aria-describedby="seat-details-hint">
+        <legend>{{ labels.seat }} {{ seat.index }}</legend>
+        {% if seat.error %}<p class="errorlist" role="alert">{{ seat.error }}</p>{% endif %}
+        {% if seat.legacy_age is not None %}{{ seat.legacy_age }}{{ seat.legacy_age.errors }}<p>{{ seat.legacy_age.label }}: {{ seat.legacy_age.value }}</p>{% endif %}
+        {% for field in seat.fields %}{{ field.label_tag }}{{ field.errors }}{{ field }}{% endfor %}
+      </fieldset>
+    {% endfor %}
+  </section>
+{% endif %}

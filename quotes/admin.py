@@ -6,7 +6,7 @@ from .models import CustomerBookingSettings, CustomerBookingLink
 
 @admin.register(CustomerBookingSettings)
 class CustomerBookingSettingsAdmin(admin.ModelAdmin):
-    list_display = ('enabled', 'public_base_url', 'owner_email')
+    list_display = ('enabled', 'public_base_url', 'owner_email', 'email_owner_on_review')
 
     def has_add_permission(self, request):
         return not CustomerBookingSettings.objects.exists()

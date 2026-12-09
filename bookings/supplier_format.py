@@ -60,7 +60,7 @@ def _location(booking, side, options, presentation):
     return supplier_location(booking,side,presentation=presentation)
 
 
-def _services(booking, extras, options):
+def _services(booking, extras, options, young=None):
     services = list(options.get('included_services',[]))
     labels = options.get('service_names',{})
     skip = set(options.get('skip_service_codes',[]))
@@ -96,7 +96,8 @@ def _services(booking, extras, options):
         services.append(name)
     if booking.source_quote_snapshot.get('request',{}).get('cross_border_requested') and labels.get('CROSS_BORDER'):
         services.append(labels['CROSS_BORDER'])
-    young = young_driver_names(booking)
+    if young is None:
+        young = young_driver_names(booking)
     if young:
         services.append(f'Young/new drivers ({len(young)}): '+' // '.join(young))
     if booking.manual_adjustment_amount:
@@ -107,16 +108,18 @@ def _services(booking, extras, options):
     return '\n'.join('- '+service for service in dict.fromkeys(services) if service)
 
 
-def render_supplier_booking(booking, *, kind='NEW', extras=None,driver_fallback=''):
+def render_supplier_booking(booking, *, kind='NEW', extras=None, drivers=None, driver_fallback=''):
     extras = list(booking.extras.all()) if extras is None else extras
     english = presentation_for('English')
     for extra in extras:
         extra.supplier_visible_name = supplier_extra_name(extra, english)
-    drivers = [' '.join(filter(None,(d.first_name,d.last_name))).strip() for d in booking.drivers.all()]
+    drivers = list(booking.drivers.all()) if drivers is None else drivers
+    names = [' '.join(filter(None, (driver.first_name, driver.last_name))).strip() for driver in drivers]
+    young = young_driver_names(booking, drivers=drivers)
     if not has_new_booking_format(booking,kind):
         body = render_to_string('bookings/supplier_message.txt',dict(booking=booking,
-            driver_names=' // '.join(drivers) or booking.customer_name_snapshot or driver_fallback,
-            young_driver_names=young_driver_names(booking),price_breakdown=price_breakdown(booking,extras),
+            driver_names=' // '.join(names) or booking.customer_name_snapshot or driver_fallback,
+            young_driver_names=young,price_breakdown=price_breakdown(booking,extras),
             pickup_location=supplier_location(booking,'pickup',presentation=english),return_location=supplier_location(booking,'return',presentation=english),
             extras=[extra for extra in extras if extra.included_in_total])).strip()
         return _with_invoice(booking,body)
@@ -134,7 +137,7 @@ def render_supplier_booking(booking, *, kind='NEW', extras=None,driver_fallback=
     deposit = (str(deposit)+' '+booking.source_quote_snapshot.get('deposit_currency',booking.currency)
                if deposit is not None and str(deposit) not in ('','None') else '[please specify]')
     values = dict(customer=booking.customer_name_snapshot,
-        driver_names=' / '.join(drivers) or '[please specify driver names]',
+        driver_names=' / '.join(names) or '[please specify driver names]',
         address=', '.join(value for value in [booking.customer_address_snapshot,booking.customer_city_snapshot,
                     booking.customer_country_snapshot,booking.customer_postal_code_snapshot] if value),
         phone=' // '.join(value for value in [booking.customer_phone_1_snapshot,booking.customer_phone_2_snapshot,
@@ -142,7 +145,7 @@ def render_supplier_booking(booking, *, kind='NEW', extras=None,driver_fallback=
         pickup_date=_english_datetime(booking.pickup_datetime),pickup_location=_location(booking,'pickup',options,english),
         flight_number=booking.flight_number,return_date=_english_datetime(booking.return_datetime),
         return_location=_location(booking,'return',options,english),vehicle_class=vehicle,days=str(booking.rental_days or ''),
-        services=_services(booking,extras,options),deposit=deposit,price_calculation=price_breakdown(booking,extras))
+        services=_services(booking,extras,options,young),deposit=deposit,price_calculation=price_breakdown(booking,extras))
     body = Template(booking.supplier.new_booking_email_template).substitute(values).strip()
     return _with_invoice(booking,body)
 

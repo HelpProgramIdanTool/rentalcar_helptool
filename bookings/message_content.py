@@ -4,16 +4,18 @@ from django.utils.translation import gettext as _
 from config.driver_fees import YOUNG_DRIVER_CODES
 
 
-def young_driver_names(booking):
+def young_driver_names(booking, *, drivers=None):
     return [' '.join(filter(None, (driver.first_name, driver.last_name))).strip() or '[driver name missing]'
-            for driver in booking.drivers.all() if driver.young_driver_status]
+            for driver in (booking.drivers.all() if drivers is None else drivers) if driver.young_driver_status]
 
 
-def young_driver_price_error(booking, extras):
-    manager = getattr(booking, 'drivers', None)
-    if manager is None:
-        return ''
-    count = sum(driver.young_driver_status for driver in manager.all())
+def young_driver_price_error(booking, extras, *, drivers=None):
+    if drivers is None:
+        manager = getattr(booking, 'drivers', None)
+        if manager is None:
+            return ''
+        drivers = manager.all()
+    count = sum(driver.young_driver_status for driver in drivers)
     request = booking.source_quote_snapshot.get('request', {})
     declared = sum(value is True for key, value in request.items()
                    if key.startswith('driver_') and key.endswith('_young'))
@@ -41,16 +43,16 @@ def young_driver_price_error(booking, extras):
     return ''
 
 
-def booking_price_error(booking, *, extras=None, body=''):
+def booking_price_error(booking, *, extras=None, drivers=None, body=''):
     error = 'Итог заказа не совпадает с расчётом или расчёт не завершён. Пересчитайте заказ перед передачей поставщику. Письмо не отправлено.'
     if '[please verify breakdown]' in body or '[price requires confirmation]' in body:
         return error
     extras = list(booking.extras.all()) if extras is None else extras
-    young_error = young_driver_price_error(booking, extras)
+    young_error = young_driver_price_error(booking, extras, drivers=drivers)
     if young_error:
         return young_error
     if body:
-        names = young_driver_names(booking) if getattr(booking, 'drivers', None) is not None else []
+        names = young_driver_names(booking, drivers=drivers) if drivers is not None or getattr(booking, 'drivers', None) is not None else []
         if names:
             required = f'Young/new drivers ({len(names)}): ' + ' // '.join(names)
             if required not in body:

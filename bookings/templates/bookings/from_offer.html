@@ -18,6 +18,7 @@
 {% endif %}
 <form method="post" class="booking-form">{% csrf_token %}
 {% if customer_draft %}<p role="status">Клиент сохранил данные перед переходом к оформлению по email. Данные ещё не проверены; проверьте все поля и расчёт перед созданием заказа.</p>{% endif %}
+{% if pending_review %}<p><a href="{% url 'quotes:customer_review' pending_review.pk %}">{% translate 'Открыть заявку клиента' %}</a></p>{% endif %}
 {% if customer_review_message %}<section><h2>Сообщение клиента для проверки</h2><p>{{ customer_review_message|linebreaksbr }}</p></section>{% endif %}
 {% if additional_booking %}<input type="hidden" name="additional_booking" value="yes">{% endif %}
 {{ form.non_field_errors }}

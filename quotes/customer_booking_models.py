@@ -7,6 +7,7 @@ class CustomerBookingSettings(models.Model):
     enabled = models.BooleanField(default=False)
     public_base_url = models.URLField(blank=True)
     owner_email = models.EmailField(blank=True)
+    email_owner_on_review = models.BooleanField(default=False, verbose_name='Уведомлять Идана о новых заявках по email')
     wording = models.JSONField(default=dict)
 
     def __str__(self):

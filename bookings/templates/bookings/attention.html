@@ -1,9 +1,25 @@
 {% extends 'customers/base.html' %}{% load i18n %}
 {% block title %}{% translate "Требуют внимания" %}{% endblock %}
 {% block content %}
-<h1>{% translate "Требуют внимания" %} — {{ page_obj.paginator.count }}</h1>
-<p>Отправленные заказы без номера поставщика и изменения без подтверждения. Ближайшие даты получения машины — сверху.</p>
+<h1>{% translate "Требуют внимания" %} — {{ page_obj.paginator.count|add:review_page.paginator.count }}</h1>
 {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+{% if review_page.paginator.count %}
+<section aria-labelledby="customer-requests-title">
+  <h2 id="customer-requests-title">{% translate 'Заявки от клиентов' %} — {{ review_page.paginator.count }}</h2>
+  {% for review in review_page %}
+  <article class="customer-info" style="display:block;background:white;border:1px solid #d7dfeb;border-radius:12px">
+    <h3><a href="{% url 'quotes:customer_review' review.pk %}">{{ review.quote.quote_number }}</a> · <bdi>{{ review.quote.customer }}</bdi></h3>
+    {% if review.option %}<p>{{ review.option.supplier_name_snapshot }} · {{ review.option.customer_vehicle_name }} · <bdi>{{ review.option.total_price_gross }} {{ review.option.currency }}</bdi></p>{% endif %}
+    <p>{{ review.quote.pickup_datetime|date:'d.m.Y H:i' }} — {{ review.quote.return_datetime|date:'d.m.Y H:i' }}</p>
+    <p><a href="{% url 'quotes:customer_review' review.pk %}">{% translate 'Открыть заявку' %}</a></p>
+  </article>
+  {% endfor %}
+  {% if review_page.has_previous %}<a href="?page={{ page_obj.number }}&amp;requests_page={{ review_page.previous_page_number }}">{% translate 'Назад' %}</a>{% endif %}
+  {% if review_page.paginator.num_pages > 1 %}<span>{{ review_page.number }} / {{ review_page.paginator.num_pages }}</span>{% endif %}
+  {% if review_page.has_next %}<a href="?page={{ page_obj.number }}&amp;requests_page={{ review_page.next_page_number }}">{% translate 'Далее' %}</a>{% endif %}
+</section>
+{% endif %}
+<p>Ближайшие даты получения машины — сверху.</p>
 {% if error %}<p role="alert" style="color:#b91c1c"><a href="#booking-{{ edited_booking_id }}">{% translate "Не сохранён заказ" %} {{ edited_booking_number }} — {% translate "см" %}. объяснение в его карточке ниже.</a></p>{% endif %}
 {% for booking in page_obj %}
 <section id="booking-{{ booking.pk }}" class="customer-info" style="display:block;background:white;border:1px solid #d7dfeb;border-radius:12px">
@@ -18,7 +34,7 @@
   <p><strong>{% translate "Email" %} в заказе:</strong> <bdi>{{ booking.customer_email_snapshot|default:'не указан' }}</bdi></p>
   <p><strong>{% translate "Водители" %}:</strong> {% for driver in booking.drivers.all %}<bdi>{{ driver.first_name }} {{ driver.last_name }}</bdi>{% if not forloop.last %}; {% endif %}{% empty %}{% translate "не указаны" %}{% endfor %}</p>
   <p>{{ booking.supplier }} · {{ booking.pickup_datetime|date:'d.m.Y H:i' }} — {{ booking.return_datetime|date:'d.m.Y H:i' }}</p>
-  <p><strong>{% if booking.status == 'UPDATE_PENDING' %}Ожидает подтверждения изменений{% else %}Нет номера поставщика{% endif %}</strong></p>
+  <p><strong>{% if booking.status == 'UPDATE_PENDING' %}Ожидает подтверждения изменений{% elif booking.status == 'DRAFT' %}{% translate 'Проверьте отправку письма поставщику' %}{% else %}Нет номера поставщика{% endif %}</strong></p>
   <p>{% translate "Ожидание с" %} {{ booking.waiting_since|date:'d.m.Y H:i' }} · прошло {{ booking.waiting_since|timesince }}</p>
   <p><a href="{% url 'quotes:supplier_message' booking.pk %}{% if booking.status == 'UPDATE_PENDING' %}?change=1{% endif %}">{% translate "Письмо" %} и история отправок</a></p>
   {% if error and booking.pk == edited_booking_id %}
@@ -35,7 +51,7 @@
     {% if request.FILES %}<p>Файл не сохранён. После исправления выберите его повторно.</p>{% endif %}
   </div>
   {% endif %}
-  <form method="post" action="?page={{ page_obj.number }}#booking-{{ booking.pk }}" enctype="multipart/form-data">
+  {% if booking.status != 'DRAFT' %}<form method="post" action="?page={{ page_obj.number }}#booking-{{ booking.pk }}" enctype="multipart/form-data">
     {% csrf_token %}<input type="hidden" name="booking_id" value="{{ booking.pk }}">
     <p><label>{% translate "Номер" %} поставщика <input name="supplier_booking_number" value="{{ booking.queue_number }}" maxlength="100" required></label></p>
     <p><label>Ваучер — необязательно (PDF, JPG, PNG) <input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png"></label></p>
@@ -44,7 +60,7 @@
     <p>Можно подтвердить по письму или сообщению поставщика. Загружать ваучер не требуется.</p>
     {% endif %}
     <button type="submit">{% if booking.status == 'UPDATE_PENDING' %}{% translate "Изменения" %} подтверждены{% else %}{% translate "Сохранить" %} номер и подтвердить{% endif %}</button>
-  </form>
+  </form>{% endif %}
 </section>
 {% empty %}<p>{% translate "Заказов" %}, требующих внимания, нет.</p>{% endfor %}
 {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}">{% translate "Назад" %}</a>{% endif %}

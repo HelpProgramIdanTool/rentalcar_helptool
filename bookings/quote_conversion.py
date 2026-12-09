@@ -8,6 +8,7 @@ from uuid import uuid4
 from django import forms
 from django.contrib.auth.decorators import login_required
 from django.core import signing
+from django.core.exceptions import PermissionDenied
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
 from django.db.models import Q
@@ -313,8 +314,7 @@ def fingerprint(snapshot):
     return hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest()
 
 
-def create_draft(option, data, result, snapshot, user, *, existing=None):
-    """Called only inside the locked review transaction, after signed confirmation."""
+def _draft_values(option, data, result, snapshot):
     from quotes.country_rules import location_country_name
     values = dict(customer=option.quote.customer,
                       pickup_country=location_country_name(data['pickup_city']),
@@ -326,29 +326,15 @@ def create_draft(option, data, result, snapshot, user, *, existing=None):
                       referral_contact=data.get('referral_contact', getattr(option.quote, 'referral_contact', None)),
                       sub_agent=data.get("sub_agent"),
                       order_source="SUBAGENT" if data.get("sub_agent") else "SELF")
-    if existing is None:
-        booking = Booking(source_quote=option.quote if option.quote.pk else None, **values)
-    else:
-        booking = existing
-        values.pop("order_source")
-        for name, value in values.items():
-            setattr(booking, name, value)
-        booking.manual_vehicle_price_gross = None
-        booking.manual_price_override_reason = ""
     labels = dict(FirstInquiryForm.SERVICE_CHOICES)
     for side in ("pickup", "return"):
-        setattr(booking, f"{side}_location", result["locations"][side])
-        setattr(booking, f"{side}_location_text", f"{data[side + '_city']} — {labels[data[side + '_service']]}")
-        setattr(booking, f"{side}_address", data[f"{side}_address"])
-    actor = Employee.objects.filter(login_user=user).first()
-    if existing is None:
-        booking.created_by_employee = actor
-        booking.created_by_user = user
-    booking._history_actor = actor
-    booking.save()
-    # The reviewed calculation is authoritative. Native save creates mandatory
-    # extras; replace those with the exact current rates and quantities reviewed.
-    booking.extras.all().delete()
+        values[f'{side}_location'] = result['locations'][side]
+        values[f'{side}_location_text'] = f"{data[side + '_city']} — {labels[data[side + '_service']]}"
+        values[f'{side}_address'] = data[f'{side}_address']
+    return values
+
+
+def _draft_extras(booking, result):
     entries = []
     for line in result["extra_lines"]:
         rate, extra = line["rate"], line["extra"]
@@ -362,7 +348,10 @@ def create_draft(option, data, result, snapshot, user, *, existing=None):
             calculated_price_gross=line["price"], currency_snapshot=rate.currency,
             formula_snapshot=rate.formula_config, is_mandatory_snapshot=extra.is_mandatory,
         ))
-    BookingExtra.objects.bulk_create(entries)
+    return entries
+
+
+def _reviewed_values(data, result):
     rate = result["vehicle_rate"]
     updates = {
         "vehicle_rate": rate, "vehicle_daily_rate_gross_snapshot": result["daily_rate"],
@@ -375,46 +364,82 @@ def create_draft(option, data, result, snapshot, user, *, existing=None):
         "flight_number": data.get("flight_number", ""),
         "child_seat_details": data.get("child_seat_details", []),
         "subagent_price_adjustment_amount": result.get("subagent_adjustment", Decimal("0.00")),
+        "manual_adjustment_label": data.get("manual_adjustment_label", ""),
+        "manual_adjustment_amount": data.get("manual_adjustment_amount") or Decimal("0.00"),
     }
     for field in ("email", "phone_1", "phone_2", "phone_3", "country", "address"):
         updates[f"customer_{field}_snapshot"] = data[field]
     for field in ("invoice_name", "invoice_tax_id", "invoice_address", "invoice_email"):
         updates[f"{field}_snapshot"] = data[field]
-    Booking.objects.filter(pk=booking.pk).update(**updates)
-    Booking.objects.filter(pk=booking.pk).update(
-        manual_adjustment_label=data.get("manual_adjustment_label", ""),
-        manual_adjustment_amount=data.get("manual_adjustment_amount") or Decimal("0.00"),
-    )
+    return updates
+
+
+def _draft_drivers(booking, data, previous_drivers=()):
+    drivers = []
+    for index in range(1, data['driver_count'] + 1):
+        full_name = data.get(f'driver_{index}_name', '').strip()
+        if not full_name:
+            continue
+        parts = full_name.split(maxsplit=1)
+        previous_driver = next((driver for driver in previous_drivers
+            if f'{driver.first_name} {driver.last_name}'.strip().casefold() == full_name.casefold()), None)
+        age, months = data.get(f'driver_{index}_age'), data.get(f'driver_{index}_license_months')
+        marked = bool(data.get(f'driver_{index}_young'))
+        if data.get('driver_requirements'):
+            from config.driver_eligibility import assess_supplier_drivers
+            marked = bool(age is not None and months is not None and (age < 24 or months < 12) and assess_supplier_drivers(booking.supplier,
+                {'exception': True, 'drivers': [{'age': age, 'license_months': months}]}).charged_drivers)
+        drivers.append(BookingDriver(
+            booking=booking, first_name=parts[0], last_name=parts[1] if len(parts) > 1 else '',
+            role='MAIN' if index == 1 else 'ADDITIONAL', display_order=index,
+            young_driver_status=marked, age_at_pickup=age, license_months_at_pickup=months,
+            phone_snapshot=previous_driver.phone_snapshot if previous_driver else '',
+            customer=previous_driver.customer if previous_driver else None,
+        ))
+    return drivers
+
+
+def preview_draft(option, data, result, snapshot):
+    """Render the same supplier letter from the reviewed data without saving an order."""
+    booking = Booking(**_draft_values(option, data, result, snapshot))
+    booking._copy_customer_snapshot()
+    for name, value in _reviewed_values(data, result).items():
+        setattr(booking, name, value)
+    booking.rental_days = calculate_rental_days(booking.pickup_datetime, booking.return_datetime)
+    booking.total_price_gross = result['total']
+    entries = _draft_extras(booking, result)
+    for entry in entries:
+        entry.quantity = Decimal(str(entry.quantity)).quantize(Decimal('0.01'))
+    return booking, entries, _draft_drivers(booking, data)
+
+
+def create_draft(option, data, result, snapshot, user, *, existing=None):
+    """Called only inside the locked review transaction, after signed confirmation."""
+    values = _draft_values(option, data, result, snapshot)
+    actor = Employee.objects.filter(login_user=user).first()
+    if existing is None:
+        booking = Booking(source_quote=option.quote if option.quote.pk else None,
+                          created_by_employee=actor, created_by_user=user, **values)
+    else:
+        booking = existing
+        values.pop('order_source')
+        for name, value in values.items():
+            setattr(booking, name, value)
+        booking.manual_vehicle_price_gross = None
+        booking.manual_price_override_reason = ''
+    booking._history_actor = actor
+    booking.save()
+    # Replace the automatically added extras with the reviewed rates and quantities.
+    booking.extras.all().delete()
+    BookingExtra.objects.bulk_create(_draft_extras(booking, result))
+    Booking.objects.filter(pk=booking.pk).update(**_reviewed_values(data, result))
     booking.refresh_from_db()
     booking.recalculate_totals(confirmed_review=True)
     if "driver_1_name" in data:
         previous_drivers = list(booking.drivers.all()) if existing else []
         if existing:
             booking.drivers.all().delete()
-        drivers = []
-        for index in range(1, data["driver_count"] + 1):
-            full_name = data.get(f"driver_{index}_name", "").strip()
-            if full_name:
-                parts = full_name.split(maxsplit=1)
-                previous_driver = next((driver for driver in previous_drivers
-                    if f"{driver.first_name} {driver.last_name}".strip().casefold() == full_name.casefold()), None)
-                marked = bool(data.get(f'driver_{index}_young'))
-                if data.get('driver_requirements'):
-                    from config.driver_eligibility import assess_supplier_drivers
-                    age, months = data.get(f'driver_{index}_age'), data.get(f'driver_{index}_license_months')
-                    marked = bool(age is not None and months is not None and (age < 24 or months < 12) and assess_supplier_drivers(booking.supplier,
-                        {'exception': True, 'drivers': [{'age': age, 'license_months': months}]}).charged_drivers)
-                drivers.append(BookingDriver(
-                    booking=booking, first_name=parts[0],
-                    last_name=parts[1] if len(parts) > 1 else "",
-                    role="MAIN" if index == 1 else "ADDITIONAL", display_order=index,
-                    young_driver_status=marked,
-                    age_at_pickup=data.get(f'driver_{index}_age'),
-                    license_months_at_pickup=data.get(f'driver_{index}_license_months'),
-                    phone_snapshot=previous_driver.phone_snapshot if previous_driver else "",
-                    customer=previous_driver.customer if previous_driver else None,
-                ))
-        BookingDriver.objects.bulk_create(drivers)
+        BookingDriver.objects.bulk_create(_draft_drivers(booking, data, previous_drivers))
     booking.log_history(BookingHistoryEvent.EventType.DETAILS_CHANGED,
                         ("Updated existing booking; current price confirmed" if existing else
                          f"Created from {option.quote.quote_number}; current price confirmed"),
@@ -431,6 +456,11 @@ def from_offer(request, quote_number, option_id):
     from quotes.models import CustomerBookingLink
     customer_link = CustomerBookingLink.objects.select_for_update().filter(quote=quote).order_by('-created_at').first()
     additional_booking = request.POST.get('additional_booking') == 'yes' or request.GET.get('additional_booking') == 'yes'
+    pending_review = customer_link and customer_link.state == 'OWNER_REVIEW'
+    if pending_review:
+        from .attention import visible_customer_requests
+        if not visible_customer_requests(request.user).filter(pk=customer_link.pk).exists():
+            raise PermissionDenied
     if customer_link and customer_link.booking_id and not additional_booking:
         return redirect('quotes:booking_detail', pk=customer_link.booking_id)
     option = get_object_or_404(QuoteOption.objects.select_related("quote__customer"),
@@ -529,6 +559,7 @@ def from_offer(request, quote_number, option_id):
         "form": form, "option": option, "quote": quote, "result": result,
         'additional_booking': additional_booking,
         'customer_draft': bool(customer_link and customer_link.draft_data),
+        'pending_review': customer_link if pending_review and not additional_booking else None,
         'customer_review_message': customer_link.draft_data.get('review_message', '') if customer_link else '',
         "review_token": token, "changed": changed, "delta": delta, "active_menu": "orders",
         "deposit_form": deposit_form, "deposit_pending": deposit_pending, "deposit_once": deposit_once,

@@ -2,6 +2,8 @@
 {% block title %}{{ booking.booking_number }}{% endblock %}
 {% block content %}
 <h1>{{ booking.booking_number }}</h1>
+{% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+{% if booking.source_quote_snapshot.owner_review_note %}<p><strong>{% translate 'Сообщение клиента' %}</strong> · <bdi>{{ booking.source_quote_snapshot.owner_review_note|linebreaksbr }}</bdi></p>{% endif %}
 {% if booking.status != 'CANCELLED' %}<p><a class="button" style="background:#b42318;color:white" href="{% url 'quotes:cancel_booking' booking.pk %}">{% translate "Отменить заказ" %} — письмо поставщику</a></p>{% endif %}
 <p><a class="button" href="{% url 'quotes:new_booking' %}?clone={{ booking.pk }}">Клонировать и редактировать</a></p>
 <p><a href="{% url 'quotes:archive_booking' booking.pk %}">Стереть ошибочный заказ из истории</a></p>

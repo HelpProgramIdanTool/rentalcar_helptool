@@ -193,6 +193,9 @@ msgstr "Select a vehicle from an enabled rental company."
 msgid "Выберите город"
 msgstr "Select city"
 
+msgid "Выбранный вариант больше недоступен. Откройте оферту и проверьте условия."
+msgstr "The selected option is unavailable. Open the offer and review the terms."
+
 msgid "Выдано"
 msgstr "Handed over"
 
@@ -259,6 +262,12 @@ msgstr "Rental details"
 msgid "Данные детских кресел"
 msgstr "Child seat details"
 
+msgid "Данные заявки"
+msgstr "Request details"
+
+msgid "Данные или письмо изменились. Проверьте новый предпросмотр перед отправкой."
+msgstr "The details or the email changed. Check the new preview before sending."
+
 msgid "Данные клиента"
 msgstr "Customer details"
 
@@ -300,6 +309,9 @@ msgstr "For automatic import, keep the supplier's field names and order."
 
 msgid "Для одного дня укажите одинаковые даты. Обе границы периода включены. Даты и время — по Варшаве."
 msgstr "For a single day, choose the same date twice. Both dates are included. Dates and times use Warsaw time."
+
+msgid "Для условий этой аренды требуется обычное оформление заказа."
+msgstr "Use the standard booking form for these rental terms."
 
 msgid "Дней аренды"
 msgstr "Rental days"
@@ -378,6 +390,15 @@ msgstr "Request"
 
 msgid "Запрошен"
 msgstr "Requested"
+
+msgid "Заявка на проверку"
+msgstr "Request for review"
+
+msgid "Заявка отправлена поставщику. Ожидается подтверждение."
+msgstr "The request was sent to the supplier. Awaiting confirmation."
+
+msgid "Заявки от клиентов"
+msgstr "Customer requests"
 
 msgid "Зима"
 msgstr "Winter"
@@ -580,6 +601,9 @@ msgstr "Not requested"
 msgid "Не сохранён заказ"
 msgstr "Reservation not saved"
 
+msgid "Не удалось подтвердить тариф или услуги. Проверьте расчёт в обычном оформлении."
+msgstr "Verify the tariff and services in the standard booking form."
+
 msgid "Не указан депозит"
 msgstr "Deposit not specified"
 
@@ -709,6 +733,18 @@ msgstr "Rejected"
 msgid "Открыть"
 msgstr "Open"
 
+msgid "Открыть заявку"
+msgstr "Open request"
+
+msgid "Открыть заявку клиента"
+msgstr "Open customer request"
+
+msgid "Открыть обычное оформление"
+msgstr "Open standard booking form"
+
+msgid "Открыть оферту"
+msgstr "Open offer"
+
 msgid "Отмена"
 msgstr "Cancellation"
 
@@ -738,6 +774,12 @@ msgstr "Send email"
 
 msgid "Отправить поставщику"
 msgstr "Send to supplier"
+
+msgid "Отправка не подтверждена. Проверьте историю письма в карточке заказа."
+msgstr "Check the email history in the booking to verify delivery."
+
+msgid "Отправка этой заявки уже зарегистрирована. Проверьте историю."
+msgstr "Sending is already recorded for this request. Check the history."
 
 msgid "Отправлена"
 msgstr "Sent"
@@ -778,6 +820,9 @@ msgstr "Period"
 msgid "Письмо"
 msgstr "Email"
 
+msgid "Письмо изменилось при сохранении. Проверьте расчёт и предпросмотр."
+msgstr "The email changed while saving. Check the calculation and preview."
+
 msgid "Письмо поставщику"
 msgstr "Supplier email"
 
@@ -805,6 +850,9 @@ msgstr "By phone"
 msgid "По фирмам и городам"
 msgstr "By supplier and city"
 
+msgid "По этой оферте уже есть заказ. Проверьте карточку в списке заказов."
+msgstr "A booking already exists for this offer. Check it in the booking list."
+
 msgid "Подготовить письмо"
 msgstr "Prepare email"
 
@@ -813,6 +861,9 @@ msgstr "Find vehicles"
 
 msgid "Подтвердил"
 msgstr "Confirmed by"
+
+msgid "Подтвердить и отправить"
+msgstr "Approve and send"
 
 msgid "Подтверждены / в работе / завершены"
 msgstr "Confirmed / active / completed"
@@ -874,8 +925,23 @@ msgstr "Accepted"
 msgid "Проверить"
 msgstr "Review"
 
+msgid "Проверить и подготовить письмо"
+msgstr "Check and prepare email"
+
 msgid "Проверка"
 msgstr "Review"
+
+msgid "Проверьте возраст и стаж водителей по условиям поставщика."
+msgstr "Check driver age and licence experience against the supplier's terms."
+
+msgid "Проверьте заполнение данных для каждого детского кресла."
+msgstr "Check the details for each child seat."
+
+msgid "Проверьте настройки клиентских заявок."
+msgstr "Check the customer request settings."
+
+msgid "Проверьте отправку письма поставщику"
+msgstr "Check supplier email delivery"
 
 msgid "Программа"
 msgstr "Application"
@@ -885,6 +951,9 @@ msgstr "Fri"
 
 msgid "Работа"
 msgstr "Workspace"
+
+msgid "Рабочая отправка писем отключена. Проверьте настройки почты."
+msgstr "Check the email settings to enable sending."
 
 msgid "Рабочие заказы"
 msgstr "Current reservations"
@@ -997,6 +1066,9 @@ msgstr "Create contact"
 msgid "Создать копию"
 msgstr "Create copy"
 
+msgid "Сообщение клиента"
+msgstr "Customer message"
+
 msgid "Сортировка"
 msgstr "Sort order"
 
@@ -1041,6 +1113,9 @@ msgstr "Average total"
 
 msgid "Срок"
 msgstr "Duration"
+
+msgid "Срок оферты истёк или время получения машины прошло. Проверьте даты и цену."
+msgstr "The offer has expired or the pickup time has passed. Check the dates and price."
 
 msgid "Стаж на дату получения, полных месяцев"
 msgstr "Licence experience in full months on pickup date"
@@ -1135,6 +1210,12 @@ msgstr "Already recorded"
 msgid "Уже оформлено заказов на"
 msgstr "Bookings already made for"
 
+msgid "Укажите email для новых заказов в настройках поставщика."
+msgstr "Set the email address for new bookings in the supplier settings."
+
+msgid "Укажите адрес латиницей. Польские буквы допустимы."
+msgstr "Use the Latin alphabet for the address. Polish letters are accepted."
+
 msgid "Укажите возраст и стаж каждого водителя на дату получения автомобиля."
 msgstr "Enter each driver’s age and licence experience as of pickup."
 
@@ -1146,6 +1227,9 @@ msgstr "Unique reservations"
 
 msgid "Условия"
 msgstr "Conditions"
+
+msgid "Условия оферты изменились. Сверьте заявку с актуальной офертой."
+msgstr "The offer terms have changed. Compare the request with the current offer."
 
 msgid "Учитывается дата из карточки заказа. Записи без выбранной даты не распределяются по годам."
 msgstr "The date stored in the booking is used. Records without that date are not assigned to a year."
@@ -1167,6 +1251,12 @@ msgstr "Booking supplier"
 
 msgid "Цена"
 msgstr "Price"
+
+msgid "Цена из оферты"
+msgstr "Quoted price"
+
+msgid "Цена или депозит изменились. Итог в оферте %(quoted)s %(quoted_currency)s, сейчас %(current)s %(currency)s. Депозит в оферте %(deposit)s %(deposit_currency)s, сейчас %(new_deposit)s %(new_deposit_currency)s."
+msgstr "The price or deposit has changed. Quoted total %(quoted)s %(quoted_currency)s, current total %(current)s %(currency)s. Quoted deposit %(deposit)s %(deposit_currency)s, current deposit %(new_deposit)s %(new_deposit_currency)s."
 
 msgid "Цена оферты"
 msgstr "Offer price"
@@ -1197,6 +1287,9 @@ msgstr "Thu"
 
 msgid "Что написал клиент"
 msgstr "Customer message"
+
+msgid "Эту версию оферты или выбранный вариант нужно проверить вручную."
+msgstr "Review this offer version or selected option manually."
 
 msgid "Я проверил историю и почту и хочу повторно отправить это письмо."
 msgstr "I checked the history and mailbox and want to send this message again."

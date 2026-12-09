@@ -92,6 +92,8 @@ class ProfileValidationTests(SimpleTestCase):
 @override_settings(MAILERS={'default': {'BACKEND':'django.core.mail.backends.locmem.EmailBackend'}})
 class CustomerBookingTests(TestCase):
     def test_corrected_vehicle_name_reaches_public_form_review_email_without_invalidating_link(self):
+        self.cfg.email_owner_on_review = True
+        self.cfg.save(update_fields=['email_owner_on_review'])
         group = self.option.vehicle_group
         group.customer_name_en = 'TEST NINE SEATS INCLUDING DRIVER'
         group.save(update_fields=['customer_name_en'])
@@ -114,7 +116,7 @@ class CustomerBookingTests(TestCase):
         self.assertEqual(self.cfg.wording['Hebrew']['handover_address_hint'],'TEST CUSTOM HINT')
         self.assertTrue(self.cfg.enabled)
 
-    def test_review_email_and_public_page_show_saved_price_border_and_deposit(self):
+    def test_public_page_keeps_price_breakdown_and_review_email_is_short(self):
         self.quote.cross_border_requested=True
         self.quote.extra_requests={'CHILD_SEAT':1}
         self.quote.save()
@@ -124,15 +126,18 @@ class CustomerBookingTests(TestCase):
         self.link.baseline=baseline(self.quote)
         self.link.save()
         self.cfg.wording['English']['rental_price']='TEST RENTAL PRICE'
+        self.cfg.email_owner_on_review = True
         self.cfg.save()
         page=self.client.get(self.public_url)
         for text in ('TEST RENTAL PRICE','250.00','TEST SEAT PRICE','30.00','TEST BORDER PRICE','20.00'):
             self.assertContains(page,text)
+        for label in ('cross_border_as_quoted', 'deposit'):
+            self.assertContains(page, self.cfg.wording['English'][label])
         self.client.post(self.public_url,{'action':'review','cross_border_requested':'','review_message':'CHECK'})
         body=mail.outbox[0].body
-        for text in ('TEST RENTAL PRICE: 250.00 PLN','TEST SEAT PRICE: 30.00 PLN','TEST BORDER PRICE: 20.00 PLN',
-                     self.cfg.wording['English']['cross_border_as_quoted'],self.cfg.wording['English']['deposit']):
-            self.assertIn(text,body)
+        self.assertIn('300.00 PLN', body)
+        self.assertIn(reverse('quotes:customer_review', args=[self.link.pk]), body)
+        self.assertNotIn('TEST SEAT PRICE', body)
         self.assertEqual(mail.outbox[0].to,['owner@example.com'])
         self.assertFalse(Booking.objects.exists())
 
@@ -499,11 +504,14 @@ class CustomerBookingTests(TestCase):
         self.assertEqual(len(mail.outbox),0)
 
     def test_owner_review_sends_only_owner_once_and_blocks_parallel_direct_order(self):
+        self.cfg.email_owner_on_review = True
+        self.cfg.save(update_fields=['email_owner_on_review'])
         data={**self.public_data,'action':'review','review_message':'TEST REVIEW MESSAGE','driver_count':'3','driver_3_name':'TEST THIRD'}
         self.assertEqual(self.client.post(self.public_url,data).status_code,302)
         self.assertEqual(len(mail.outbox),1)
         self.assertEqual(mail.outbox[0].to,['owner@example.com'])
-        self.assertIn('TEST REVIEW MESSAGE',mail.outbox[0].body)
+        self.assertIn(reverse('quotes:customer_review', args=[self.link.pk]), mail.outbox[0].body)
+        self.assertNotIn('TEST REVIEW MESSAGE', mail.outbox[0].body)
         self.assertNotIn('supplier@example.com',mail.outbox[0].to)
         self.assertFalse(Booking.objects.exists())
         self.client.post(self.public_url,data)
@@ -517,17 +525,24 @@ class CustomerBookingTests(TestCase):
 
     def test_owner_review_failure_is_not_retried_and_preserves_customer_message(self):
         from smtplib import SMTPException
+        self.cfg.email_owner_on_review = True
+        self.cfg.save(update_fields=['email_owner_on_review'])
         with patch('quotes.customer_booking.EmailMultiAlternatives.send',side_effect=SMTPException('test')):
             self.client.post(self.public_url,{'action':'review','review_message':'TEST RETAIN'})
         self.link.refresh_from_db()
         self.assertEqual(self.link.draft_data['_review_delivery'],'FAILED')
         self.assertEqual(self.link.draft_data['review_message'],'TEST RETAIN')
-        self.assertEqual(self.client.get(self.public_url).context['status'],'owner_review_pending')
+        response = self.client.get(self.public_url)
+        self.assertContains(response, self.cfg.wording['English']['owner_review_received'])
         self.client.post(self.public_url,{'action':'review'})
         self.assertEqual(len(mail.outbox),0)
+        self.client.force_login(self.user)
+        self.assertContains(self.client.get(reverse('quotes:attention_queue')), reverse('quotes:customer_review', args=[self.link.pk]))
 
     @override_settings(WORK_MAIL_MODE='preview')
     def test_owner_review_respects_non_live_mail_mode(self):
+        self.cfg.email_owner_on_review = True
+        self.cfg.save(update_fields=['email_owner_on_review'])
         self.client.post(self.public_url,{'action':'review','review_message':'TEST REVIEW'})
         self.assertEqual(len(mail.outbox),0)
         self.link.refresh_from_db()
@@ -539,8 +554,117 @@ class CustomerBookingTests(TestCase):
         self.link.refresh_from_db()
         self.assertEqual(self.link.draft_data['driver_count'],'3')
         self.assertEqual(self.link.draft_data['driver_3_name'],'TEST THIRD')
-        self.assertIn('TEST THIRD',mail.outbox[0].body)
+        self.assertEqual(len(mail.outbox), 0)
         self.assertFalse(Booking.objects.exists())
+
+    def open_operator_review(self, **changes):
+        data = {**self.public_data, 'review_message': 'CHECK WITH IDAN', **changes}
+        response = self.client.post(self.public_url, {**data, 'action': 'review'})
+        self.assertEqual(response.status_code, 302)
+        self.client.force_login(self.user)
+        url = reverse('quotes:customer_review', args=[self.link.pk])
+        return url, data, self.client.get(url)
+
+    def test_saved_request_appears_in_attention_and_sends_preview_once(self):
+        url, data, page = self.open_operator_review()
+        queue = self.client.get(reverse('quotes:attention_queue'))
+        self.assertContains(queue, url)
+        self.assertEqual(queue.context['booking_attention_count'], 1)
+        self.assertContains(page, 'CHECK WITH IDAN')
+        self.assertContains(page, 'Подтвердить и отправить')
+        self.assertContains(page, 'TEST SECOND')
+        self.assertIn('no-store', page['Cache-Control'])
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertFalse(Booking.objects.exists())
+        submitted = {**data, 'action': 'send', 'send_token': page.context['send_token']}
+        response = self.client.post(url, submitted)
+        self.assertEqual(response.status_code, 302, response.content[:500])
+        booking = Booking.objects.get(source_quote=self.quote)
+        self.assertEqual(booking.status, Booking.Status.WAITING_CONFIRMATION)
+        self.assertEqual(booking.drivers.count(), 2)
+        self.assertEqual(booking.total_price_gross, Decimal('300.00'))
+        self.assertEqual(SupplierEmailDelivery.objects.get(booking=booking).created_by, self.user)
+        self.assertEqual(mail.outbox[0].to, ['supplier@example.com'])
+        self.assertEqual(mail.outbox[0].cc, [])
+        self.assertEqual(mail.outbox[0].body, page.context['letter']['body'])
+        self.assertNotIn('CHECK WITH IDAN', mail.outbox[0].body)
+        self.assertRedirects(self.client.post(url, submitted), response.url, fetch_redirect_response=False)
+        self.assertEqual(Booking.objects.count(), 1)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertNotContains(self.client.get(reverse('quotes:attention_queue')), url)
+        self.assertEqual(self.client.get(self.public_url).context['status'], 'sent')
+
+    def test_missing_fields_can_be_corrected_in_review_before_sending(self):
+        url, data, page = self.open_operator_review(phone='')
+        self.assertIn('phone', page.context['form'].errors)
+        self.assertNotContains(page, 'name="send_token"')
+        corrected = {**data, 'phone': self.public_data['phone']}
+        response = self.client.post(url, {**corrected, 'action': 'preview'})
+        self.assertContains(response, 'Подтвердить и отправить')
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertFalse(Booking.objects.exists())
+        response = self.client.post(url, {**corrected, 'action': 'send', 'send_token': response.context['send_token']})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_changed_price_disables_approval_even_with_a_saved_preview(self):
+        url, data, page = self.open_operator_review()
+        self.assertTrue(page.context['send_token'])
+        self.rate.daily_rate_gross = 120
+        self.rate.save(update_fields=['daily_rate_gross'])
+        response = self.client.post(url, {**data, 'action': 'send', 'send_token': page.context['send_token']})
+        self.assertContains(response, 'Цена или депозит изменились')
+        self.assertNotContains(response, 'name="send_token"')
+        self.assertFalse(Booking.objects.exists())
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_changed_details_require_a_fresh_preview_and_can_then_send(self):
+        url, data, page = self.open_operator_review()
+        changed = {**data, 'address': 'CORRECTED ADDRESS', 'action': 'send', 'send_token': page.context['send_token']}
+        response = self.client.post(url, changed)
+        self.assertContains(response, 'Проверьте новый предпросмотр')
+        self.assertFalse(Booking.objects.exists())
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertEqual(self.client.post(url, {**changed, 'send_token': response.context['send_token']}).status_code, 302)
+        self.assertEqual(Booking.objects.get().customer_address_snapshot, 'CORRECTED ADDRESS')
+
+    def test_staff_review_flags_address_script_and_accepts_polish_letters(self):
+        self.quote.return_service = 'ADDRESS'
+        for address, is_valid in [('TEST ADDRESS קרקוב', False), ('TEST STREET Łódź', True)]:
+            form = DetailsForm({**self.public_data, 'return_address': address}, quote=self.quote,
+                               labels=self.cfg.wording['English'], operator_review=True)
+            self.assertEqual(form.is_valid(), is_valid, form.errors)
+            if not is_valid:
+                self.assertIn('return_address', form.errors)
+
+    def test_review_requires_authorized_operator_and_csrf(self):
+        from django.contrib.auth import get_user_model
+        url, data, page = self.open_operator_review()
+        payload = {**data, 'action': 'send', 'send_token': page.context['send_token']}
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.user)
+        self.assertEqual(client.post(url, payload).status_code, 403)
+        self.client.logout()
+        self.assertEqual(self.client.get(url).status_code, 302)
+        self.client.force_login(get_user_model().objects.create_user(username='other-operator'))
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.post(url, payload).status_code, 404)
+        self.assertNotContains(self.client.get(reverse('quotes:attention_queue')), url)
+        self.assertFalse(Booking.objects.exists())
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_failed_supplier_delivery_stays_visible_and_repeats_keep_one_booking(self):
+        from smtplib import SMTPException
+        url, data, page = self.open_operator_review()
+        payload = {**data, 'action': 'send', 'send_token': page.context['send_token']}
+        with patch('quotes.customer_booking.EmailMultiAlternatives.send', side_effect=SMTPException('test')) as send:
+            response = self.client.post(url, payload)
+            self.assertEqual(response.status_code, 302)
+            self.assertRedirects(self.client.post(url, payload), response.url, fetch_redirect_response=False)
+        send.assert_called_once()
+        self.assertEqual(Booking.objects.get().status, Booking.Status.DRAFT)
+        self.assertEqual(SupplierEmailDelivery.objects.get().status, 'FAILED')
+        self.assertContains(self.client.get(reverse('quotes:attention_queue')), 'Проверьте отправку письма поставщику')
 
     def test_new_booking_guide_uses_editable_short_sections_in_html_and_text(self):
         from .views import _quote_preview_context

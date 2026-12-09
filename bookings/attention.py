@@ -1,22 +1,44 @@
 """The operator's queue; reading it never changes booking prices."""
-from django.db.models import Q, F, OuterRef, Subquery
+from django.db.models import Exists, Q, F, OuterRef, Subquery
 from django.db.models.functions import Coalesce
 
 from employees.models import Employee
+from quotes.models import CustomerBookingLink
 from .models import Booking, SupplierEmailDelivery
+
+
+def _manages_all_bookings(user, employee):
+    return user.is_superuser or (user.is_staff and employee is None) or (
+        employee and employee.status == Employee.Status.ACTIVE
+        and employee.role in [Employee.Role.OWNER_ADMIN, Employee.Role.ADMIN]
+    )
 
 
 def visible_bookings(user):
     bookings = Booking.objects.all()
     employee = Employee.objects.filter(login_user=user).first()
-    if user.is_superuser or (user.is_staff and employee is None) or (
-        employee and employee.status == Employee.Status.ACTIVE
-        and employee.role in [Employee.Role.OWNER_ADMIN, Employee.Role.ADMIN]
-    ):
+    if _manages_all_bookings(user, employee):
         return bookings
     if employee and employee.status != Employee.Status.ACTIVE:
         return bookings.none()
     return bookings.filter(Q(created_by_user=user) | Q(salesperson_employee__login_user=user))
+
+
+def visible_customer_requests(user):
+    requests = CustomerBookingLink.objects.all()
+    employee = Employee.objects.filter(login_user=user).first()
+    if _manages_all_bookings(user, employee):
+        return requests
+    if employee and employee.status != Employee.Status.ACTIVE:
+        return requests.none()
+    return requests.filter(quote__created_by_user=user)
+
+
+def attention_customer_requests(user):
+    pending = visible_customer_requests(user).filter(state='OWNER_REVIEW', booking__isnull=True)
+    latest = pending.filter(quote_id=OuterRef('quote_id')).order_by('-created_at', '-pk')
+    orders = Booking.all_objects.filter(source_quote_id=OuterRef('quote_id'))
+    return pending.filter(pk=Subquery(latest.values('pk')[:1])).filter(~Exists(orders)).order_by('quote__pickup_datetime', 'pk')
 
 
 def attention_bookings(user):
@@ -26,6 +48,8 @@ def attention_bookings(user):
     return visible_bookings(user).filter(
         Q(status=Booking.Status.UPDATE_PENDING)
         | Q(status=Booking.Status.WAITING_CONFIRMATION, supplier_booking_number__regex=r'^\s*$')
+        | Q(status=Booking.Status.DRAFT, source_quote_snapshot__owner_review=True,
+            customer_booking_link__state__in=['SENDING', 'REVIEW'])
     ).annotate(waiting_since=Coalesce(Subquery(sent.values('sent_at')[:1]), 'updated_at')
     ).select_related('supplier', 'salesperson_employee', 'created_by_employee').prefetch_related('drivers').order_by(F('pickup_datetime').asc(nulls_last=True), 'pk')
 
@@ -33,4 +57,5 @@ def attention_bookings(user):
 def attention_count(request):
     if not request.user.is_authenticated:
         return {}
-    return {'booking_attention_count': attention_bookings(request.user).count()}
+    reviews = attention_customer_requests(request.user).count()
+    return {'booking_attention_count': attention_bookings(request.user).count() + reviews}

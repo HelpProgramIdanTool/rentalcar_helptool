@@ -4,6 +4,7 @@ from . import views
 from .validity import update_validity
 from bookings import quote_conversion
 from bookings import workspace
+from bookings.customer_review import customer_review
 from bookings import manual
 from bookings import amendments
 from config.version import version_history
@@ -35,6 +36,7 @@ urlpatterns = [
     path("offers/<str:quote_number>/book/<int:option_id>/", quote_conversion.from_offer, name="booking_from_offer"),
     path("bookings/", workspace.booking_list, name="booking_list"),
     path("bookings/attention/", workspace.attention_queue, name="attention_queue"),
+    path("bookings/reviews/<uuid:pk>/", customer_review, name="customer_review"),
     path("bookings/new/", manual.new_booking, name="new_booking"),
     path("bookings/<int:pk>/edit/", amendments.edit_booking, name="edit_booking"),
     path("bookings/<int:pk>/cancel/", amendments.cancel_booking, name="cancel_booking"),
