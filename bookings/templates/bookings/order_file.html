@@ -9,7 +9,7 @@
 <form method="post">{% csrf_token %}<button name="action" value="export">Скачать актуальный Excel и сохранить копию</button></form>
 <h2>Сверить изменения из Excel</h2>
 <form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="file" name="file" accept=".xlsx" required><button name="action" value="preview">Загрузить и проверить</button></form>
-<p>{% translate "Статус" %} «Учтён» означает завершённую реализованную аренду, не получение денег. Изменяйте статус в столбце, а не только цвет. Фирму, класс и состав услуг изменяйте через карточку заказа, если они расходятся. Имена в Excel не заменяют список отдельных водителей в карточке.</p>
+<p>Столбец «Статус» показывает учёт аренды. Подтверждённая оплата от поставщика загружается в отдельный столбец из сверок программы. Для изменения статуса аренды используйте значение в ячейке. Фирму, класс, водителей и состав услуг можно изменить в карточке заказа.</p>
 {% if current and not current.applied %}
 <h2>{% translate "Результат проверки" %}</h2>
 <p>Новых: {{ counts.create|default:0 }} · Изменённых: {{ counts.update|default:0 }} · Без изменений: {{ counts.same|default:0 }} · Требуют решения: {{ counts.conflict|default:0 }}.</p>

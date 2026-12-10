@@ -8,12 +8,14 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from openpyxl import load_workbook
 
 from customers.models import Customer
+from reconciliation.models import Reconciliation, Row
 from suppliers.models import Supplier
 from .models import Booking, OrderFileSync
-from .order_file import (FIELDS, merge_fields, workbook_bytes, read_file, prepare_sync,
+from .order_file import (FIELDS, merge_fields, trip_date, workbook_bytes, read_file, prepare_sync,
                          apply_sync, export_sync, create_snapshot)
 
 
@@ -33,6 +35,15 @@ def excel(row):
 
 
 class MergeTests(SimpleTestCase):
+    def test_orders_accept_iso_dates_preserved_from_excel(self):
+        parsed=timezone.localtime(trip_date('2026-11-10T12:15:00, TEST AIRPORT'))
+        self.assertEqual((parsed.year,parsed.month,parsed.day,parsed.hour,parsed.minute),(2026,11,10,12,15))
+        self.assertIsNone(trip_date('2026-02-31T12:15:00'))
+
+    def test_numeric_zero_in_excel_is_a_known_gross_amount(self):
+        rows,_=read_file(excel(values(gross='0.00')))
+        self.assertEqual(rows[0]['values']['gross'],'0.00')
+
     def test_three_way_preserves_independent_changes_and_reports_collision(self):
         base=values()
         left={**base,'email':'excel@example.test'}
@@ -118,6 +129,80 @@ class OrderFileTests(TestCase):
         target=Path(self.temp.name)/'nightly.xlsx'
         create_snapshot(target)
         self.assertTrue(target.exists())
+
+    def test_export_includes_past_future_archive_and_actual_supplier_payments(self):
+        from datetime import date, timedelta
+
+        now = timezone.now()
+        customer = Customer.objects.create(first_name='TEST')
+
+        def booking(number, days, status):
+            pickup = now + timedelta(days=days)
+            return Booking.objects.create(
+                supplier=self.supplier, customer=customer, supplier_booking_number=number,
+                pickup_datetime=pickup, return_datetime=pickup + timedelta(days=1), status=status,
+            )
+
+        paid = booking('TEST-PAID', -12, 'COMPLETED')
+        unconfirmed = booking('TEST-UNCONFIRMED', -11, 'COMPLETED')
+        booking('TEST-FUTURE', 12, 'CONFIRMED')
+        booking('TEST-NO-SHOW', -10, 'NO_SHOW')
+        carry = booking('TEST-CARRY', -10, 'COMPLETED')
+        archived = booking('TEST-ARCHIVE', -50, 'CANCELLED')
+        Booking.all_objects.filter(pk=archived.pk).update(is_archived=True)
+        settled = Reconciliation.objects.create(
+            month=date(2026, 11, 1), supplier=self.supplier, state='CLOSED', payment_confirmed_by_owner=True,
+        )
+        settled.rows.create(number='PREVIOUS-SUPPLIER-NUMBER', booking=paid, decision='INCLUDE',
+                            supplier_lines=[{'number':'PREVIOUS-SUPPLIER-NUMBER'}])
+        settled.rows.create(number='TEST-CARRY', booking=carry, decision='CARRY')
+        Reconciliation.objects.create(
+            month=date(2026, 10, 1), supplier=self.supplier, state='CLOSED',
+        ).rows.create(number='TEST-UNCONFIRMED', booking=unconfirmed, decision='INCLUDE',
+                      supplier_lines=[{'number':'TEST-UNCONFIRMED'}])
+
+        run = export_sync(self.user)
+        content = file_bytes(run.result)
+        book = load_workbook(BytesIO(content))
+        statuses = {row[9]:row[25:27] for row in book['Заказы'].iter_rows(min_row=2,values_only=True)}
+        self.assertEqual(statuses['TEST-PAID'], ('Оплачено','11.2026'))
+        self.assertEqual(statuses['TEST-UNCONFIRMED'][0], 'Оплата не подтверждена')
+        self.assertEqual(statuses['TEST-CARRY'][0], 'Оплата не подтверждена')
+        self.assertEqual(statuses['TEST-FUTURE'][0], 'Предстоящая аренда')
+        self.assertEqual(statuses['TEST-NO-SHOW'][0], 'Неявка')
+        self.assertEqual(book['Архив заказов']['J2'].value, 'TEST-ARCHIVE')
+        self.assertEqual(book['Сверки и оплата']['D2'].value, 'Оплачено')
+        self.assertEqual(len(book['Заказы'].conditional_formatting), 1)
+        preview = prepare_sync(self.user,content)
+        self.assertTrue(all(row['action']=='same' for row in preview.plan['rows']))
+        self.assertEqual(Booking.all_objects.count(),6)
+
+        target=Path(self.temp.name)/'nightly.xlsx'
+        create_snapshot(target)
+        snapshot=load_workbook(target,read_only=True)
+        self.assertEqual(snapshot['Сверки и оплата']['D2'].value, 'Оплачено')
+        snapshot.close()
+
+    def test_unlinked_statement_needs_an_unambiguous_number_and_matching_dates(self):
+        from datetime import date
+
+        report = Reconciliation.objects.create(
+            month=date(2026, 11, 1), supplier=self.supplier,state='CLOSED',payment_confirmed_by_owner=True,
+        )
+        for number, day in [('MATCH','2026-11-10'),('WRONG-DAY','2026-11-01'),('DUPLICATE','2026-11-10')]:
+            report.rows.create(number=number, decision='STATEMENT', supplier_lines=[{'pickup':day}])
+        original = workbook_bytes([
+            {'key':str(i),'values':values(number=number)}
+            for i,number in enumerate(('MATCH','WRONG-DAY','DUPLICATE','DUPLICATE'))
+        ])
+        exported = export_sync(self.user,original)
+        book = load_workbook(BytesIO(file_bytes(exported.result)))
+        status = {}
+        for row in book['Заказы'].iter_rows(min_row=2,values_only=True):
+            status.setdefault(row[9],[]).append(row[25])
+        self.assertEqual(status['MATCH'], ['Оплачено'])
+        self.assertEqual(status['WRONG-DAY'], ['Оплата не подтверждена'])
+        self.assertEqual(status['DUPLICATE'], ['Оплата не подтверждена'] * 2)
 
     def test_duplicate_rows_and_formula_text(self):
         content=workbook_bytes([{'values':values(),'key':'A'}, {'values':values(),'key':'B'}])

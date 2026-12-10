@@ -35,10 +35,17 @@ class Reconciliation(models.Model):
         return f'{self.month:%Y-%m} — {self.supplier}'
 
     @property
+    def supplier_paid(self):
+        return self.payment_confirmed_by_owner or (
+            self.invoice_amount is not None and self.invoice_amount > 0
+            and self.received >= self.invoice_amount
+        )
+
+    @property
     def payment_status(self):
         if self.payment_confirmed_by_owner:
             return 'Оплачено (подтверждено владельцем)'
-        if self.invoice_amount is not None and self.invoice_amount > 0 and self.received >= self.invoice_amount:
+        if self.supplier_paid:
             return 'Оплачено'
         return 'Оплата не подтверждена'
 

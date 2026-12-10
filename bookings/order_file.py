@@ -20,29 +20,39 @@ from django.utils import timezone
 from openpyxl import Workbook, load_workbook
 from openpyxl.formatting.rule import FormulaRule
 from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from customers.models import Customer
-from reconciliation.models import Row
+from reconciliation.models import Reconciliation, Row
 from reconciliation.parsing import identifier
 from suppliers.models import Supplier
 from .models import Booking, BookingHistoryEvent, OrderFileSync
+from .order_file_payments import CANCELLED, NO_SHOW, PAID, annotate_payments, payment_label
 
 FIELDS = ('firm','name','pickup','return','group','gross','services','phone','email','number','status','period')
 HEADINGS = ['Фирма','Клиент / водители','Получение — исходная запись','Возврат — исходная запись',
     'Класс автомобиля','Сумма с НДС','Дополнительные услуги','Телефон','Email','Номер поставщика',
     'Исходный J','Исходный K','Исходный L','Исходный M','Исходный N','Статус','Учтён за период',
     'Проверить / примечания','Дата начала для сортировки','Исходный файл','Исходный лист',
-    'Исходная строка','ID строки источника','ID заказа программы','Валюта']
+    'Исходная строка','ID строки источника','ID заказа программы','Валюта',
+    'Оплата от поставщика','Период подтверждённой оплаты']
 COLUMNS = dict(zip(FIELDS, [0,1,2,3,4,5,6,7,8,9,15,16]))
 
 
 def normalize(value):
-    return ' '.join(str(value or '').replace('\u200b','').split())
+    return ' '.join(str('' if value is None else value).replace('\u200b','').split())
 
 
 def trip_date(value):
     value = normalize(value).lstrip("`'")
+    iso = re.match(r'\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:\d{2})?)?(?!\d)', value)
+    if iso:
+        try:
+            parsed = datetime.fromisoformat(iso.group())
+        except ValueError:
+            return None
+        return timezone.make_aware(parsed) if timezone.is_naive(parsed) else parsed
     match = re.match(r'(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*[/.-]+\s*(\d{2,4})(?!\d)(?:\s*[,;]?\s*(\d{1,2}):(\d{2}))?', value)
     if not match:
         return None
@@ -259,10 +269,15 @@ def make_plan(rows,baseline,bookings,state):
     return plan
 
 
-def workbook_bytes(rows,run_id=None):
-    book=Workbook()
-    sheet=book.active
-    sheet.title='Заказы'
+def _format_header(sheet):
+    for cell in sheet[1]:
+        cell.font=Font(bold=True,color='FFFFFF')
+        cell.fill=PatternFill('solid',fgColor='17365D')
+        cell.alignment=Alignment(vertical='center',wrap_text=True)
+    sheet.row_dimensions[1].height=34
+
+
+def _write_orders_sheet(sheet, rows, *, editable):
     sheet.append(HEADINGS)
     def sortkey(row):
         day=trip_date(row['values'].get('pickup'))
@@ -278,6 +293,7 @@ def workbook_bytes(rows,run_id=None):
         raw[23]=item.get('booking','')
         raw[24]=item.get('currency','PLN')
         raw[17]=item.get('note',raw[17])
+        raw.extend((item.get('payment_status',''),item.get('paid_period','')))
         sheet.append(raw)
         # Excel must not interpret customer text as a formula.
         for column in range(1,len(HEADINGS)+1):
@@ -286,32 +302,59 @@ def workbook_bytes(rows,run_id=None):
                 cell.data_type='s'
     sheet.freeze_panes='C2'
     sheet.auto_filter.ref=sheet.dimensions
-    widths=[8,32,48,48,27,18,65,34,34,22]+[16]*5+[15,20,65,22,30,18,15,28,20,12]
+    widths=[8,32,48,48,27,18,65,34,34,22]+[16]*5+[15,20,65,22,30,18,15,28,20,12,30,25]
     for i,width in enumerate(widths,1):
-        from openpyxl.utils import get_column_letter
         sheet.column_dimensions[get_column_letter(i)].width=width
     for col in ['K','L','M','N','O','S','T','U','V','W','X']:
         sheet.column_dimensions[col].hidden=True
-    for cell in sheet[1]:
-        cell.font=Font(bold=True,color='FFFFFF')
-        cell.fill=PatternFill('solid',fgColor='17365D')
-    sheet.row_dimensions[1].height=34
+    _format_header(sheet)
     for i,row in enumerate(sheet.iter_rows(min_row=2),2):
         sheet.row_dimensions[i].height=55
         for cell in row:
             cell.alignment=Alignment(vertical='top',wrap_text=True)
         row[5].number_format='#,##0.00'
         row[18].number_format='dd-mm-yyyy hh:mm'
-    for label,color in [('Учтён','FFF2CC'),('Отменён','FFC7CE')]:
-        sheet.conditional_formatting.add(f'A2:Y{max(2,sheet.max_row+1000)}',FormulaRule(
-            formula=[f'$P2="{label}"'],fill=PatternFill('solid',fgColor=color)))
-    valid=DataValidation(type='list',formula1='"Обычный,Отменён,Учтён"')
-    sheet.add_data_validation(valid)
-    valid.add(f'P2:P{sheet.max_row+1000}')
+    last_row=max(2,sheet.max_row+(1000 if editable else 0))
+    for formula,color in [
+        (f'OR($P2="{CANCELLED}",$Z2="{CANCELLED}",$Z2="{NO_SHOW}")','FFC7CE'),
+        (f'$Z2="{PAID}"','FFF2CC'),
+    ]:
+        sheet.conditional_formatting.add(f'A2:AA{last_row}',FormulaRule(
+            formula=[formula],fill=PatternFill('solid',fgColor=color),stopIfTrue=True))
+    if editable:
+        valid=DataValidation(type='list',formula1='"Обычный,Отменён,Учтён"')
+        sheet.add_data_validation(valid)
+        valid.add(f'P2:P{last_row}')
+
+
+def workbook_bytes(rows, run_id=None, *, archive=(), batches=()):
+    book=Workbook()
+    sheet=book.active
+    sheet.title='Заказы'
+    _write_orders_sheet(sheet,rows,editable=True)
+    if archive:
+        _write_orders_sheet(book.create_sheet('Архив заказов'),archive,editable=False)
+    if batches:
+        summary=book.create_sheet('Сверки и оплата')
+        summary.append(['Месяц сверки','Поставщик','Статус сверки','Оплата от поставщика'])
+        for batch in batches:
+            label=payment_label(batch)
+            summary.append([batch.month,batch.supplier.supplier_name,batch.get_state_display(),label])
+            summary.cell(summary.max_row,1).number_format='mm.yyyy'
+            if label == PAID:
+                for cell in summary[summary.max_row]:
+                    cell.fill=PatternFill('solid',fgColor='FFF2CC')
+        for column,width in zip('ABCD',(18,30,23,32)):
+            summary.column_dimensions[column].width=width
+        summary.freeze_panes='A2'
+        summary.auto_filter.ref=summary.dimensions
+        _format_header(summary)
     guide=book.create_sheet('Инструкция')
     for text in ['Синхронизация выполняется только по команде владельца. Файл — копия, а не замена полной резервной копии базы.',
         'После ручных изменений загрузите Excel в программу, проверьте расхождения и подтвердите применение.',
-        'Красный — отменён; жёлтый — учтён (реализованная завершённая аренда), не подтверждение банковской оплаты.',
+        'Красный — отмена или неявка. Жёлтый — оплата от поставщика подтверждена в сверке.',
+        'Столбцы оплаты формируются из сверок программы. «Учтён» обозначает учёт аренды. Лист «Сверки и оплата» показывает состояние по каждому месяцу и фирме.',
+        'Лист «Архив заказов» содержит архивные карточки программы. Он предназначен для просмотра.',
         'Не редактируйте скрытый ID заказа программы. Смена фирмы, класса и состава услуг требует проверки в карточке.',
         'Программа не удаляет заказы по отсутствию строки в файле и не отправляет письма при синхронизации.',
         'Предыдущие копии хранятся в программе. На сервере загрузите файл с компьютера, после проверки скачайте обновлённый.',
@@ -349,6 +392,19 @@ def output_rows(plan,bookings,state):
     return result
 
 
+def complete_workbook(plan,bookings,state,run_id=None):
+    rows=output_rows(plan,bookings,state)
+    archive={str(booking.pk):booking for booking in Booking.all_objects.filter(is_archived=True)
+             .select_related('supplier','customer','vehicle_group').prefetch_related('extras')}
+    represented={row.get('booking') for row in rows}
+    archived_rows=[{'key':'booking:'+pk,'booking':pk,'values':booking_values(booking),
+                    'currency':booking.currency}
+                   for pk,booking in archive.items() if pk not in represented]
+    batches={batch.pk:batch for batch in Reconciliation.objects.select_related('supplier')}
+    annotate_payments(rows+archived_rows,bookings|archive,batches,pickup_date=trip_date)
+    return workbook_bytes(rows,run_id,archive=archived_rows,batches=batches.values())
+
+
 def create_snapshot(destination):
     bookings,state,_=database_state()
     previous=OrderFileSync.objects.filter(applied=True).exclude(result='').first()
@@ -358,7 +414,7 @@ def create_snapshot(destination):
             retained,_=read_file(handle.read())
     plan=[{**r,'action':'same' if r['booking'] in state else 'conflict',
            'errors':['Строка сохранена из последнего Excel; не связана с действующей карточкой']} for r in retained]
-    Path(destination).write_bytes(workbook_bytes(output_rows(plan,bookings,state)))
+    Path(destination).write_bytes(complete_workbook(plan,bookings,state))
 
 
 def database_backup():
@@ -423,7 +479,7 @@ def export_sync(actor,seed_content=None):
         run.source.save(str(run.pk)+'.xlsx',ContentFile(seed_content),save=False)
     excluded={r['booking'] for r in plan if r['action']=='conflict'}
     run.baseline={pk:value for pk,value in state.items() if pk not in excluded}
-    run.result.save(str(run.pk)+'.xlsx',ContentFile(workbook_bytes(output_rows(plan,bookings,state),run.pk)),save=False)
+    run.result.save(str(run.pk)+'.xlsx',ContentFile(complete_workbook(plan,bookings,state,run.pk)),save=False)
     run.save()
     return run
 
@@ -500,12 +556,12 @@ def apply_sync(run,actor):
                 'Подтверждённая синхронизация Excel; письма не отправлялись',
                 changes={'run':str(run.pk),'before':old,'after':values,'operator_user_id':actor.pk})
         bookings,state,_=database_state()
-        result=output_rows(rows,bookings,state)
+        result=complete_workbook(rows,bookings,state,run.pk)
         excluded={r['booking'] for r in rows if r['action']=='conflict'}
         run.baseline={pk:value for pk,value in state.items() if pk not in excluded}
         run.applied=True
         run.database_backup=backup
         run.plan={'rows':rows}
-        run.result.save(str(run.pk)+'.xlsx',ContentFile(workbook_bytes(result,run.pk)),save=False)
+        run.result.save(str(run.pk)+'.xlsx',ContentFile(result),save=False)
         run.save()
     return run
