@@ -3,7 +3,7 @@ import hashlib
 import hmac
 import json
 import re
-from unicodedata import name as unicode_name
+from unicodedata import category as unicode_category, name as unicode_name
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 from smtplib import SMTPException
@@ -92,13 +92,15 @@ class DetailsForm(forms.Form):
             if initial[side].strip().casefold() in placeholders:
                 initial[side] = ''
         for name in ('phone', 'address', 'flight', 'pickup_address', 'return_address'):
-            required = name in ('phone', 'address') or (
+            required = name == 'phone' or (
                 name == 'flight' and quote.pickup_service == 'AIRPORT') or (
                 name == 'pickup_address' and quote.pickup_service == 'ADDRESS') or (
                 name == 'return_address' and quote.return_service == 'ADDRESS')
-            if required:
-                self.fields[name] = forms.CharField(label=labels[name], required=True, max_length=250,
+            if required or name == 'address':
+                self.fields[name] = forms.CharField(label=labels[name], required=required, max_length=250,
                     initial=initial.get(name, ''))
+        self.fields['phone'].widget.input_type = 'tel'
+        self.fields['phone'].widget.attrs.update(dir='ltr', autocomplete='tel')
         maximum = min(max(quote.driver_count, 3), 20)
         self.fields['driver_count'] = forms.TypedChoiceField(label=labels['driver_count'], coerce=int,
             choices=[(i, i) for i in range(1, maximum + 1)], initial=quote.driver_count,
@@ -168,8 +170,11 @@ class DetailsForm(forms.Form):
             marker = labels.get('field_conditional' if conditional else 'field_required' if required else 'field_optional', '')
             if marker:
                 field.label = f'{field.label} ({marker})'
-            if key in ('pickup_address', 'return_address'):
+            if key == 'address':
+                field.help_text = labels.get('home_address_hint', '')
+            elif key in ('pickup_address', 'return_address'):
                 field.help_text = labels.get('handover_address_hint', '')
+            if field.help_text:
                 field.widget.attrs['aria-describedby'] = f'id_{key}_helptext'
         for index in range(1, min(self.seat_count, 10) + 1):
             self.seat_groups.append({'index': index, 'error': '', 'fields': [self[f'child_seat_{index}_{suffix}']
@@ -179,6 +184,20 @@ class DetailsForm(forms.Form):
         self.driver_groups = [{'index': i, 'active': i <= self.selected_count, 'name': self[f'driver_{i}_name'], 'flag': self[f'driver_{i}_young'],
             'age': self[f'driver_{i}_age'], 'months': self[f'driver_{i}_license_months'],
             'marked': bool(self[f'driver_{i}_young'].value())} for i in range(1,maximum+1)]
+
+    def clean_phone(self):
+        phone = ''.join(
+            character for character in self.cleaned_data['phone']
+            if not character.isspace() and character not in '().−'
+            and unicode_category(character) not in ('Cf', 'Pd')
+        )
+        # A leading plus can end up at the end when copied from right-to-left text.
+        if phone.endswith('+'):
+            phone = '+' + phone[:-1]
+        digits = phone.removeprefix('+')
+        if not digits.isdecimal() or len(digits) < 7 or len(phone) > 30:
+            raise forms.ValidationError(self.labels['phone_error'])
+        return phone
 
     def clean(self):
         data = super().clean()
@@ -192,11 +211,8 @@ class DetailsForm(forms.Form):
         for name, value in list(data.items()):
             if name.startswith('child_seat_') and name.endswith('_type_number') and not value.isascii():
                 self.add_error(name, self.labels['seat_type_error'])
-            if (name.endswith('_name') and value) or name == 'address':
-                if not value.isascii() or (name.endswith('_name') and not re.fullmatch(r"[A-Za-z][A-Za-z '\-]+ [A-Za-z][A-Za-z '\-]*", value)):
-                    self.add_error(name, self.labels['latin_error'])
-        if 'phone' in data and not re.fullmatch(r'\+\d[\d ()-]{6,28}', data['phone']):
-            self.add_error('phone', self.labels['phone_error'])
+            if name.endswith('_name') and value and not re.fullmatch(r"[A-Za-z][A-Za-z '\-]+ [A-Za-z][A-Za-z '\-]*", value):
+                self.add_error(name, self.labels['latin_error'])
         if 'flight' in data and not re.fullmatch(r'[A-Za-z0-9]{2,3}\s?\d{1,5}', data['flight']):
             self.add_error('flight', self.labels['flight_error'])
         placeholders = {value.strip().casefold() for value in self.labels.get('address_placeholders', [])}

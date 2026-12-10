@@ -16,6 +16,30 @@ from .customer_booking import prepare_offer, secret, baseline, DetailsForm, vali
 
 
 class ProfileValidationTests(SimpleTestCase):
+    def test_booking_contacts_accept_common_phone_formats_and_an_optional_home_address(self):
+        from types import SimpleNamespace
+
+        labels = json.loads(Path('quotes/customer_booking_copy.json').read_text(encoding='utf-8'))['English']
+        quote = SimpleNamespace(
+            customer=SimpleNamespace(first_name='TEST', last_name='DRIVER', phone_1='', address=''),
+            pickup_address='', return_address='', pickup_service='CITY_BRANCH', return_service='CITY_BRANCH',
+            driver_count=1, driver_requirements={}, extra_requests={},
+        )
+        for phone, expected, address in [
+            ('+48 111-222-333', '+48111222333', ''),
+            ('050-000-1234', '0500001234', ''),
+            ('48111222333', '48111222333', 'ul. Testowa 4, Łódź'),
+            ('\u200f972‑50‑0001234+\u200f', '+972500001234', ''),
+            ('(+48) 111.222.333', '+48111222333', ''),
+        ]:
+            with self.subTest(phone=phone, address=address):
+                data = {'phone': phone, 'address': address, 'driver_1_name': 'TEST DRIVER', 'consent': 'on'}
+                form = DetailsForm(data, quote=quote, labels=labels, operator_review=True)
+                self.assertTrue(form.is_valid(), form.errors)
+                self.assertEqual(form.cleaned_data['phone'], expected)
+                self.assertEqual(form.cleaned_data['address'], address)
+                self.assertFalse(form.fields['address'].required)
+
     def test_child_seat_choice_validation_without_database(self):
         from types import SimpleNamespace
         from .child_seat_details import child_seat_age
@@ -114,6 +138,26 @@ class CustomerBookingTests(TestCase):
         self.cfg.refresh_from_db()
         self.assertEqual(self.cfg.wording['English']['field_required'],migration.ADDITIONS['English']['field_required'])
         self.assertEqual(self.cfg.wording['Hebrew']['handover_address_hint'],'TEST CUSTOM HINT')
+        self.assertTrue(self.cfg.enabled)
+
+    def test_contact_wording_migration_updates_the_old_phone_error_and_keeps_custom_copy(self):
+        import importlib
+        from django.apps import apps
+
+        migration = importlib.import_module('quotes.migrations.0052_customer_booking_contact_wording')
+        self.cfg.wording['English']['phone_error'] = migration.PREVIOUS_PHONE_ERRORS['English']
+        self.cfg.wording['English'].pop('home_address_hint')
+        self.cfg.wording['Hebrew']['phone_error'] = 'TEST CUSTOM PHONE ERROR'
+        self.cfg.wording['Hebrew']['home_address_hint'] = 'TEST CUSTOM ADDRESS HINT'
+        self.cfg.save(update_fields=['wording'])
+
+        migration.update_contact_wording(apps, None)
+
+        self.cfg.refresh_from_db()
+        for key, value in migration.CONTACT_WORDING['English'].items():
+            self.assertEqual(self.cfg.wording['English'][key], value)
+        self.assertEqual(self.cfg.wording['Hebrew']['phone_error'], 'TEST CUSTOM PHONE ERROR')
+        self.assertEqual(self.cfg.wording['Hebrew']['home_address_hint'], 'TEST CUSTOM ADDRESS HINT')
         self.assertTrue(self.cfg.enabled)
 
     def test_public_page_keeps_price_breakdown_and_review_email_is_short(self):
@@ -484,6 +528,20 @@ class CustomerBookingTests(TestCase):
         self.client.post(self.public_url,self.public_data)
         self.assertEqual(Booking.objects.get().customer_address_snapshot,'100 TEST STREET')
 
+    def test_customer_can_book_with_a_local_phone_and_without_a_home_address(self):
+        response = self.client.get(self.public_url)
+        self.assertContains(response, self.cfg.wording['English']['home_address_hint'])
+        self.assertContains(response, 'type="tel"')
+        self.assertFalse(response.context['form'].fields['address'].required)
+        data = {field: value for field, value in self.public_data.items() if field != 'address'}
+        data['phone'] = '050-000-1234'
+
+        self.assertEqual(self.client.post(self.public_url, data).status_code, 302)
+        booking = Booking.objects.get(source_quote=self.quote)
+        self.assertEqual(booking.customer_phone_1_snapshot, '0500001234')
+        self.assertEqual(booking.customer_address_snapshot, '')
+        self.assertEqual(len(mail.outbox), 1)
+
     def test_customer_can_add_second_driver_without_changing_saved_price(self):
         self.quote.driver_count=1
         self.quote.save()
@@ -606,6 +664,22 @@ class CustomerBookingTests(TestCase):
         self.assertFalse(Booking.objects.exists())
         response = self.client.post(url, {**corrected, 'action': 'send', 'send_token': response.context['send_token']})
         self.assertEqual(response.status_code, 302)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_saved_request_with_a_trailing_plus_and_polish_address_can_be_approved(self):
+        phone = '972-50-0001234+'
+        address = 'ul. Testowa 4, Łódź'
+        url, data, page = self.open_operator_review(phone=phone, address=address)
+        self.assertTrue(page.context['form'].is_valid(), page.context['form'].errors)
+        self.assertContains(page, 'Подтвердить и отправить')
+        self.assertEqual(len(mail.outbox), 0)
+
+        response = self.client.post(url, {**data, 'action': 'send', 'send_token': page.context['send_token']})
+        self.assertEqual(response.status_code, 302)
+        booking = Booking.objects.get(source_quote=self.quote)
+        self.assertEqual(booking.customer_phone_1_snapshot, '+972500001234')
+        self.assertEqual(booking.customer_address_snapshot, address)
+        self.assertIn('+972500001234', mail.outbox[0].body)
         self.assertEqual(len(mail.outbox), 1)
 
     def test_expired_review_can_be_removed_and_restored_without_changing_offer(self):
