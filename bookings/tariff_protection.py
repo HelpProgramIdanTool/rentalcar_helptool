@@ -11,11 +11,15 @@ def within_guarantee(issued_at, now, days):
 
 def protected_quote_tariff(option, now=None):
     supplier = option.vehicle_group.supplier
-    days = supplier.customer_conditions.get('price_guarantee_days')
+    quote = option.quote
+    conditions = supplier.customer_conditions
+    use_offer_validity = conditions.get('preserve_tariff_until_offer_expires')
+    days = quote.validity_days if use_offer_validity else conditions.get('price_guarantee_days')
     if not days:
         return None
-    issued = (option.quote.valid_until - timedelta(days=option.quote.validity_days)
-              if option.quote.valid_until else option.quote.sent_at or option.created_at)
+    issued = quote.sent_at or (None if use_offer_validity else option.created_at)
+    if quote.valid_until:
+        issued = quote.valid_until - timedelta(days=quote.validity_days)
     if not within_guarantee(issued, now or timezone.now(), int(days)):
         return None
     snapshot = option.calculation_snapshot

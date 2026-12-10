@@ -17,6 +17,18 @@ from suppliers.models import (
 
 
 PRICE_LIST_DIR = Path("supplyer price lists")
+CAR_FREE_RATE_GROUPS = {
+    ("B", "Manual"): "B-MANUAL",
+    ("B", "Automatic"): "B-AUTOMATIC",
+    ("C Crossover", "Automatic"): "C-CROSSOVER-AUTOMATIC",
+    ("C Station Wagon", "Automatic"): "C-STATION-WAGON-AUTOMATIC",
+    ("D", "Automatic"): "D-AUTOMATIC",
+    ("SUV (TUCSON)", "Automatic"): "SUV-MEDIUM-AUTOMATIC",
+    ("SUV", "Automatic"): "SUV-MEDIUM-AUTOMATIC",
+    ("SUV 7 Seater", "Automatic"): "SUV-7-SEATER-AUTOMATIC",
+    ("E", "Automatic"): "E-AUTOMATIC",
+    ("BUS 9 Seater (Toyota Proace)", "Automatic"): "BUS-9-SEATER-AUTOMATIC",
+}
 
 
 def get_supplier(name):
@@ -105,12 +117,20 @@ def upsert_rate(season, vehicle_group, day_range, value, note=""):
 
 def import_car_free(path):
     supplier = get_supplier("Car Free")
+    effective_from = date(2026, 9, 1)
+    newer = supplier.price_lists.filter(
+        audience=PriceList.Audience.STANDARD,
+        status=PriceList.Status.ACTIVE,
+        effective_from__gt=effective_from,
+    ).first()
+    if newer:
+        return newer, VehicleRate.objects.filter(season__price_list=newer, is_active=True).count()
     price_list = upsert_price_list(
         supplier,
         "Car Free customer rates 2026-2027",
         "2026-09-03",
         path.name,
-        date(2026, 9, 1),
+        effective_from,
         None,
     )
     ranges = upsert_ranges(
@@ -129,18 +149,6 @@ def import_car_free(path):
         ("8.01.27 - 31.05.27", "WINTER_SPRING_2027", "8 Jan - 31 May 2027", date(2027, 1, 8), date(2027, 5, 31)),
         ("1.06.27", "FROM_JUNE_2027", "From 1 Jun 2027", date(2027, 6, 1), None),
     ]
-    group_map = {
-        ("B", "Manual"): "B-MANUAL",
-        ("B", "Automatic"): "B-AUTOMATIC",
-        ("C Crossover", "Automatic"): "C-CROSSOVER-AUTOMATIC",
-        ("C Station Wagon", "Automatic"): "C-STATION-WAGON-AUTOMATIC",
-        ("D", "Automatic"): "D-AUTOMATIC",
-        ("SUV (TUCSON)", "Automatic"): "SUV-MEDIUM-AUTOMATIC",
-        ("SUV", "Automatic"): "SUV-MEDIUM-AUTOMATIC",
-        ("SUV 7 Seater", "Automatic"): "SUV-7-SEATER-AUTOMATIC",
-        ("E", "Automatic"): "E-AUTOMATIC",
-        ("BUS 9 Seater (Toyota Proace)", "Automatic"): "BUS-9-SEATER-AUTOMATIC",
-    }
     # This supplier workbook has no worksheet dimension metadata, so openpyxl's
     # read-only mode sees empty rows. Normal mode reads the file correctly.
     workbook = load_workbook(path, data_only=True)
@@ -151,9 +159,9 @@ def import_car_free(path):
             if not row[0] or not row[1] or not isinstance(row[2], (int, float)):
                 continue
             key = (str(row[0]).strip(), str(row[1]).strip())
-            if key not in group_map:
+            if key not in CAR_FREE_RATE_GROUPS:
                 raise CommandError(f"Unmapped Car Free group: {key}")
-            vehicle_group = get_group(supplier, group_map[key])
+            vehicle_group = get_group(supplier, CAR_FREE_RATE_GROUPS[key])
             for day_range, value in zip(ranges, row[2:7]):
                 touched.append(
                     upsert_rate(season, vehicle_group, day_range, value, str(row[7] or "")).id
