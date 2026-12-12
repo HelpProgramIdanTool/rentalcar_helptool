@@ -1,8 +1,10 @@
 """Use the agreed tariff version for supplier-approved price protection."""
 from datetime import timedelta
 from django import forms
+from django.db.models import Q
 from django.utils import timezone
-from suppliers.models import PriceList, VehicleRate
+from django.utils.translation import gettext_lazy as _
+from suppliers.models import PriceList, Supplier, VehicleRate
 
 
 def within_guarantee(issued_at, now, days):
@@ -45,8 +47,37 @@ def protected_booking_tariff(booking, supplier):
         return None
     if booking.vehicle_rate_id:
         return booking.vehicle_rate.season.price_list_id
+    price_lists = supplier.price_lists.all()
     version = booking.price_list_version_snapshot
-    price_list = PriceList.objects.filter(supplier=supplier, version=version).first() if version else None
-    if price_list:
-        return price_list.pk
-    raise forms.ValidationError('У заказа нет сохранённой версии тарифа. Уточните исходную цену; новый прайс автоматически не применён.')
+    if version:
+        price_list = price_lists.filter(version=version).first()
+        if price_list:
+            return price_list.pk
+
+    # Older orders have no saved rate. Recover the price list from the date
+    # the order was first recorded, then let the calculator select the season
+    # and duration band for the amended rental in that price list.
+    order_date = timezone.localdate(booking.created_at, timezone.get_default_timezone())
+    use_dedicated_prices = (
+        booking.sub_agent_id and supplier.subagent_pricing_method == Supplier.SubagentPricingMethod.DEDICATED
+    )
+    audience = PriceList.Audience.SUBAGENT if use_dedicated_prices else PriceList.Audience.STANDARD
+    candidates = list(price_lists.filter(
+        audience=audience,
+        currency=booking.currency,
+        status__in=(PriceList.Status.ACTIVE, PriceList.Status.ARCHIVED),
+        effective_from__lte=order_date,
+    ).filter(
+        Q(repeat_annually=True) | Q(effective_to__isnull=True) | Q(effective_to__gte=order_date),
+    ).order_by('-effective_from').values_list('pk', 'effective_from')[:2])
+    if not candidates:
+        raise forms.ValidationError(
+            _('В истории поставщика нет прайса на дату заказа %(date)s. Уточните тариф у поставщика.'),
+            params={'date': order_date.strftime('%d.%m.%Y')},
+        )
+    if len(candidates) == 2 and candidates[0][1] == candidates[1][1]:
+        raise forms.ValidationError(
+            _('На дату заказа %(date)s найдено несколько подходящих прайсов. Уточните исходный тариф.'),
+            params={'date': order_date.strftime('%d.%m.%Y')},
+        )
+    return candidates[0][0]

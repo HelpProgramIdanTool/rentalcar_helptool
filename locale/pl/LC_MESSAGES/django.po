@@ -79,6 +79,9 @@ msgstr "Przyszłe zwroty"
 msgid "В адресе указан аэропорт. Выберите способ «Аэропорт», чтобы учесть аэропортовые сборы."
 msgstr "W adresie wskazano lotnisko. Wybierz „Lotnisko”, aby uwzględnić opłaty lotniskowe."
 
+msgid "В истории поставщика нет прайса на дату заказа %(date)s. Уточните тариф у поставщика."
+msgstr "W historii dostawcy nie ma cennika z dnia zamówienia %(date)s. Potwierdź stawkę u dostawcy."
+
 msgid "В каких фирмах и какие классы бронировал клиент"
 msgstr "Firmy i klasy pojazdów wybierane przez klienta"
 
@@ -102,6 +105,9 @@ msgstr "Przywróć do kolejki"
 
 msgid "Версия"
 msgstr "Wersja"
+
+msgid "Версия прайса"
+msgstr "Wersja cennika"
 
 msgid "Весна"
 msgstr "Wiosna"
@@ -573,6 +579,9 @@ msgstr "Moja notatka"
 
 msgid "На главную"
 msgstr "Strona główna"
+
+msgid "На дату заказа %(date)s найдено несколько подходящих прайсов. Уточните исходный тариф."
+msgstr "Znaleziono kilka pasujących cenników na dzień zamówienia %(date)s. Potwierdź pierwotną stawkę."
 
 msgid "Навигация"
 msgstr "Nawigacja"

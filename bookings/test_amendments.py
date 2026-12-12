@@ -1,3 +1,4 @@
+from datetime import date, datetime, timezone
 from unittest.mock import patch
 from django.core import mail
 from django.test import TestCase, SimpleTestCase
@@ -43,8 +44,6 @@ class AmendmentMessageTests(SimpleTestCase):
 
 class AmendmentTests(TestCase):
     def test_supplier_price_protection_keeps_original_tariff_on_amendment(self):
-        from datetime import date
-        from suppliers.models import PriceList, PriceSeason, PriceDayRange, VehicleRate
         self.supplier.customer_conditions = {'preserve_booking_tariff': True}
         self.supplier.save(update_fields=['customer_conditions'])
         original_rate = self.booking.vehicle_rate
@@ -61,6 +60,43 @@ class AmendmentTests(TestCase):
         self.booking.refresh_from_db()
         self.assertEqual(self.booking.vehicle_rate_id, original_rate.pk)
         self.assertEqual(self.booking.total_price_gross, original_total)
+
+    def test_imported_order_recovers_tariff_by_booking_date_and_saves_it_after_review(self):
+        self.supplier.customer_conditions = {'preserve_booking_tariff': True}
+        self.supplier.save(update_fields=['customer_conditions'])
+        original_rate = self.booking.vehicle_rate
+        original_list = original_rate.season.price_list
+        original_list.status = PriceList.Status.ARCHIVED
+        original_list.save(update_fields=['status'])
+        current_list = PriceList.objects.create(supplier=self.supplier, name='TEST CURRENT', version='CURRENT',
+            effective_from=date(2026, 9, 15), status=PriceList.Status.ACTIVE)
+        season = PriceSeason.objects.create(price_list=current_list, season_code='ALL', season_name='TEST', rental_date_from=date(2026, 9, 15))
+        days = PriceDayRange.objects.create(price_list=current_list, range_code='ALL', label='TEST', days_from=1)
+        VehicleRate.objects.create(season=season, day_range=days, vehicle_group=self.group, daily_rate_gross=200)
+        Booking.objects.filter(pk=self.booking.pk).update(
+            created_at=datetime(2026, 9, 10, 10, tzinfo=timezone.utc),
+            vehicle_group=None, vehicle_rate=None, price_list_version_snapshot='',
+            vehicle_daily_rate_gross_snapshot=None, source_quote_snapshot={'historical_import': {'batch_id': 'TEST'}},
+        )
+
+        data = {**self.data, 'return_date': '2026-10-06'}
+        review = self.client.post(self.url, data)
+        self.assertIsNotNone(review.context['review_token'], review.context['form'].errors)
+        self.assertEqual(review.context['result']['vehicle_rate'].pk, original_rate.pk)
+        self.assertEqual(review.context['result']['total'], 500)
+        self.assertContains(review, f'Версия прайса — {original_list.version}')
+        self.booking.refresh_from_db()
+        self.assertIsNone(self.booking.vehicle_rate_id)
+        self.assertEqual(self.booking.total_price_gross, 300)
+
+        accepted = self.client.post(self.url, {**data, 'action': 'create', 'confirm_price': 'yes',
+            'review_token': review.context['review_token']})
+        self.assertEqual(accepted.status_code, 302)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.price_list_version_snapshot, original_list.version)
+        self.assertEqual(self.booking.vehicle_rate_id, original_rate.pk)
+        self.assertEqual(self.booking.total_price_gross, 500)
+        self.assertEqual(len(mail.outbox), 0)
 
     def test_saved_city_survives_blank_supplier_location_city(self):
         from suppliers.models import SupplierLocation

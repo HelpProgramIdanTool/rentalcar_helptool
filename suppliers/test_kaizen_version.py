@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.core.management.base import CommandError
+from django.forms import ValidationError
 from django.test import SimpleTestCase, TestCase
 from suppliers.kaizen_price_list import read_comfort_workbook, apply_price_list
 from suppliers.models import Supplier, VehicleGroup, VehicleRate, PriceList, VehicleComparisonClass
@@ -42,6 +43,41 @@ class ComfortParserTests(SimpleTestCase):
 
 
 class KaizenVersionTests(TestCase):
+    def test_legacy_tariff_uses_warsaw_date_and_dedicated_subagent_prices(self):
+        self.supplier.customer_conditions = {'preserve_booking_tariff': True}
+        self.supplier.subagent_pricing_method = Supplier.SubagentPricingMethod.DEDICATED
+        booking = SimpleNamespace(supplier_id=self.supplier.pk, vehicle_rate_id=None,
+            price_list_version_snapshot='', sub_agent_id=1, currency='PLN',
+            created_at=datetime(2026, 5, 1, 22, 30, tzinfo=timezone.utc))
+        price_fields = dict(supplier=self.supplier, name='TEST SUBAGENT', audience=PriceList.Audience.SUBAGENT)
+        expected = PriceList.objects.create(**price_fields, version='MAY-02',
+            effective_from=date(2026, 5, 2), status=PriceList.Status.ARCHIVED)
+        PriceList.objects.create(**price_fields, version='DRAFT',
+            effective_from=date(2026, 5, 2), status=PriceList.Status.DRAFT)
+        PriceList.objects.create(**price_fields, version='MAY-03',
+            effective_from=date(2026, 5, 3), status=PriceList.Status.ACTIVE)
+
+        self.assertEqual(protected_booking_tariff(booking, self.supplier), expected.pk)
+        booking.sub_agent_id = None
+        self.assertEqual(protected_booking_tariff(booking, self.supplier), self.old.pk)
+
+    def test_legacy_tariff_reports_missing_or_ambiguous_history(self):
+        self.supplier.customer_conditions = {'preserve_booking_tariff': True}
+        booking = SimpleNamespace(supplier_id=self.supplier.pk, vehicle_rate_id=None,
+            price_list_version_snapshot='', sub_agent_id=None, currency='PLN',
+            created_at=datetime(2026, 5, 1, 10, tzinfo=timezone.utc))
+        self.old.effective_to = date(2026, 4, 30)
+        self.old.repeat_annually = False
+        self.old.save(update_fields=['effective_to', 'repeat_annually'])
+        with self.assertRaisesMessage(ValidationError, 'нет прайса на дату заказа 01.05.2026'):
+            protected_booking_tariff(booking, self.supplier)
+
+        for version in ('TEST-A', 'TEST-B'):
+            PriceList.objects.create(supplier=self.supplier, name=version, version=version,
+                effective_from=date(2026, 5, 1), status=PriceList.Status.ARCHIVED)
+        with self.assertRaisesMessage(ValidationError, 'несколько подходящих прайсов'):
+            protected_booking_tariff(booking, self.supplier)
+
     def test_pickup_season_and_archived_tariff_survive_new_version(self):
         from customers.models import Customer
         from quotes.models import Quote

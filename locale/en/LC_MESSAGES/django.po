@@ -79,6 +79,9 @@ msgstr "Upcoming returns"
 msgid "В адресе указан аэропорт. Выберите способ «Аэропорт», чтобы учесть аэропортовые сборы."
 msgstr "The address identifies an airport. Select Airport to include airport fees."
 
+msgid "В истории поставщика нет прайса на дату заказа %(date)s. Уточните тариф у поставщика."
+msgstr "No supplier price list was found for the booking date %(date)s. Confirm the rate with the supplier."
+
 msgid "В каких фирмах и какие классы бронировал клиент"
 msgstr "Rental companies and vehicle classes booked by this customer"
 
@@ -102,6 +105,9 @@ msgstr "Return to queue"
 
 msgid "Версия"
 msgstr "Version"
+
+msgid "Версия прайса"
+msgstr "Price list version"
 
 msgid "Весна"
 msgstr "Spring"
@@ -573,6 +579,9 @@ msgstr "My note"
 
 msgid "На главную"
 msgstr "Home"
+
+msgid "На дату заказа %(date)s найдено несколько подходящих прайсов. Уточните исходный тариф."
+msgstr "Several price lists match the booking date %(date)s. Confirm the original rate."
 
 msgid "Навигация"
 msgstr "Navigation"

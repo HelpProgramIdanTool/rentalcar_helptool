@@ -34,6 +34,9 @@
 Синхронизация Excel	Synchronizacja Excel	Excel sync
 Сверка за месяц	Rozliczenie miesięczne	Monthly reconciliation
 Версия	Wersja	Version
+Версия прайса	Wersja cennika	Price list version
+В истории поставщика нет прайса на дату заказа %(date)s. Уточните тариф у поставщика.	W historii dostawcy nie ma cennika z dnia zamówienia %(date)s. Potwierdź stawkę u dostawcy.	No supplier price list was found for the booking date %(date)s. Confirm the rate with the supplier.
+На дату заказа %(date)s найдено несколько подходящих прайсов. Уточните исходный тариф.	Znaleziono kilka pasujących cenników na dzień zamówienia %(date)s. Potwierdź pierwotną stawkę.	Several price lists match the booking date %(date)s. Confirm the original rate.
 Клиент	Klient	Customer
 Email	Email	Email
 Телефоны	Telefony	Phones
