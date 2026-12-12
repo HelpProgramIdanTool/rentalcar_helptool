@@ -1,11 +1,28 @@
 from datetime import date, datetime, timezone
+from types import SimpleNamespace
 from unittest.mock import patch
 from django.core import mail
 from django.test import TestCase, SimpleTestCase
 from django.urls import reverse
 from . import test_manual as manual_tests
 from .models import Booking, BookingAmendment
-from suppliers.models import Supplier, VehicleGroup, PriceList, PriceSeason, PriceDayRange, VehicleRate
+from suppliers.models import (
+    AnalyticsCity, OfferCity, PriceDayRange, PriceList, PriceSeason, Supplier,
+    SupplierExtra, SupplierExtraRate, SupplierLocation, VehicleGroup, VehicleRate,
+)
+
+
+class LegacyHandoverTests(SimpleTestCase):
+    def test_airport_directions_keep_their_text(self):
+        from .geography import Places
+        from .manual import _legacy_handover
+        city = SimpleNamespace(pk=1, name='TEST CITY', label='TEST CITY',
+                               country='Poland', aliases=['Example'])
+        places = Places([city])
+        address = 'Example Airport, meeting point 2'
+        fields = _legacy_handover(f'1/10/26, 10:00, {address}', places, 'pickup')
+        self.assertEqual(fields, {'city': city.name, 'country': city.country,
+                                 'service': 'AIRPORT', 'address': address})
 
 
 class AmendmentMessageTests(SimpleTestCase):
@@ -177,6 +194,68 @@ class AmendmentTests(TestCase):
         self.assertEqual(self.booking.pickup_address, '')
         self.assertEqual(self.booking.status, 'CONFIRMED')
         self.assertEqual(len(mail.outbox), 0)
+
+    def test_imported_airports_and_flight_fill_separate_fields_and_survive_resaving(self):
+        airports = {}
+        for side, city, alias, terminal in (
+            ('pickup', 'TEST START', 'STARTTOWN', 'Starttown Airport'),
+            ('return', 'TEST END', 'ENDTOWN', 'Endtown Example Airport'),
+        ):
+            OfferCity.objects.create(name=city, label=city, country='Poland', cross_border_required=False)
+            AnalyticsCity.objects.create(name=city, label=city, country='Poland', aliases=[alias])
+            airports[side] = SupplierLocation.objects.create(
+                supplier=self.supplier, location_code=side, location_name=terminal,
+                city=city, location_type='AIRPORT', address='TEST TERMINAL STREET',
+            )
+        airport_fee = SupplierExtra.objects.create(supplier=self.supplier,
+            extra_code='AIRPORT_FEE', name='TEST AIRPORT FEE')
+        SupplierExtraRate.objects.create(extra=airport_fee, valid_from='2026-01-01',
+            calculation_type='PER_RENTAL', amount_gross=50)
+        pickup = '1/10/26, 10:00, Starttown Airport xy1234a'
+        returned = '4/10/26, 10:00, Endtown Example Airport'
+        raw = {'B': pickup, 'C': returned}
+        Booking.objects.filter(pk=self.booking.pk).update(
+            pickup_location=None, return_location=None, pickup_address='', return_address='',
+            pickup_location_text=pickup, return_location_text=returned, flight_number='',
+            source_quote_snapshot={'historical_import': {'raw': raw}},
+        )
+
+        expected = dict(pickup_city='TEST START', return_city='TEST END',
+                        pickup_service='AIRPORT', return_service='AIRPORT',
+                        pickup_address='', return_address='', flight_number='XY 1234A')
+        form = self.client.get(self.url).context['form']
+        for name, value in expected.items():
+            self.assertEqual(form[name].value(), value, name)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.pickup_location_text, pickup)
+        self.assertEqual(self.booking.flight_number, '')
+
+        self.prepare(**{name: form[name].value() for name in expected})
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.pickup_location, airports['pickup'])
+        self.assertEqual(self.booking.return_location, airports['return'])
+        self.assertEqual(self.booking.source_quote_snapshot['historical_import']['raw'], raw)
+        saved = self.booking.source_quote_snapshot['request']
+        reopened = self.client.get(self.url).context['form']
+        for name, value in expected.items():
+            self.assertEqual(saved[name], value, name)
+            self.assertEqual(reopened[name].value(), value, name)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_imported_hotel_near_airport_keeps_its_address(self):
+        city = 'TEST TOWN'
+        OfferCity.objects.create(name=city, label=city, country='Poland')
+        AnalyticsCity.objects.create(name=city, label=city, country='Poland')
+        address = 'Test Town Airport Hotel, Test Street 17'
+        Booking.objects.filter(pk=self.booking.pk).update(
+            pickup_location=None, pickup_address='', pickup_location_text='',
+            source_quote_snapshot={'historical_import': {'raw': {'B': f'1/10/26, 10:00, {address}'}}},
+        )
+        form = self.client.get(self.url).context['form']
+        self.assertEqual(form['pickup_city'].value(), city)
+        self.assertEqual(form['pickup_service'].value(), 'ADDRESS')
+        self.assertEqual(form['pickup_address'].value(), address)
+        self.assertEqual(form['flight_number'].value(), '')
 
     def test_edit_prefers_current_addresses_over_old_snapshot_and_keeps_saved_fallback(self):
         saved = {'pickup_address':'TEST OLD PICKUP', 'return_address':'TEST SAVED RETURN'}

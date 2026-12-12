@@ -1,4 +1,4 @@
-from django.utils.translation import gettext_lazy as _
+import re
 from decimal import Decimal
 from types import SimpleNamespace
 from uuid import uuid4
@@ -10,12 +10,16 @@ from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_http_methods
 
 from customers.models import Customer
 from employees.models import Employee, SubAgent
-from suppliers.models import Supplier
+from suppliers.models import AnalyticsCity, Supplier, SupplierLocation
+from quotes.airport_location import AIRPORT_WORDS, is_airport_location
+from quotes.location_catalog import city_choices
 from quotes.models import Quote
+from .geography import Places, fold
 from .models import Booking
 from .quote_conversion import BookingFromOfferForm, calculate, create_draft, fingerprint, review_snapshot
 from .missing_data import MissingDepositForm, new_deposit_form, apply_deposit
@@ -66,6 +70,40 @@ class ManualBookingForm(BookingFromOfferForm):
         return data
 
 
+_TRIP_PREFIX = re.compile(
+    r"^\s*['\x60]?(?:\d{4}-\d{2}-\d{2}|\d{1,2}\s*[/.-]\s*\d{1,2}\s*[/.-]+\s*\d{2,4})"
+    r"\s*[,;T]?\s*\d{1,2}:\d{2}\s*[,;]\s*"
+)
+_ARRIVAL_FLIGHT = re.compile(
+    r'[\s,(]+([A-Z][A-Z0-9]|[0-9][A-Z])[\s-]*(\d{1,5}[A-Z]?)\)?$',
+    re.IGNORECASE,
+)
+
+
+def _legacy_handover(text, places, side):
+    """Split a legacy trip line only when its city is identifiable."""
+    address = _TRIP_PREFIX.sub('', text).strip()
+    city = places.find(address)
+    if not city:
+        return None
+    fields = {'city': city.name, 'country': city.country, 'address': address, 'service': 'ADDRESS'}
+    if is_airport_location(address):
+        fields['service'] = 'AIRPORT'
+        flight = _ARRIVAL_FLIGHT.search(address) if side == 'pickup' else None
+        terminal = address[:flight.start()] if flight else address
+        airport_city = places.find(AIRPORT_WORDS.sub(' ', terminal), exact=True)
+        name = fold(terminal)
+        if airport_city == city or any(
+            name == fold(airport.location_name) and places.find(airport.city, exact=True) == city
+            for airport in places.airports
+        ):
+            # A bare airport name is already represented by the city and service.
+            fields['address'] = ''
+            if flight:
+                fields['flight_number'] = ' '.join(flight.groups()).upper()
+    return fields
+
+
 def clone_initial(booking):
     """Copy trip inputs, never identity, payment state or submission tokens."""
     saved = booking.source_quote_snapshot.get("request", {})
@@ -85,10 +123,12 @@ def clone_initial(booking):
     for name in ("flight_number", "hotel_name", "return_hotel_name",
                  "manual_adjustment_label", "manual_adjustment_amount"):
         initial[name] = getattr(booking, name)
-    for side in ("pickup", "return"):
-        # Older/imported orders may keep the entire place in the text snapshot
-        # rather than the separate address field. Never lose it on opening edit.
+    raw = booking.source_quote_snapshot.get("historical_import", {}).get("raw", {})
+    places = None
+    for side, column in (("pickup", "B"), ("return", "C")):
         address_key = f"{side}_address"
+        city_key = f"{side}_city"
+        service_key = f"{side}_service"
         initial[address_key] = getattr(booking, address_key) or saved.get(address_key, '')
         location_text = getattr(booking, f"{side}_location_text").strip()
         value = getattr(booking, f"{side}_datetime")
@@ -99,23 +139,39 @@ def clone_initial(booking):
         location = getattr(booking, f"{side}_location")
         if location:
             text_city = location_text.split(" — ", 1)[0].strip() if " — " in location_text else ""
-            initial[f"{side}_city"] = (saved.get(f"{side}_city") or text_city or location.city).strip()
-            initial[f"{side}_service"] = {"AIRPORT": "AIRPORT", "BRANCH": "CITY_BRANCH"}.get(
+            initial[city_key] = (saved.get(city_key) or text_city or location.city).strip()
+            initial[service_key] = {"AIRPORT": "AIRPORT", "BRANCH": "CITY_BRANCH"}.get(
                 location.location_type, "ADDRESS")
-            if not initial[address_key]:
+            if not initial[address_key] and address_key not in saved:
                 initial[address_key] = (location_text if location_text and ' — ' not in location_text
                                         else location.address)
-        elif " — " in location_text:
+        elif " — " in location_text and not _TRIP_PREFIX.match(location_text):
             city, label = location_text.split(" — ", 1)
-            initial[f"{side}_city"] = city.strip() or initial.get(f"{side}_city", '')
+            initial[city_key] = city.strip() or initial.get(city_key, '')
             services = {label: code for code, label in ManualBookingForm.SERVICE_CHOICES}
             service_label, separator, address = label.partition(': ')
-            initial[f"{side}_service"] = services.get(service_label, initial.get(f"{side}_service", "ADDRESS"))
+            initial[service_key] = services.get(service_label, initial.get(service_key, "ADDRESS"))
             if not initial[address_key]:
                 initial[address_key] = address if separator and service_label in services else (
                     location_text if service_label not in services else '')
-        elif location_text and not initial[address_key]:
-            initial[address_key] = location_text
+        else:
+            text = initial[address_key] or location_text or str(raw.get(column) or '').strip()
+            if text and not initial.get(city_key):
+                if places is None:
+                    places = Places(AnalyticsCity.objects.all(),
+                        SupplierLocation.objects.filter(location_type='AIRPORT'))
+                    selectable = dict(city_choices(ManualBookingForm.CITY_CHOICES))
+                restored = _legacy_handover(text, places, side)
+                if restored:
+                    city = restored['city']
+                    initial[city_key] = city if city in selectable else f"{city}, {restored['country']}"
+                    initial[service_key] = initial.get(service_key) or restored['service']
+                    initial[address_key] = restored['address']
+                    if not initial['flight_number'] and restored.get('flight_number'):
+                        initial['flight_number'] = restored['flight_number']
+                    continue
+            if not initial[address_key] and address_key not in saved:
+                initial[address_key] = text
     for index, driver in enumerate(booking.drivers.all(), 1):
         initial[f'driver_{index}_age'] = driver.age_at_pickup
         initial[f'driver_{index}_license_months'] = driver.license_months_at_pickup
