@@ -451,3 +451,25 @@ Cancelled	Anulowana	Cancelled
 Заявка убрана из очереди.	Zgłoszenie usunięto z kolejki.	The request was removed from the queue.
 Заявка возвращена в очередь.	Zgłoszenie przywrócono do kolejki.	The request was returned to the queue.
 По этой оферте уже есть более новая заявка или оформленный заказ.	Do tej oferty istnieje nowsze zgłoszenie lub rezerwacja.	A newer request or a booking already exists for this offer.
+Сколько стоит изменить?	Ile kosztuje zmiana?	How much will the change cost?
+Класс автомобиля	Klasa samochodu	Vehicle class
+Класс в исходном заказе	Klasa w pierwotnej rezerwacji	Class in the original booking
+Язык ответа клиенту	Język odpowiedzi dla klienta	Customer reply language
+Возврат должен быть позже получения.	Zwrot musi nastąpić po odbiorze.	Return must be after pickup.
+Уточните город и способ выдачи и возврата в карточке заказа.	Sprawdź miasto oraz sposób odbioru i zwrotu w rezerwacji.	Check the pickup and return cities and methods in the booking.
+Проверьте способ обслуживания в карточке заказа. В адресе указан аэропорт.	Sprawdź sposób obsługi w rezerwacji. Adres wskazuje lotnisko.	Check the handover method in the booking. The address identifies an airport.
+Проверьте возраст и стаж водителей в карточке заказа.	Sprawdź wiek i staż kierowców w rezerwacji.	Check driver age and licence experience in the booking.
+Уточняется	Do potwierdzenia	To be confirmed
+Пересчитываю стоимость…	Przeliczam koszt…	Updating the price…
+Не удалось обновить расчёт. Попробуйте ещё раз.	Nie udało się przeliczyć kosztu. Spróbuj ponownie.	Could not update the price. Please try again.
+Ответ скопирован.	Odpowiedź skopiowana.	Reply copied.
+Текст выделен. Скопируйте его с клавиатуры.	Tekst zaznaczono. Skopiuj go za pomocą klawiatury.	Text selected. Copy it using your keyboard.
+По заказу уже подготовлено изменение. Проверьте его перед новым расчётом.	Zmiana tej rezerwacji jest już przygotowana. Sprawdź ją przed ponowną wyceną.	A change is already prepared for this booking. Review it before requesting a new estimate.
+Открыть изменение	Otwórz zmianę	Open amendment
+Предварительный расчёт	Wstępna wycena	Preliminary estimate
+Доплата	Dopłata	Additional cost
+Экономия	Oszczędność	Saving
+Разница	Różnica	Difference
+Ответ клиенту	Odpowiedź dla klienta	Reply to customer
+Скопировать ответ клиенту	Skopiuj odpowiedź dla klienta	Copy customer reply
+Добавьте текст ответа для выбранного языка в шаблоне оферты.	Dodaj tekst odpowiedzi dla wybranego języka w szablonie oferty.	Add reply wording for this language in the offer template.

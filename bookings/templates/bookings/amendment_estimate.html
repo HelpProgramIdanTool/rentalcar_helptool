@@ -1,0 +1,58 @@
+{% extends 'customers/base.html' %}{% load i18n static %}
+{% block title %}{% translate "Сколько стоит изменить?" %} · {{ booking.booking_number }}{% endblock %}
+{% block content %}
+<style>
+  .amendment-estimate {max-width: 760px}
+  .estimate-box {padding: 20px; margin: 16px 0; border: 1px solid #d5dfec; border-radius: 12px; background: #fff}
+  .estimate-box h2 {margin-top: 0; font-size: 1.25rem}
+  .estimate-fields {display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 16px 0}
+  .amendment-estimate label {display: block; font-weight: 600; margin-bottom: 4px}
+  .amendment-estimate input, .amendment-estimate select, .amendment-estimate textarea {box-sizing: border-box; width: 100%; min-width: 0; font: inherit}
+  .estimate-prices {display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr)); gap: 14px; padding: 14px; background: #eef5ff; border-radius: 8px}
+  .estimate-prices dd {margin: 4px 0 0; font-weight: 700}
+  .amendment-estimate textarea {min-height: 10em; resize: vertical}
+  .estimate-error {color: #922319}
+  .estimate-actions {display: flex; flex-wrap: wrap; align-items: center; gap: 12px}
+  .amendment-estimate button.primary-link {border: 0; cursor: pointer; white-space: normal}
+  @media (max-width: 380px) {.estimate-fields {grid-template-columns: minmax(0, 1fr)}}
+</style>
+
+<div class="amendment-estimate">
+  <a href="{% url 'quotes:booking_detail' booking.pk %}">← {{ booking.booking_number }}</a>
+  <h1>{% translate "Сколько стоит изменить?" %}</h1>
+  <p>{{ booking.supplier.supplier_name }}{% if booking.supplier_booking_number %} · {{ booking.supplier_booking_number }}{% endif %}
+    {% if initial_route.pickup_city and initial_route.return_city %}
+      · {{ initial_route.pickup_city }} → {{ initial_route.return_city }}
+    {% endif %}
+  </p>
+  <p>{% translate "Прежняя сумма" %} —
+    <strong>{% if original_total != None %}{{ original_total|floatformat:2 }} {{ booking.currency }}{% else %}{% translate "Уточняется" %}{% endif %}</strong>
+  </p>
+  {% if pending or tariff_error %}
+    {% include 'bookings/amendment_estimate_result.html' %}
+  {% else %}
+    <form method="post" class="estimate-box" id="amendment-estimate-form"
+        data-loading="{% translate 'Пересчитываю стоимость…' %}"
+        data-error="{% translate 'Не удалось обновить расчёт. Попробуйте ещё раз.' %}"
+        data-copied="{% translate 'Ответ скопирован.' %}"
+        data-copy-fallback="{% translate 'Текст выделен. Скопируйте его с клавиатуры.' %}">
+      {% csrf_token %}
+      {% if imported_class %}<p>{% translate "Класс в исходном заказе" %} — {{ imported_class }}</p>{% endif %}
+      {{ form.vehicle_group.label_tag }}{{ form.vehicle_group }}
+      <div class="estimate-fields">
+        <div>{{ form.pickup_date.label_tag }}{{ form.pickup_date }}</div>
+        <div>{{ form.pickup_time.label_tag }}{{ form.pickup_time }}</div>
+        <div>{{ form.return_date.label_tag }}{{ form.return_date }}</div>
+        <div>{{ form.return_time.label_tag }}{{ form.return_time }}</div>
+      </div>
+      {{ form.preferred_language.label_tag }}{{ form.preferred_language }}
+      <p><button class="primary-link" type="submit">{% translate "Пересчитать" %}</button></p>
+    </form>
+    <div id="amendment-estimate-result" aria-live="polite">
+      {% include 'bookings/amendment_estimate_result.html' %}
+    </div>
+    <script defer src="{% static 'quotes/amendment_estimate.js' %}"></script>
+  {% endif %}
+  <p><a href="{% url 'quotes:edit_booking' booking.pk %}">{% translate "Изменить заказ" %}</a></p>
+</div>
+{% endblock %}

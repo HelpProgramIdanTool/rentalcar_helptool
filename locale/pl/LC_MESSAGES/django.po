@@ -127,6 +127,9 @@ msgstr "Kierowca"
 msgid "Возврат"
 msgstr "Zwrot"
 
+msgid "Возврат должен быть позже получения."
+msgstr "Zwrot musi nastąpić po odbiorze."
+
 msgid "Возвраты"
 msgstr "Zwroty"
 
@@ -331,6 +334,12 @@ msgstr "Dodaj do oferty"
 msgid "Добавить водителя"
 msgstr "Dodaj kierowcę"
 
+msgid "Добавьте текст ответа для выбранного языка в шаблоне оферты."
+msgstr "Dodaj tekst odpowiedzi dla wybranego języka w szablonie oferty."
+
+msgid "Доплата"
+msgstr "Dopłata"
+
 msgid "Доплата за молодых/новых водителей не соответствует отмеченным водителям. Проверьте тариф и пересчитайте заказ перед отправкой."
 msgstr "Dopłata dla młodych lub nowych kierowców nie odpowiada zaznaczonym kierowcom. Sprawdź taryfę i przelicz rezerwację przed wysłaniem."
 
@@ -490,6 +499,12 @@ msgstr "Kategorie pojazdów dostawców"
 msgid "Класс"
 msgstr "Klasa"
 
+msgid "Класс автомобиля"
+msgstr "Klasa samochodu"
+
+msgid "Класс в исходном заказе"
+msgstr "Klasa w pierwotnej rezerwacji"
+
 msgid "Классы автомобилей"
 msgstr "Klasy pojazdów"
 
@@ -622,6 +637,9 @@ msgstr "Nie zamówiono"
 msgid "Не сохранён заказ"
 msgstr "Rezerwacja niezapisana"
 
+msgid "Не удалось обновить расчёт. Попробуйте ещё раз."
+msgstr "Nie udało się przeliczyć kosztu. Spróbuj ponownie."
+
 msgid "Не удалось подтвердить тариф или услуги. Проверьте расчёт в обычном оформлении."
 msgstr "Nie udało się potwierdzić taryfy lub usług. Sprawdź kalkulację w standardowym formularzu."
 
@@ -733,6 +751,12 @@ msgstr "Pozostaw puste dla klienta bezpośredniego."
 msgid "Остаток"
 msgstr "Pozostało"
 
+msgid "Ответ клиенту"
+msgstr "Odpowiedź dla klienta"
+
+msgid "Ответ скопирован."
+msgstr "Odpowiedź skopiowana."
+
 msgid "Ответственный"
 msgstr "Osoba odpowiedzialna"
 
@@ -759,6 +783,9 @@ msgstr "Otwórz zgłoszenie"
 
 msgid "Открыть заявку клиента"
 msgstr "Otwórz zgłoszenie klienta"
+
+msgid "Открыть изменение"
+msgstr "Otwórz zmianę"
 
 msgid "Открыть обычное оформление"
 msgstr "Otwórz standardowy formularz rezerwacji"
@@ -832,6 +859,9 @@ msgstr "Przejdź do obliczenia"
 msgid "Пересчитать"
 msgstr "Przelicz"
 
+msgid "Пересчитываю стоимость…"
+msgstr "Przeliczam koszt…"
+
 msgid "Перешли в заказы"
 msgstr "Przekształcone w rezerwacje"
 
@@ -858,6 +888,9 @@ msgstr "Do daty"
 
 msgid "По дням"
 msgstr "Według dni"
+
+msgid "По заказу уже подготовлено изменение. Проверьте его перед новым расчётом."
+msgstr "Zmiana tej rezerwacji jest już przygotowana. Sprawdź ją przed ponowną wyceną."
 
 msgid "По клиенту"
 msgstr "Według klienta"
@@ -925,6 +958,9 @@ msgstr "Ostatnie rezerwacje — daty i numery"
 msgid "Поставщик"
 msgstr "Dostawca"
 
+msgid "Предварительный расчёт"
+msgstr "Wstępna wycena"
+
 msgid "Предыдущие копии"
 msgstr "Poprzednie kopie"
 
@@ -955,6 +991,9 @@ msgstr "Sprawdź i przygotuj wiadomość"
 msgid "Проверка"
 msgstr "Sprawdzenie"
 
+msgid "Проверьте возраст и стаж водителей в карточке заказа."
+msgstr "Sprawdź wiek i staż kierowców w rezerwacji."
+
 msgid "Проверьте возраст и стаж водителей по условиям поставщика."
 msgstr "Sprawdź wiek i staż kierowców zgodnie z warunkami dostawcy."
 
@@ -966,6 +1005,9 @@ msgstr "Sprawdź ustawienia zgłoszeń klientów."
 
 msgid "Проверьте отправку письма поставщику"
 msgstr "Sprawdź wysyłkę wiadomości do dostawcy"
+
+msgid "Проверьте способ обслуживания в карточке заказа. В адресе указан аэропорт."
+msgstr "Sprawdź sposób obsługi w rezerwacji. Adres wskazuje lotnisko."
 
 msgid "Программа"
 msgstr "Program"
@@ -981,6 +1023,9 @@ msgstr "Wysyłka wiadomości roboczych jest wyłączona. Sprawdź ustawienia poc
 
 msgid "Рабочие заказы"
 msgstr "Bieżące rezerwacje"
+
+msgid "Разница"
+msgstr "Różnica"
 
 msgid "Рассчитать предложения фирм"
 msgstr "Oblicz oferty firm"
@@ -1036,8 +1081,14 @@ msgstr "Sezon według daty odbioru: zima — grudzień–luty, wiosna — marzec
 msgid "Синхронизация Excel"
 msgstr "Synchronizacja Excel"
 
+msgid "Сколько стоит изменить?"
+msgstr "Ile kosztuje zmiana?"
+
 msgid "Скопировать"
 msgstr "Kopiuj"
+
+msgid "Скопировать ответ клиенту"
+msgstr "Skopiuj odpowiedź dla klienta"
 
 msgid "Скопировать письмо"
 msgstr "Kopiuj wiadomość"
@@ -1192,6 +1243,9 @@ msgstr "Kwota brutto"
 msgid "Считаются даты в заказах, включая будущие операции."
 msgstr "Uwzględniane są daty w rezerwacjach, w tym przyszłe operacje."
 
+msgid "Текст выделен. Скопируйте его с клавиатуры."
+msgstr "Tekst zaznaczono. Skopiuj go za pomocą klawiatury."
+
 msgid "Текст письма"
 msgstr "Treść wiadomości"
 
@@ -1261,6 +1315,12 @@ msgstr "Warunki"
 msgid "Условия оферты изменились. Сверьте заявку с актуальной офертой."
 msgstr "Warunki oferty się zmieniły. Porównaj zgłoszenie z aktualną ofertą."
 
+msgid "Уточните город и способ выдачи и возврата в карточке заказа."
+msgstr "Sprawdź miasto oraz sposób odbioru i zwrotu w rezerwacji."
+
+msgid "Уточняется"
+msgstr "Do potwierdzenia"
+
 msgid "Учитывается дата из карточки заказа. Записи без выбранной даты не распределяются по годам."
 msgstr "Uwzględniana jest data z rezerwacji. Rekordy bez wybranej daty nie są przypisywane do lat."
 
@@ -1318,6 +1378,9 @@ msgstr "Czw"
 msgid "Что написал клиент"
 msgstr "Wiadomość klienta"
 
+msgid "Экономия"
+msgstr "Oszczędność"
+
 msgid "Эту версию оферты или выбранный вариант нужно проверить вручную."
 msgstr "Sprawdź ręcznie tę wersję oferty lub wybrany wariant."
 
@@ -1332,6 +1395,9 @@ msgstr "Język interfejsu"
 
 msgid "Язык клиента"
 msgstr "Język klienta"
+
+msgid "Язык ответа клиенту"
+msgstr "Język odpowiedzi dla klienta"
 
 msgid "Язык оферты"
 msgstr "Język oferty"

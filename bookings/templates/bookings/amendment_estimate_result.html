@@ -1,0 +1,35 @@
+{% load i18n %}
+{% if pending %}
+  <p class="estimate-error" role="status">{% translate "По заказу уже подготовлено изменение. Проверьте его перед новым расчётом." %}
+    <a href="{% url 'quotes:booking_amendment' booking.pk pending.pk %}">{% translate "Открыть изменение" %}</a>
+  </p>
+{% elif tariff_error %}
+  <p class="estimate-error" role="alert">{{ tariff_error }}</p>
+{% elif error_summary %}
+  <ul class="estimate-error" role="alert">{% for error in error_summary %}<li>{{ error }}</li>{% endfor %}</ul>
+{% elif result %}
+  <section class="estimate-box">
+    <h2>{% translate "Предварительный расчёт" %}</h2>
+    <dl class="estimate-prices">
+      <div><dt>{% translate "Новая сумма" %}</dt><dd>{{ result.total|floatformat:2 }} {{ result.currency }}</dd></div>
+      <div>
+        <dt>{% if difference_kind == 'increase' %}{% translate "Доплата" %}
+            {% elif difference_kind == 'saving' %}{% translate "Экономия" %}
+            {% else %}{% translate "Разница" %}{% endif %}</dt>
+        <dd>{% if difference != None %}{{ difference|floatformat:2 }} {{ result.currency }}{% else %}—{% endif %}</dd>
+      </div>
+      <div><dt>{% translate "Депозит" %}</dt><dd>{{ result.deposit_amount|floatformat:2 }} {{ result.deposit_currency }}</dd></div>
+    </dl>
+    <p>{% translate "Версия прайса" %} — {{ result.vehicle_rate.season.price_list.version }} · {{ result.days }} {% translate "дн." %}</p>
+    {% if reply %}
+      <label for="amendment-reply">{% translate "Ответ клиенту" %}</label>
+      <textarea id="amendment-reply" lang="{{ reply_language }}" dir="{% if reply_language == 'he' %}rtl{% else %}ltr{% endif %}" readonly>{{ reply }}</textarea>
+      <p class="estimate-actions">
+        <button class="primary-link" type="button" data-copy-amendment hidden>{% translate "Скопировать ответ клиенту" %}</button>
+        <span data-copy-status role="status"></span>
+      </p>
+    {% else %}
+      <p class="estimate-error">{% translate "Добавьте текст ответа для выбранного языка в шаблоне оферты." %}</p>
+    {% endif %}
+  </section>
+{% endif %}

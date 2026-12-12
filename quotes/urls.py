@@ -7,6 +7,7 @@ from bookings import workspace
 from bookings.customer_review import customer_review
 from bookings import manual
 from bookings import amendments
+from bookings.amendment_estimate import amendment_estimate
 from config.version import version_history
 from bookings.statistics import statistics
 from bookings.geography import geography
@@ -39,6 +40,7 @@ urlpatterns = [
     path("bookings/reviews/<uuid:pk>/", customer_review, name="customer_review"),
     path("bookings/new/", manual.new_booking, name="new_booking"),
     path("bookings/<int:pk>/edit/", amendments.edit_booking, name="edit_booking"),
+    path("bookings/<int:pk>/estimate/", amendment_estimate, name="booking_amendment_estimate"),
     path("bookings/<int:pk>/cancel/", amendments.cancel_booking, name="cancel_booking"),
     path("bookings/<int:pk>/amendments/<int:amendment_id>/", amendments.amendment_messages, name="booking_amendment"),
     path("bookings/<int:pk>/supplier-message/", workspace.supplier_message, name="supplier_message"),

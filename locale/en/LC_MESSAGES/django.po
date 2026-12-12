@@ -127,6 +127,9 @@ msgstr "Driver"
 msgid "Возврат"
 msgstr "Return"
 
+msgid "Возврат должен быть позже получения."
+msgstr "Return must be after pickup."
+
 msgid "Возвраты"
 msgstr "Returns"
 
@@ -331,6 +334,12 @@ msgstr "Add to offer"
 msgid "Добавить водителя"
 msgstr "Add driver"
 
+msgid "Добавьте текст ответа для выбранного языка в шаблоне оферты."
+msgstr "Add reply wording for this language in the offer template."
+
+msgid "Доплата"
+msgstr "Additional cost"
+
 msgid "Доплата за молодых/новых водителей не соответствует отмеченным водителям. Проверьте тариф и пересчитайте заказ перед отправкой."
 msgstr "The young/new driver fee does not match the selected drivers. Check the tariff and recalculate before sending."
 
@@ -490,6 +499,12 @@ msgstr "Supplier vehicle categories"
 msgid "Класс"
 msgstr "Class"
 
+msgid "Класс автомобиля"
+msgstr "Vehicle class"
+
+msgid "Класс в исходном заказе"
+msgstr "Class in the original booking"
+
 msgid "Классы автомобилей"
 msgstr "Vehicle classes"
 
@@ -622,6 +637,9 @@ msgstr "Not requested"
 msgid "Не сохранён заказ"
 msgstr "Reservation not saved"
 
+msgid "Не удалось обновить расчёт. Попробуйте ещё раз."
+msgstr "Could not update the price. Please try again."
+
 msgid "Не удалось подтвердить тариф или услуги. Проверьте расчёт в обычном оформлении."
 msgstr "Verify the tariff and services in the standard booking form."
 
@@ -733,6 +751,12 @@ msgstr "Leave blank for a direct customer."
 msgid "Остаток"
 msgstr "Outstanding"
 
+msgid "Ответ клиенту"
+msgstr "Reply to customer"
+
+msgid "Ответ скопирован."
+msgstr "Reply copied."
+
 msgid "Ответственный"
 msgstr "Responsible person"
 
@@ -759,6 +783,9 @@ msgstr "Open request"
 
 msgid "Открыть заявку клиента"
 msgstr "Open customer request"
+
+msgid "Открыть изменение"
+msgstr "Open amendment"
 
 msgid "Открыть обычное оформление"
 msgstr "Open standard booking form"
@@ -832,6 +859,9 @@ msgstr "Proceed to calculation"
 msgid "Пересчитать"
 msgstr "Recalculate"
 
+msgid "Пересчитываю стоимость…"
+msgstr "Updating the price…"
+
 msgid "Перешли в заказы"
 msgstr "Converted to reservations"
 
@@ -858,6 +888,9 @@ msgstr "Through date"
 
 msgid "По дням"
 msgstr "By day"
+
+msgid "По заказу уже подготовлено изменение. Проверьте его перед новым расчётом."
+msgstr "A change is already prepared for this booking. Review it before requesting a new estimate."
 
 msgid "По клиенту"
 msgstr "By customer"
@@ -925,6 +958,9 @@ msgstr "Recent bookings — dates and numbers"
 msgid "Поставщик"
 msgstr "Supplier"
 
+msgid "Предварительный расчёт"
+msgstr "Preliminary estimate"
+
 msgid "Предыдущие копии"
 msgstr "Previous copies"
 
@@ -955,6 +991,9 @@ msgstr "Check and prepare email"
 msgid "Проверка"
 msgstr "Review"
 
+msgid "Проверьте возраст и стаж водителей в карточке заказа."
+msgstr "Check driver age and licence experience in the booking."
+
 msgid "Проверьте возраст и стаж водителей по условиям поставщика."
 msgstr "Check driver age and licence experience against the supplier's terms."
 
@@ -966,6 +1005,9 @@ msgstr "Check the customer request settings."
 
 msgid "Проверьте отправку письма поставщику"
 msgstr "Check supplier email delivery"
+
+msgid "Проверьте способ обслуживания в карточке заказа. В адресе указан аэропорт."
+msgstr "Check the handover method in the booking. The address identifies an airport."
 
 msgid "Программа"
 msgstr "Application"
@@ -981,6 +1023,9 @@ msgstr "Check the email settings to enable sending."
 
 msgid "Рабочие заказы"
 msgstr "Current reservations"
+
+msgid "Разница"
+msgstr "Difference"
 
 msgid "Рассчитать предложения фирм"
 msgstr "Calculate supplier offers"
@@ -1036,8 +1081,14 @@ msgstr "Season follows the pick-up date: winter — December–February, spring 
 msgid "Синхронизация Excel"
 msgstr "Excel sync"
 
+msgid "Сколько стоит изменить?"
+msgstr "How much will the change cost?"
+
 msgid "Скопировать"
 msgstr "Copy"
+
+msgid "Скопировать ответ клиенту"
+msgstr "Copy customer reply"
 
 msgid "Скопировать письмо"
 msgstr "Copy email"
@@ -1192,6 +1243,9 @@ msgstr "Total including VAT"
 msgid "Считаются даты в заказах, включая будущие операции."
 msgstr "Based on reservation dates, including future operations."
 
+msgid "Текст выделен. Скопируйте его с клавиатуры."
+msgstr "Text selected. Copy it using your keyboard."
+
 msgid "Текст письма"
 msgstr "Email body"
 
@@ -1261,6 +1315,12 @@ msgstr "Conditions"
 msgid "Условия оферты изменились. Сверьте заявку с актуальной офертой."
 msgstr "The offer terms have changed. Compare the request with the current offer."
 
+msgid "Уточните город и способ выдачи и возврата в карточке заказа."
+msgstr "Check the pickup and return cities and methods in the booking."
+
+msgid "Уточняется"
+msgstr "To be confirmed"
+
 msgid "Учитывается дата из карточки заказа. Записи без выбранной даты не распределяются по годам."
 msgstr "The date stored in the booking is used. Records without that date are not assigned to a year."
 
@@ -1318,6 +1378,9 @@ msgstr "Thu"
 msgid "Что написал клиент"
 msgstr "Customer message"
 
+msgid "Экономия"
+msgstr "Saving"
+
 msgid "Эту версию оферты или выбранный вариант нужно проверить вручную."
 msgstr "Review this offer version or selected option manually."
 
@@ -1332,6 +1395,9 @@ msgstr "Interface language"
 
 msgid "Язык клиента"
 msgstr "Customer language"
+
+msgid "Язык ответа клиенту"
+msgstr "Customer reply language"
 
 msgid "Язык оферты"
 msgstr "Offer language"

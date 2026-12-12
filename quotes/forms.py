@@ -14,6 +14,24 @@ QUOTE_STATUS_LABELS = {
 }
 
 
+def offered_vehicle_groups(*, price_list_id=None):
+    """Active groups with a usable rate, including groups sharing another rate."""
+    rate = {
+        'is_active': True,
+        'season__is_active': True,
+        'day_range__is_active': True,
+    }
+    if price_list_id is None:
+        rate['season__price_list__status'] = 'ACTIVE'
+    else:
+        rate['season__price_list_id'] = price_list_id
+    own = Q(**{f'rates__{key}': value for key, value in rate.items()})
+    shared = Q(**{f'rate_source_group__rates__{key}': value for key, value in rate.items()})
+    return VehicleGroup.objects.filter(
+        own | shared, is_active=True, show_in_offers=True, supplier__status=Supplier.Status.ACTIVE,
+    ).distinct()
+
+
 class QuoteListFilterForm(forms.Form):
     q = forms.CharField(label=_("Поиск"), required=False, max_length=200,
                         widget=forms.TextInput(attrs={"placeholder": "Номер, клиент, email или телефон"}))
@@ -258,17 +276,11 @@ class FirstInquiryForm(forms.Form):
         self.fields["vehicle_classes"].queryset = VehicleComparisonClass.objects.filter(
             is_active=True
         ).order_by("display_order", "name")
-        priced_groups = Q(rates__is_active=True, rates__season__is_active=True,
-                          rates__season__price_list__status="ACTIVE", rates__day_range__is_active=True)
-        shared_priced_groups = Q(rate_source_group__rates__is_active=True,
-                                 rate_source_group__rates__season__is_active=True,
-                                 rate_source_group__rates__season__price_list__status="ACTIVE",
-                                 rate_source_group__rates__day_range__is_active=True)
-        self.fields["vehicle_groups"].queryset = VehicleGroup.objects.filter(
-            Q(is_active=True, show_in_offers=True, supplier__status=Supplier.Status.ACTIVE) & (priced_groups | shared_priced_groups)
-        ).select_related("supplier").prefetch_related("comparison_classes").order_by(
+        self.fields["vehicle_groups"].queryset = offered_vehicle_groups().select_related(
+            "supplier"
+        ).prefetch_related("comparison_classes").order_by(
             "supplier__supplier_name", "display_order", "group_name"
-        ).distinct()
+        )
         section_labels = dict(VEHICLE_GROUP_SECTIONS)
         grouped_choices = {code: [] for code, _label in VEHICLE_GROUP_SECTIONS}
         self.fields["vehicle_groups"].widget.suppliers_by_group = {}

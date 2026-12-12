@@ -19,12 +19,24 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
 from config.email_addresses import parse_email_addresses
+from quotes.forms import offered_vehicle_groups
+from quotes.models import Quote
+from suppliers.models import VehicleGroup
 from .attention import visible_bookings
 from .manual import ManualBookingForm, clone_initial
 from .message_content import booking_price_error
 from .supplier_format import render_supplier_booking, new_booking_html
 from .models import Booking, BookingAmendment, BookingHistoryEvent, SupplierEmailDelivery
 from .quote_conversion import calculate, create_draft, fingerprint, review_snapshot
+from .tariff_protection import protected_booking_tariff
+
+
+def amendment_vehicle_groups(booking, price_list_id):
+    offered = offered_vehicle_groups(price_list_id=price_list_id)
+    return VehicleGroup.objects.filter(
+        Q(pk__in=offered.values('pk')) | Q(pk=booking.vehicle_group_id),
+        supplier_id=booking.supplier_id,
+    ).select_related('supplier').order_by('display_order', 'group_name', 'pk')
 
 
 class AmendmentForm(ManualBookingForm):
@@ -41,6 +53,16 @@ class AmendmentForm(ManualBookingForm):
                 field = self.fields[name]
                 field.queryset = field.queryset.model.objects.filter(
                     Q(pk__in=field.queryset.values('pk')) | Q(pk=current_id))
+            try:
+                price_list_id = protected_booking_tariff(booking, booking.supplier)
+            except forms.ValidationError:
+                price_list_id = None  # The price check reports this for the selected supplier.
+            if price_list_id:
+                field = self.fields['vehicle_group']
+                protected_groups = amendment_vehicle_groups(booking, price_list_id)
+                field.queryset = VehicleGroup.objects.filter(
+                    Q(pk__in=field.queryset.values('pk')) | Q(pk__in=protected_groups.values('pk'))
+                )
 
 
 def current_snapshot(booking):
@@ -65,6 +87,22 @@ def initial_data(booking):
     if not booking.drivers.exists():
         initial['driver_1_name'] = booking.customer_name_snapshot
     return initial
+
+
+def pending_amendment(booking):
+    return next((amendment for amendment in booking.amendments.order_by('-pk')
+                 if any(item['status'] not in ('SENT', 'MANUAL') for item in amendment.messages)), None)
+
+
+def calculate_amendment(booking, data):
+    quote = Quote(quote_number=booking.booking_number, sub_agent=booking.sub_agent)
+    quote.protected_price_list_id = protected_booking_tariff(booking, data['vehicle_group'].supplier)
+    option = SimpleNamespace(pk=None, quote=quote, total_price_gross=booking.total_price_gross,
+                             currency=booking.currency)
+    result = calculate(option, data)
+    if result['deposit_amount'] is None:
+        raise forms.ValidationError('Не указан депозит выбранной группы. Заполните его в справочнике перед изменением заказа.')
+    return option, result
 
 
 def order_body(booking, *, kind='UPDATE'):
@@ -153,7 +191,7 @@ def prepare_amendment(booking, data, result, snapshot, user, pending=None):
 @transaction.atomic
 def edit_booking(request, pk):
     booking = get_object_or_404(visible_bookings(request.user).select_for_update(), pk=pk)
-    pending = next((a for a in booking.amendments.order_by('-pk') if any(m['status'] not in ('SENT', 'MANUAL') for m in a.messages)), None)
+    pending = pending_amendment(booking)
     if pending and any(m['status'] != 'DRAFT' for m in pending.messages):
         return redirect('quotes:booking_amendment', pk=pk, amendment_id=pending.pk)
     form = AmendmentForm(request.POST or None, initial=initial_data(booking), booking=booking)
@@ -164,15 +202,8 @@ def edit_booking(request, pk):
     result = token = None
     if request.method == 'POST' and form.is_valid():
         data = form.cleaned_data
-        from quotes.models import Quote
-        option = SimpleNamespace(pk=None, quote=Quote(quote_number=booking.booking_number,
-            sub_agent=booking.sub_agent), total_price_gross=booking.total_price_gross, currency=booking.currency)
         try:
-            from .tariff_protection import protected_booking_tariff
-            option.quote.protected_price_list_id = protected_booking_tariff(booking, data['vehicle_group'].supplier)
-            result = calculate(option, data)
-            if result['deposit_amount'] is None:
-                raise forms.ValidationError('Не указан депозит выбранной группы. Заполните его в справочнике перед изменением заказа.')
+            option, result = calculate_amendment(booking, data)
             snapshot = review_snapshot(option, data, result)
             stamp = {'user': request.user.pk, 'booking': pk, 'baseline': baseline, 'result': fingerprint(snapshot)}
             if request.POST.get('action') == 'create':
