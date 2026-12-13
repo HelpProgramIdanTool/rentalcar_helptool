@@ -4,7 +4,10 @@
 {% endif %}{{ block.content }}
 {% if block.article_links %}{% include "quotes/offer_article_links.txt" %}{% endif %}
 
-{% endfor %}{% if value_first %}{% if service_value %}{{ service_value.title }}
+{% endfor %}{% if early_email_reply %}{{ customer_booking.intro_review_title }}
+{{ customer_booking.intro_review_text }}
+
+{% endif %}{% if value_first %}{% if service_value %}{{ service_value.title }}
 {% for item in service_value.items %}• {{ item }}
 {% endfor %}
 {% endif %}{% else %}{% include "quotes/offer_booking_guide.txt" %}{% endif %}{% if is_english %}Offer{% elif is_localized %}{{ offer_labels.offer }}{% else %}הצעה{% endif %} {{ quote.quote_number }}

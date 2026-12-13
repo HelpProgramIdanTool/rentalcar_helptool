@@ -118,7 +118,8 @@ class OfferStoryFlowTests(TestCase):
         self.assertTrue(context['customer_booking'])
         self.assertEqual([block.block_key for block in context['introduction_blocks']],['GREETING'])
         self.assertTrue({'IMPORTANT','CROSS_BORDER','DRIVING_DOCUMENTS'}.issubset({block.block_key for block in context['blocks']}))
-        self.assertFalse({'ORDER_DETAILS','BOOKING_PROCESS'} & {block.block_key for block in context['blocks']})
+        self.assertEqual(context['blocks'][0].block_key, 'ORDER_DETAILS')
+        self.assertNotIn('BOOKING_PROCESS', {block.block_key for block in context['blocks']})
         for name in ('quotes/quote_preview.html','quotes/quote_email.txt'):
             result=render_to_string(name,context)
             self.assertIn('TEST DATABASE TITLE',result)

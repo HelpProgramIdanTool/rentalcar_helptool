@@ -109,30 +109,51 @@ def records(request):
 
 @partner_only
 @require_POST
-@transaction.atomic
 def workspace_action(request):
     from . import live_workspace as live
-    from smtplib import SMTPException
     if len(request.body)>40000:return JsonResponse({'error':'הבקשה גדולה מדי.'},status=400)
     try:
         data=json.loads(request.body)
         if not isinstance(data,dict):raise ValueError()
     except (ValueError,UnicodeDecodeError):return JsonResponse({'error':'נתונים לא תקינים.'},status=400)
     action=data.get('action')
-    if action in ('calculate','save','manual'):
+    if action == 'manual':
+        trip = data.get('trip', {})
+        if not isinstance(trip, dict):
+            return JsonResponse({'error': 'נתוני נסיעה לא תקינים.'}, status=400)
+        form = WorkspaceTripForm(trip)
+        if form.is_valid():
+            trip = serialise_trip(form.cleaned_data, request.partner)
+        message = str(data.get('message', '')).strip()[:3000]
+        if not message:
+            return JsonResponse({'error': 'נא לכתוב מה צריך לבדוק.'}, status=400)
+        try:
+            record, created = live.submit_manual_request(
+                request.partner, request.user, trip, message, data.get('submission_id'),
+            )
+        except ValidationError as error:
+            return JsonResponse({'error': ' '.join(error.messages)}, status=400)
+        if record.is_test:
+            note = 'הפנייה נשמרה בחשבון הבדיקה.'
+        elif record.details.get('mail_sent'):
+            note = 'הפנייה נשלחה לעידן.' if created else 'הפנייה כבר נשלחה לעידן.'
+        elif record.details.get('notification_state') == 'SENDING':
+            note = 'הפנייה נשמרה והמייל בטיפול.'
+        else:
+            note = 'הפנייה נשמרה אך מסירת המייל טרם אושרה. אפשר לפנות לעידן ישירות.'
+        return JsonResponse({'record': record_json(record), 'duplicate': not created, 'message': note})
+    return _workspace_action(request, data, action)
+
+
+@transaction.atomic
+def _workspace_action(request, data, action):
+    from . import live_workspace as live
+    from smtplib import SMTPException
+    if action in ('calculate','save'):
         if not isinstance(data.get('trip',{}),dict):return JsonResponse({'error':'נתוני נסיעה לא תקינים.'},status=400)
         form=WorkspaceTripForm(data.get('trip',{}))
-        if action!='manual' and not form.is_valid():return JsonResponse({'errors':form.errors.get_json_data()},status=400)
-        trip=serialise_trip(form.cleaned_data,request.partner) if form.is_valid() else data.get('trip',{})
-        if action=='manual':
-            message=str(data.get('message','')).strip()[:3000]
-            if not message:return JsonResponse({'error':'נא לכתוב מה צריך לבדוק.'},status=400)
-            r=PartnerWorkspaceRecord.objects.create(partner=request.partner,kind='MANUAL',status='MANUAL',
-                trip=trip,details={'message':message,'mail_sent':False},created_by=request.user,is_test=request.partner.is_test)
-            if not r.is_test:
-                try:live.notify_owner(r)
-                except (SMTPException,OSError,ValidationError):return JsonResponse({'record':record_json(r),'message':'הבקשה נשמרה אך המייל לא אושר. יש לפנות לעידן ישירות.'})
-            return JsonResponse({'record':record_json(r)})
+        if not form.is_valid():return JsonResponse({'errors':form.errors.get_json_data()},status=400)
+        trip=serialise_trip(form.cleaned_data,request.partner)
         try:options,revision=workspace_options(trip)
         except ValidationError as e:return JsonResponse({'error':e.messages[0]},status=400)
         if action=='calculate':

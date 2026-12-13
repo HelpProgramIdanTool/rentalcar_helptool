@@ -36,6 +36,17 @@ def readable_terms(content):
             if part.strip()]
 
 
+def apply_order_details(block, presentation, language):
+    """Use the current checklist for saved offers that carry an older default."""
+    stored = [block.title, block.content.replace('\r\n', '\n').strip()]
+    if stored not in presentation.get('previous_order_details', []):
+        return
+    template = QuoteTemplate.objects.filter(language=language, is_active=True).first()
+    current = template.blocks.filter(block_key='ORDER_DETAILS', is_active=True).first() if template else None
+    if current and current.content:
+        block.title, block.content = current.title, current.content
+
+
 def apply_offer_reading_guidance(block, presentation):
     """Add the template's current guidance without rewriting a saved offer."""
     sections = presentation.get('offer_reading_guidance')

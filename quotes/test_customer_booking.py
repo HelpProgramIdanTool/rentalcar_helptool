@@ -1119,15 +1119,82 @@ class CustomerBookingTests(TestCase):
         self.client.force_login(self.user)
         self.assertRedirects(self.client.get(self.url),reverse('quotes:booking_detail',args=[booking.pk]),fetch_redirect_response=False)
 
-    def test_email_context_has_per_option_link_and_one_explanation(self):
+    def test_email_has_online_button_and_checklist_with_early_reply_instructions(self):
         from .views import _quote_preview_context
         from django.template.loader import render_to_string
         self.link.delete()
-        context=_quote_preview_context(self.quote,is_email=True)
-        html=render_to_string('quotes/quote_preview.html',context)
-        self.assertIn('/customer-booking/',html)
-        self.assertEqual(html.count(self.cfg.wording['English']['intro']),1)
-        self.assertFalse(any(b.block_key in ('ORDER_DETAILS','BOOKING_PROCESS') for b in context['blocks']))
+        for language in ('English', 'Hebrew'):
+            with self.subTest(language=language):
+                self.quote.language = language
+                self.quote.save(update_fields=['language'])
+                context = _quote_preview_context(self.quote, is_email=True)
+                html = render_to_string('quotes/quote_preview.html', context)
+                plain = render_to_string('quotes/quote_email.txt', context)
+                labels = self.cfg.wording[language]
+                self.assertIn('/customer-booking/', html)
+                self.assertEqual(html.count(labels['intro']), 1)
+                self.assertNotIn('BOOKING_PROCESS', {block.block_key for block in context['blocks']})
+                details = next(block for block in context['blocks'] if block.block_key == 'ORDER_DETAILS')
+                self.assertIn('class="card order-details"', html)
+                self.assertIn('background:#ffdf70', html)
+                self.assertIn(details.title, html)
+                self.assertIn(details.title, plain)
+                self.assertLess(html.index('class="booking-reply-note"'), html.index('class="customer-booking-button"'))
+                self.assertLess(html.index('class="customer-booking-button"'), html.index('class="card order-details"'))
+                for output in (html, plain):
+                    self.assertEqual(output.count(labels['intro_review_text']), 1)
+                    self.assertLess(output.index(labels['intro_review_text']), output.index(details.title))
+
+    def test_saved_legacy_checklist_reads_the_current_template_and_keeps_link_valid(self):
+        from .customer_booking import baseline
+        from .models import QuoteTemplate
+        from .views import _quote_preview_context
+        self.link.delete()
+        _quote_preview_context(self.quote, is_email=True)
+        template = QuoteTemplate.objects.get(language='English', is_active=True)
+        archived_title, archived_content = template.presentation['previous_order_details'][0]
+        stored = self.quote.document_blocks.get(block_key='ORDER_DETAILS')
+        stored.title, stored.content = archived_title, archived_content
+        stored.save(update_fields=['title', 'content'])
+        current = template.blocks.get(block_key='ORDER_DETAILS')
+        current.title, current.content = 'TEST CHECKLIST TITLE', 'TEST CHECKLIST FROM TEMPLATE'
+        current.save(update_fields=['title', 'content'])
+        self.quote.customer_booking_links.all().delete()
+        link = prepare_offer(self.quote, [self.option])
+        self.assertTrue(link)
+        saved_link = self.quote.customer_booking_links.get()
+        saved_baseline = baseline(self.quote)
+        context = _quote_preview_context(self.quote, is_email=True)
+        details = next(block for block in context['blocks'] if block.block_key == 'ORDER_DETAILS')
+        self.assertEqual((details.title, details.content), (current.title, current.content))
+        stored.refresh_from_db()
+        self.assertEqual((stored.title, stored.content), (archived_title, archived_content))
+        saved_link.refresh_from_db()
+        self.assertFalse(saved_link.revoked)
+        self.assertEqual(baseline(self.quote), saved_baseline)
+
+    def test_checklist_update_preserves_custom_settings_and_quote_text(self):
+        from importlib import import_module
+        from django.apps import apps
+        from .models import QuoteTemplate
+        from .views import _quote_preview_context
+        self.link.delete()
+        _quote_preview_context(self.quote, is_email=True)
+        template = QuoteTemplate.objects.get(language='English', is_active=True).blocks.get(block_key='ORDER_DETAILS')
+        template.content = 'TEST CUSTOM CHECKLIST TEMPLATE'
+        template.save(update_fields=['content'])
+        saved = self.quote.document_blocks.get(block_key='ORDER_DETAILS')
+        saved.content = 'TEST CUSTOM CHECKLIST ON OFFER'
+        saved.save(update_fields=['content'])
+        self.cfg.wording['English']['intro_review_text'] = 'TEST CUSTOM REPLY'
+        self.cfg.save(update_fields=['wording'])
+        import_module('quotes.migrations.0054_offer_order_details').update_order_details(apps, None)
+        context = _quote_preview_context(self.quote, is_email=True)
+        details = next(block for block in context['blocks'] if block.block_key == 'ORDER_DETAILS')
+        template.refresh_from_db()
+        self.assertEqual(template.content, 'TEST CUSTOM CHECKLIST TEMPLATE')
+        self.assertEqual(details.content, 'TEST CUSTOM CHECKLIST ON OFFER')
+        self.assertEqual(context['customer_booking']['intro_review_text'], 'TEST CUSTOM REPLY')
 
     def test_prominent_offer_button_uses_editable_label_and_explains_next_step(self):
         import os

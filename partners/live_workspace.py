@@ -1,14 +1,61 @@
 """Working partner actions. Uses the operator's quote and booking formats."""
+from datetime import timedelta
 from decimal import Decimal
-from uuid import uuid4
+from smtplib import SMTPException
+from uuid import UUID, uuid4
 from django.core.exceptions import ValidationError
 from django.core.mail import EmailMultiAlternatives
 from django.core.validators import validate_email
+from django.db import transaction
 from django.template.loader import render_to_string
 from django.utils import timezone
 from django.utils.html import strip_tags
 from config.email_addresses import parse_email_addresses
-from .models import PortalConfiguration
+from .models import PartnerAccess, PortalConfiguration
+
+
+MANUAL_REPEAT_WINDOW = timedelta(minutes=5)
+
+
+@transaction.atomic
+def claim_manual_request(partner, user, trip, message, submission_id):
+    """Serialize submissions from this partner before recording the mail attempt."""
+    partner = PartnerAccess.objects.select_for_update().get(pk=partner.pk)
+    if not partner.is_active:
+        raise ValidationError('הגישה לקבינט אינה פעילה.')
+    requests = partner.workspace_records.filter(kind='MANUAL', is_test=partner.is_test)
+    if submission_id:
+        prior = requests.filter(details__submission_id=submission_id).first()
+        if prior:
+            if prior.trip != trip or prior.details.get('message') != message:
+                raise ValidationError('פרטי הבקשה השתנו. שלחו את הבקשה המעודכנת שוב.')
+            return prior, False
+    # Also handle browsers still running the older workspace and restored forms.
+    recent = requests.filter(details__message=message, created_at__gte=timezone.now() - MANUAL_REPEAT_WINDOW)
+    for prior in recent:
+        if prior.trip == trip:
+            return prior, False
+    return partner.workspace_records.create(
+        kind='MANUAL', status='MANUAL', trip=trip, created_by=user, is_test=partner.is_test,
+        details={'message': message, 'submission_id': submission_id, 'mail_sent': False,
+                 'notification_state': 'NOT_REQUIRED' if partner.is_test else 'SENDING'},
+    ), True
+
+
+def submit_manual_request(partner, user, trip, message, token):
+    try:
+        submission_id = str(UUID(str(token))) if token else ''
+    except ValueError as error:
+        raise ValidationError('מספר הבקשה אינו תקין. רעננו את העמוד ונסו שוב.') from error
+    record, created = claim_manual_request(partner, user, trip, message, submission_id)
+    # The record is already committed. A repeat can return it even during SMTP.
+    if created and not record.is_test:
+        try:
+            notify_owner(record)
+        except (SMTPException, OSError, ValidationError):
+            record.details = {**record.details, 'notification_state': 'UNCONFIRMED'}
+            record.save(update_fields=['details', 'updated_at'])
+    return record, created
 
 
 def owner_copy():
@@ -81,6 +128,8 @@ def notify_owner(record):
     if EmailMultiAlternatives(subject=subject(record,kind),body='\n'.join(lines),to=[copy],reply_to=[record.partner.email]).send()!=1:
         raise OSError('Mail not accepted')
     record.details={**record.details,'mail_sent':True}
+    if record.kind == 'MANUAL':
+        record.details['notification_state'] = 'SENT'
     record.save(update_fields=['details','updated_at'])
 
 

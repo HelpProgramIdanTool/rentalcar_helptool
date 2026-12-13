@@ -1,11 +1,14 @@
 import io
 import json
+from datetime import timedelta
 from decimal import Decimal
 from unittest.mock import patch
+from uuid import uuid4
 from django.core import mail
 from django.core.management import call_command
 from django.test import TestCase, SimpleTestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from . import test_server_workspace as server_fixtures
 from .models import PartnerAccess, PartnerWorkspaceRecord, PortalConfiguration
 
@@ -30,6 +33,59 @@ class LiveWorkspaceTests(TestCase):
     def order(self,quote):
         return self.action(action='order',id=quote['id'],option=str(self.group.pk),details={
             'driver_name':'TEST DRIVER','phone':'0000','email':'driver@example.invalid'})
+
+    def test_repeated_manual_posts_with_or_without_a_token_send_one_email(self):
+        request = {'action': 'manual', 'trip': self.trip_data(), 'message': 'TEST MANUAL REQUEST'}
+        token = str(uuid4())
+        saved = self.action(**request, submission_id=token).json()
+        self.assertFalse(saved['duplicate'])
+        for retry_token in [token, '', str(uuid4()), '', token, str(uuid4())]:
+            response = self.action(**request, submission_id=retry_token)
+            self.assertEqual(response.status_code, 200)
+            repeat = response.json()
+            self.assertTrue(repeat['duplicate'])
+            self.assertEqual(repeat['record']['number'], saved['record']['number'])
+        self.assertEqual(PartnerWorkspaceRecord.objects.filter(kind='MANUAL').count(), 1)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn(saved['record']['number'], mail.outbox[0].subject)
+        self.assertEqual(mail.outbox[0].to, ['owner@example.invalid'])
+
+    def test_same_token_survives_the_repeat_window_but_cannot_change_the_request(self):
+        token = str(uuid4())
+        request = {'action': 'manual', 'trip': self.trip_data(), 'submission_id': token}
+        first = self.action(**request, message='TEST REQUEST ONE').json()['record']
+        PartnerWorkspaceRecord.objects.filter(pk=first['id']).update(created_at=timezone.now() - timedelta(minutes=6))
+        repeat = self.action(**request, message='TEST REQUEST ONE').json()
+        self.assertEqual(repeat['record']['id'], first['id'])
+        self.assertEqual(self.action(**request, message='TEST REQUEST TWO').status_code, 400)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_new_manual_request_can_be_sent_and_partner_requests_are_independent(self):
+        base = {'action': 'manual', 'trip': self.trip_data()}
+        self.action(**base, message='TEST REQUEST ONE')
+        second = self.action(**base, message='TEST REQUEST TWO').json()
+        self.assertFalse(second['duplicate'])
+        self.other.is_test = False
+        self.other.save(update_fields=['is_test'])
+        self.client.force_login(self.other_user)
+        other = self.action(**base, message='TEST REQUEST TWO').json()
+        self.assertFalse(other['duplicate'])
+        self.assertEqual(PartnerWorkspaceRecord.objects.filter(kind='MANUAL').count(), 3)
+        self.assertEqual(len(mail.outbox), 3)
+
+    def test_manual_email_failure_keeps_the_request_and_does_not_repeat_the_attempt(self):
+        request = {'action': 'manual', 'trip': self.trip_data(), 'message': 'TEST REQUEST'}
+        with patch('partners.live_workspace.EmailMultiAlternatives.send', side_effect=OSError('TEST MAIL ERROR')) as send:
+            response = self.action(**request)
+            self.assertEqual(response.status_code, 200)
+            record_id = response.json()['record']['id']
+            repeat = self.action(**request).json()
+            self.assertEqual(repeat['record']['id'], record_id)
+            self.assertTrue(repeat['duplicate'])
+        send.assert_called_once()
+        record = PartnerWorkspaceRecord.objects.get(pk=record_id)
+        self.assertEqual(record.details['notification_state'], 'UNCONFIRMED')
+        self.assertFalse(record.details['mail_sent'])
 
     def test_live_quote_persists_and_sends_only_on_explicit_action_with_owner_copy(self):
         quote=self.quote()

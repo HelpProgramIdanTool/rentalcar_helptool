@@ -29,7 +29,7 @@ from .email_tools import load_email_template, seat_guides, child_seat_text
 from .email_forms import EmailSubjectForm, BlockFormSet, OptionFormSet
 from .email_content import REQUIRED_BLOCKS
 from .localization import (
-    apply_offer_reading_guidance, offer_subject, prepare_calculation_display,
+    apply_offer_reading_guidance, apply_order_details, offer_subject, prepare_calculation_display,
     presentation_for, readable_terms, signature_display, translate_text,
 )
 from .airport_pickup import airport_service_messages
@@ -638,6 +638,8 @@ def _quote_preview_context(quote, *, is_email=False):
                 option.calculation_snapshot[key] = translate_text(option.calculation_snapshot.get(key, ""), presentation)
     blocks = quote.document_blocks.filter(Q(is_enabled=True) | Q(block_key__in=REQUIRED_BLOCKS)).exclude(content="")
     for block in blocks:
+        if block.block_key == 'ORDER_DETAILS':
+            apply_order_details(block, presentation, quote.language)
         if quote.rental_country == 'PL':
             apply_offer_reading_guidance(block, presentation)
         block.title = localize_country_text(block.title, quote, country=country)
@@ -680,11 +682,13 @@ def _quote_preview_context(quote, *, is_email=False):
     from .customer_booking import prepare_offer
     customer_booking = prepare_offer(quote, options, presentation=presentation)
     if customer_booking:
-        blocks = [block for block in blocks if block.block_key not in {'ORDER_DETAILS', 'BOOKING_PROCESS'}]
+        blocks = [block for block in blocks if block.block_key != 'BOOKING_PROCESS']
     return {
         'value_first': value_first,
         'service_value': presentation.get('service_value') if value_first else None,
         'customer_booking': customer_booking,
+        'early_email_reply': bool(customer_booking and customer_booking.get('intro_review_text')
+                                  and any(block.block_key == 'ORDER_DETAILS' for block in blocks)),
         "company_comparison": None if quote.local_rental_branch_id else offer_company_comparison(options, quote.language),
         "quote": quote, "options": options, "blocks": blocks,
         "rental_country_name": country.localized_names.get(quote.language, country.name) if country and quote.rental_country != 'PL' else '',
