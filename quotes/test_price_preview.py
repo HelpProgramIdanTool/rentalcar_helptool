@@ -261,6 +261,7 @@ class PricePreviewTests(TestCase):
     def test_polish_offer_has_polish_content_and_no_hebrew_fallback(self):
         import re
         from .localization import offer_subject
+        from .models import QuoteTemplate
         self.quote.language = 'Polish'
         self.quote.return_address = 'כתובת המלון שלכם'
         self.quote.save()
@@ -268,12 +269,15 @@ class PricePreviewTests(TestCase):
         self.supplier.save()
         self.group.fuel_type_note = 'היברידי'
         self.group.save()
+        checklist = QuoteTemplate.objects.get(language='Polish', is_active=True).blocks.get(block_key='ORDER_DETAILS')
+        checklist.title = 'TEST POLISH BOOKING CHECKLIST'
+        checklist.save(update_fields=['title'])
         QuoteOption.objects.create(quote=self.quote, supplier=self.supplier, vehicle_group=self.group,
             comparison_class=self.comparison, total_price_gross=428, supplier_name_snapshot='TEST-SUPPLIER')
         context = _quote_preview_context(self.quote, is_email=True)
         for template in ('quotes/quote_preview.html', 'quotes/quote_email.txt'):
             output = render_to_string(template, context)
-            self.assertIn('Dane potrzebne do rezerwacji', output)
+            self.assertIn(checklist.title, output)
             self.assertIn('Gwarancja: samochód nie starszy niż 2 lata', output)
             self.assertIn('Adres Państwa hotelu', output)
             self.assertIn('Hybryda', output)

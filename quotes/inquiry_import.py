@@ -2,7 +2,7 @@
 import html
 import json
 import re
-from .airport_location import is_airport_location
+from .airport_location import is_accommodation_location, is_airport_location
 from datetime import date, datetime
 
 from django.contrib.auth.decorators import login_required
@@ -112,7 +112,7 @@ def _parse_customer_email(text, raw):
                 warnings.append(f"Проверьте время {description}: {time_match.group(0)}.")
         if is_airport_location(segment):
             data[f"{side}_service"] = "AIRPORT"
-        elif "מלון" in segment:
+        elif is_accommodation_location(segment):
             data[f"{side}_service"] = "ADDRESS"
             warnings.append(f"Уточните название и точный адрес отеля для {description}.")
         elif "סניף" in segment:
@@ -165,7 +165,7 @@ def _parse_other_site(text, raw, city_names=None):
         parts = fields.get(date_key, '').split()
         place = fields.get(place_key, '')
         city = place.split(',', 1)[0].strip()
-        service = 'שדה תעופה' if re.search(r'\bairport\b', place, re.I) else place
+        service = 'שדה תעופה' if is_airport_location(place) else place
         normalized.extend([heading + ':', 'עיר: ' + city, 'מקום: ' + service,
                            'תאריך: ' + (parts[0] if parts else ''),
                            'שעה: ' + (parts[1] if len(parts) > 1 else '')])
@@ -240,16 +240,17 @@ def _parse_inquiry(raw, city_names=None):
         else:
             data[f"{side}_city"] = mapped_city
         place = sections.get((side, "מקום"), "")
+        accommodation = is_accommodation_location(place)
         if is_airport_location(place):
             data[f"{side}_service"] = "AIRPORT"
-        elif "מלון" in place or "כתובת" in place:
+        elif accommodation or "כתובת" in place:
             data[f"{side}_service"] = "ADDRESS"
         else:
             data[f"{side}_service"] = {"סניף": "CITY_BRANCH", "סניף בעיר": "CITY_BRANCH"}.get(place, "")
         data[f"{side}_address"] = (
             place if data[f"{side}_service"] == "ADDRESS" and place not in {"מלון", "כתובת"} else ""
         )
-        if "מלון" in place:
+        if accommodation:
             warnings.append("Уточните название и точный адрес отеля перед отправкой предложения.")
         date = sections.get((side, "תאריך"), "")
         parsed_date = ""

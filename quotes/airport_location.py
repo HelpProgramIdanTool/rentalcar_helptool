@@ -6,13 +6,19 @@ AIRPORT_WORDS = re.compile(
     r'\bairport\b|\blotnisko\b|\bport\s+lotniczy\b|аэропорт|שדה\s*(?:ה)?תעופה|נמל\s*(?:ה)?תעופה',
     re.IGNORECASE,
 )
+ACCOMMODATION_WORDS = re.compile(
+    r'\b(?:hotels?|motels?|hostels?|inns?|resorts?|guest[\s-]*houses?|apartments?|pensjonat)\b'
+    r'|отел|гостиниц|מלון',
+    re.IGNORECASE,
+)
+
+
+def is_accommodation_location(value):
+    return bool(ACCOMMODATION_WORDS.search(value or ''))
 
 
 def is_airport_location(value):
-    text = (value or '').strip().casefold()
-    if re.search(r'\b(?:hotel|motel|hostel|apartments?)\b|отел|гостиниц|מלון', text):
-        return False
-    return bool(AIRPORT_WORDS.search(text))
+    return bool(AIRPORT_WORDS.search(value or '')) and not is_accommodation_location(value)
 
 
 def airport_service_conflicts(data):

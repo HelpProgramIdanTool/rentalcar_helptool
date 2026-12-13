@@ -1,4 +1,6 @@
+from datetime import date
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase
@@ -188,7 +190,9 @@ class ParserTests(SimpleTestCase):
     def test_free_hebrew_message_fills_certain_details_and_keeps_alternative(self):
         raw = ('התאריכים שלנו הם נחיתה ב11 לדצמבר, 09:00 (נרצה לאסוף רכב מהשדה),\n'
                'והחזרה אם אפשר בעיר קרקוב ב15/12 אחהצ-ערב, או ב16/12 ב7 בבוקר בשדה.')
-        data, requirements, warnings = parse_inquiry(raw)
+        with patch('quotes.inquiry_import.date', wraps=date) as calendar:
+            calendar.today.return_value = date(2026, 12, 10)
+            data, requirements, warnings = parse_inquiry(raw)
         self.assertEqual(data["pickup_date"], "11-12-2026")
         self.assertEqual(data["pickup_time"], "09:00")
         self.assertEqual(data["pickup_city"], "Kraków")
