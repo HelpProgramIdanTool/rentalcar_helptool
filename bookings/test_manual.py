@@ -68,6 +68,19 @@ class ManualBookingTests(TestCase):
         self.assertEqual(response.context['form']['customer_name'].value(),'TEST-ENTERED-NAME')
         self.assertNotIn('customer_name',response.context['form'].errors)
 
+    def test_return_calendar_is_present_and_same_day_requires_a_later_time(self):
+        page = self.client.get(self.url)
+        self.assertContains(page, 'id="id_pickup_date_calendar"')
+        self.assertContains(page, 'id="id_return_date_calendar"')
+        self.assertContains(page, 'booking_dates.js')
+        for date, time in (("2026-09-30", "11:00"), ("2026-10-01", "09:00")):
+            response = self.client.post(self.url, {**self.data, "return_date": date, "return_time": time})
+            self.assertIn("return_date", response.context["form"].errors)
+            self.assertIsNone(response.context["review_token"])
+        data, reviewed = self.review(return_date="2026-10-01", return_time="11:00")
+        self.confirm(data, reviewed)
+        self.assertEqual(Booking.objects.get().rental_days, 1)
+
     def setUp(self):
         # Reuse invented tariff data, then remove the offer entirely.
         conversion_test_data.QuoteConversionTests.setUp(self)
