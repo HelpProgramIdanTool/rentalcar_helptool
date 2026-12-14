@@ -13,6 +13,7 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_http_methods
 from django.views.decorators.cache import never_cache
 
@@ -21,23 +22,42 @@ from config.email_addresses import parse_email_addresses
 from .models import Booking, BookingHistoryEvent, BookingVoucher, SupplierEmailDelivery
 from .message_content import booking_price_error
 from .supplier_format import render_supplier_booking, new_booking_html, has_new_booking_format, supplier_extra_name
+from .vehicle_history import booking_vehicle_label
+
+
+RESERVATION_STATUSES = {
+    Booking.Status.DRAFT: _("Черновик"),
+    Booking.Status.WAITING_CONFIRMATION: _("Ожидает подтверждения"),
+    Booking.Status.CONFIRMED: _("Подтверждён"),
+    Booking.Status.UPDATE_PENDING: _("Ожидает изменения"),
+    Booking.Status.ACTIVE: _("Аренда идёт"),
+    Booking.Status.COMPLETED: _("Завершён"),
+    Booking.Status.CANCELLED: _("Отменён"),
+    Booking.Status.NO_SHOW: _("Неявка"),
+    Booking.Status.SETTLED: _("Расчёты закрыты"),
+}
 
 
 class ReservationForm(forms.Form):
-    supplier_booking_number = forms.CharField(label="Номер резервации поставщика", max_length=100, required=False,
-        help_text="При добавлении или изменении номера в черновике или ожидающем заказе статус автоматически станет «Подтверждён».")
-    status = forms.ChoiceField(label="Статус заказа", choices=Booking.Status.choices)
-    flight_number = forms.CharField(label="Номер рейса", max_length=50, required=False)
+    supplier_booking_number = forms.CharField(label=_("Номер резервации поставщика"), max_length=100, required=False)
+    status = forms.ChoiceField(label=_("Статус заказа"), choices=RESERVATION_STATUSES)
+    flight_number = forms.CharField(label=_("Номер рейса"), max_length=50, required=False)
+
+    pending_statuses = {Booking.Status.DRAFT, Booking.Status.WAITING_CONFIRMATION, Booking.Status.UPDATE_PENDING}
 
     def __init__(self, *args, booking, **kwargs):
         self.booking = booking
         self.duplicate_booking_ids = []
         super().__init__(*args, **kwargs)
+        if booking.status in self.pending_statuses:
+            self.fields["supplier_booking_number"].help_text = _(
+                "Новый номер автоматически подтверждает заказ, если выбран черновик или ожидающий статус."
+            )
 
     def clean(self):
         data = super().clean()
         number = data.get("supplier_booking_number", "")
-        pending = {Booking.Status.DRAFT, Booking.Status.WAITING_CONFIRMATION, Booking.Status.UPDATE_PENDING}
+        pending = self.pending_statuses
         if (number and number != self.booking.supplier_booking_number.strip()
                 and self.booking.status in pending and data.get("status") in pending):
             data["status"] = Booking.Status.CONFIRMED
@@ -263,26 +283,25 @@ def booking_detail(request, pk):
     ).select_related("created_by"))
     user_ids = {event.changes.get("operator_user_id") for event in status_events if event.changes.get("operator_user_id")}
     users = get_user_model().objects.in_bulk(user_ids)
-    status_names = {
-        "DRAFT": "Черновик", "WAITING_CONFIRMATION": "Ожидает подтверждения",
-        "CONFIRMED": "Подтверждён", "UPDATE_PENDING": "Ожидает изменения",
-        "ACTIVE": "Аренда идёт", "COMPLETED": "Завершён",
-        "CANCELLED": "Отменён", "NO_SHOW": "Неявка", "SETTLED": "Расчёты закрыты",
-    }
     status_history = []
     for event in status_events:
         user = users.get(event.changes.get("operator_user_id"))
         status_history.append({
             "at": event.created_at,
-            "old": status_names.get(event.old_status, event.old_status),
-            "new": status_names.get(event.new_status, event.new_status),
+            "old": RESERVATION_STATUSES.get(event.old_status, event.old_status),
+            "new": RESERVATION_STATUSES.get(event.new_status, event.new_status),
             "actor": (
                 str(event.created_by) if event.created_by else
                 (user.get_full_name() or user.username) if user else "—"
             ),
         })
+    vehicle_name, vehicle_code = booking_vehicle_label(booking)
+    deposit_amount = booking.source_quote_snapshot.get("deposit")
     return render(request, "bookings/detail.html", {
         "booking": booking, "reservation_form": form,
+        "reservation_status": RESERVATION_STATUSES.get(booking.status, booking.get_status_display()),
+        "vehicle_name": vehicle_name, "vehicle_code": vehicle_code,
+        "deposit_amount": None if deposit_amount in (None, "", "None") else deposit_amount,
         "voucher_change_count": booking.history_events.filter(
             event_type=BookingHistoryEvent.EventType.STATUS_CHANGED,
             old_status=Booking.Status.UPDATE_PENDING,

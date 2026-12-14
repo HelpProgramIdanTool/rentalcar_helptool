@@ -1,4 +1,41 @@
 Поиск	Szukaj	Search
+Номер и статус	Numer i status	Reservation number and status
+Внести номер	Wpisz numer	Enter reservation number
+Новый номер автоматически подтверждает заказ, если выбран черновик или ожидающий статус.	Nowy numer automatycznie potwierdzi rezerwację w szkicu lub ze statusem oczekującym.	A new number confirms a draft or pending reservation.
+Сохранить номер и статус	Zapisz numer i status	Save number and status
+Дата уточняется	Data do potwierdzenia	Date to be confirmed
+Действия с заказом	Działania dotyczące rezerwacji	Reservation actions
+Другие действия	Inne działania	More actions
+Скрыть из истории	Ukryj w historii	Hide from history
+Ожидает подтверждения	Oczekuje na potwierdzenie	Awaiting confirmation
+Подтверждён	Potwierdzona	Confirmed
+Ожидает изменения	Oczekuje na zmianę	Awaiting amendment
+Аренда идёт	Wynajem w toku	Rental in progress
+Завершён	Zakończona	Completed
+Отменён	Anulowana	Cancelled
+Неявка	Brak odbioru	No-show
+Расчёты закрыты	Rozliczona	Settled
+Ожидается подтверждение изменений поставщиком.	Oczekujemy na potwierdzenie zmian przez dostawcę.	Waiting for the supplier to confirm the changes.
+Проверить новый ваучер	Sprawdź nowy voucher	Review the new voucher
+Учтён поставщиком	Ujęto w rozliczeniu dostawcy	Listed on supplier statement
+Поступление оплаты проверяется в сверке.	Otrzymanie płatności sprawdza się w rozliczeniu.	Check the reconciliation for payment confirmation.
+Только для этого заказа	Tylko dla tej rezerwacji	For this reservation only
+Примечание к автомобилю	Uwagi do pojazdu	Vehicle note
+Надбавка для субагента	Dopłata dla subagenta	Subagent surcharge
+Вес	Waga	Weight
+кг	kg	kg
+Тип или номер кресла	Typ lub numer fotelika	Seat type or number
+Заметка клиента	Notatka klienta	Customer note
+Сведения о заказе	Informacje o rezerwacji	Reservation information
+Исходные данные Excel	Dane źródłowe z Excela	Original Excel data
+Подтверждённые изменения	Potwierdzone zmiany	Confirmed amendments
+PDF, JPG или PNG, до 10 МБ	PDF, JPG lub PNG, do 10 MB	PDF, JPG or PNG, up to 10 MB
+Сохранить ваучер	Zapisz voucher	Save voucher
+Ваучеров пока нет.	Brak voucherów.	No vouchers yet.
+Изменения и письма	Zmiany i wiadomości	Amendments and emails
+Перед новым письмом проверьте предыдущую отправку.	Przed wysłaniem nowej wiadomości sprawdź poprzednią wysyłkę.	Review the previous delivery before sending another email.
+Открыть письма	Otwórz wiadomości	Open emails
+История статусов	Historia statusów	Status history
 Согласованная итоговая цена	Uzgodniona cena końcowa	Agreed total price
 За весь заказ, с НДС и выбранными услугами. Депозит отдельно. Оставьте поле пустым для расчёта по тарифу.	Za całą rezerwację, z VAT i wybranymi usługami. Kaucja jest osobno. Pozostaw puste pole, aby obliczyć cenę według cennika.	For the entire booking, including VAT and selected services. The deposit is separate. Leave this field blank to calculate from the rate.
 Нет действующего тарифа. Укажите согласованную итоговую цену для этого заказа.	Brak obowiązującej stawki. Wpisz uzgodnioną cenę końcową tej rezerwacji.	No rate applies. Enter the agreed total price for this booking.

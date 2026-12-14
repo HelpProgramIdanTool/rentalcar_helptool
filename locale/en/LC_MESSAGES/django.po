@@ -34,6 +34,9 @@ msgstr "Email (one per line)"
 msgid "NIP / налоговый номер"
 msgstr "Tax identification number"
 
+msgid "PDF, JPG или PNG, до 10 МБ"
+msgstr "PDF, JPG or PNG, up to 10 MB"
+
 msgid "Update pending"
 msgstr "Update pending"
 
@@ -63,6 +66,9 @@ msgstr "Current calculation"
 
 msgid "Аренда"
 msgstr "Rental"
+
+msgid "Аренда идёт"
+msgstr "Rental in progress"
 
 msgid "Архив"
 msgstr "Archive"
@@ -97,6 +103,9 @@ msgstr "Options without prices"
 msgid "Ваучер поставщика"
 msgstr "Supplier voucher"
 
+msgid "Ваучеров пока нет."
+msgstr "No vouchers yet."
+
 msgid "Ваучеры поставщика"
 msgstr "Supplier vouchers"
 
@@ -109,11 +118,17 @@ msgstr "Version"
 msgid "Версия прайса"
 msgstr "Price list version"
 
+msgid "Вес"
+msgstr "Weight"
+
 msgid "Весна"
 msgstr "Spring"
 
 msgid "Включить черновики"
 msgstr "Include drafts"
+
+msgid "Внести номер"
+msgstr "Enter reservation number"
 
 msgid "Внёс в систему"
 msgstr "Entered by"
@@ -298,6 +313,9 @@ msgstr "The start date is after the end date."
 msgid "Дата получения"
 msgstr "Pickup date"
 
+msgid "Дата уточняется"
+msgstr "Date to be confirmed"
+
 msgid "Дать оферту"
 msgstr "Create offer"
 
@@ -306,6 +324,9 @@ msgstr "Action"
 
 msgid "Действия"
 msgstr "Actions"
+
+msgid "Действия с заказом"
+msgstr "Reservation actions"
 
 msgid "Депозит"
 msgstr "Deposit"
@@ -355,6 +376,9 @@ msgstr "Additional driver"
 msgid "Доставка по адресу клиента"
 msgstr "Delivery to customer address"
 
+msgid "Другие действия"
+msgstr "More actions"
+
 msgid "Другой город / страна"
 msgstr "Other city / country"
 
@@ -369,6 +393,9 @@ msgstr "For the entire booking, including VAT and selected services. The deposit
 
 msgid "За выбранный год заказов пока нет."
 msgstr "No bookings for the selected year yet."
+
+msgid "Завершён"
+msgstr "Completed"
 
 msgid "Заказ"
 msgstr "Reservation"
@@ -399,6 +426,9 @@ msgstr "Replace the current draft with reservation data. The previous text stays
 
 msgid "Заметка"
 msgstr "Note"
+
+msgid "Заметка клиента"
+msgstr "Customer note"
 
 msgid "Заполните возраст и стаж только у отмеченных молодых или новых водителей."
 msgstr "Enter age and licence experience only for the marked young or new drivers."
@@ -439,6 +469,9 @@ msgstr "Reservation amendment"
 msgid "Изменения"
 msgstr "Changes"
 
+msgid "Изменения и письма"
+msgstr "Amendments and emails"
+
 msgid "Изменения на подтверждении"
 msgstr "Changes awaiting confirmation"
 
@@ -478,8 +511,14 @@ msgstr "History"
 msgid "История изменений"
 msgstr "Change history"
 
+msgid "История статусов"
+msgstr "Status history"
+
 msgid "Исходная сумма"
 msgstr "Original total"
+
+msgid "Исходные данные Excel"
+msgstr "Original Excel data"
 
 msgid "Итого"
 msgstr "Total"
@@ -610,6 +649,9 @@ msgstr "Navigation"
 msgid "Навигация по оферте"
 msgstr "Offer navigation"
 
+msgid "Надбавка для субагента"
+msgstr "Subagent surcharge"
+
 msgid "Надбавка субагента"
 msgstr "Subagent markup"
 
@@ -679,6 +721,9 @@ msgstr "Unavailable from supplier"
 msgid "Нетто"
 msgstr "Net"
 
+msgid "Неявка"
+msgstr "No-show"
+
 msgid "Новая сумма"
 msgstr "New total"
 
@@ -697,8 +742,14 @@ msgstr "New or young driver — licence under 6 months or age under 24"
 msgid "Новый клиент"
 msgstr "New customer"
 
+msgid "Новый номер автоматически подтверждает заказ, если выбран черновик или ожидающий статус."
+msgstr "A new number confirms a draft or pending reservation."
+
 msgid "Номер"
 msgstr "Number"
+
+msgid "Номер и статус"
+msgstr "Reservation number and status"
 
 msgid "Номер резервации"
 msgstr "Reservation number"
@@ -723,6 +774,15 @@ msgstr "Please note"
 
 msgid "Общий тариф"
 msgstr "General tariff"
+
+msgid "Ожидает изменения"
+msgstr "Awaiting amendment"
+
+msgid "Ожидает подтверждения"
+msgstr "Awaiting confirmation"
+
+msgid "Ожидается подтверждение изменений поставщиком."
+msgstr "Waiting for the supplier to confirm the changes."
 
 msgid "Ожидание с"
 msgstr "Waiting since"
@@ -802,6 +862,9 @@ msgstr "Open standard booking form"
 msgid "Открыть оферту"
 msgstr "Open offer"
 
+msgid "Открыть письма"
+msgstr "Open emails"
+
 msgid "Отмена"
 msgstr "Cancellation"
 
@@ -813,6 +876,9 @@ msgstr "Cancel reservation"
 
 msgid "Отмены"
 msgstr "Cancellations"
+
+msgid "Отменён"
+msgstr "Cancelled"
 
 msgid "Отметить отправку вручную"
 msgstr "Mark as sent manually"
@@ -861,6 +927,9 @@ msgstr "Offers"
 
 msgid "Ошибка"
 msgstr "Error"
+
+msgid "Перед новым письмом проверьте предыдущую отправку."
+msgstr "Review the previous delivery before sending another email."
 
 msgid "Перейти к расчёту"
 msgstr "Proceed to calculation"
@@ -937,6 +1006,12 @@ msgstr "Approve and send"
 msgid "Подтверждены / в работе / завершены"
 msgstr "Confirmed / active / completed"
 
+msgid "Подтверждён"
+msgstr "Confirmed"
+
+msgid "Подтверждённые изменения"
+msgstr "Confirmed amendments"
+
 msgid "Позднее получение"
 msgstr "Late pickup"
 
@@ -970,6 +1045,9 @@ msgstr "Recent bookings — dates and numbers"
 msgid "Поставщик"
 msgstr "Supplier"
 
+msgid "Поступление оплаты проверяется в сверке."
+msgstr "Check the reconciliation for payment confirmation."
+
 msgid "Предварительный расчёт"
 msgstr "Preliminary estimate"
 
@@ -988,6 +1066,9 @@ msgstr "Previous total"
 msgid "Примечание"
 msgstr "Note"
 
+msgid "Примечание к автомобилю"
+msgstr "Vehicle note"
+
 msgid "Примечание к автомобилю (например, SEDAN)"
 msgstr "Vehicle note (for example SEDAN)"
 
@@ -999,6 +1080,9 @@ msgstr "Review"
 
 msgid "Проверить и подготовить письмо"
 msgstr "Check and prepare email"
+
+msgid "Проверить новый ваучер"
+msgstr "Review the new voucher"
 
 msgid "Проверка"
 msgstr "Review"
@@ -1048,6 +1132,9 @@ msgstr "Calculate supplier offers"
 msgid "Расчёт"
 msgstr "Calculation"
 
+msgid "Расчёты закрыты"
+msgstr "Settled"
+
 msgid "Резервация фирмы"
 msgstr "Supplier reservation"
 
@@ -1077,6 +1164,9 @@ msgstr "Sat"
 
 msgid "Сбросить"
 msgstr "Reset"
+
+msgid "Сведения о заказе"
+msgstr "Reservation information"
 
 msgid "Сверка"
 msgstr "Reconciliation"
@@ -1110,6 +1200,9 @@ msgstr "Copy email"
 
 msgid "Скрытые заказы"
 msgstr "Hidden reservations"
+
+msgid "Скрыть из истории"
+msgstr "Hide from history"
 
 msgid "Следующий"
 msgstr "Next"
@@ -1176,6 +1269,12 @@ msgstr "Employees"
 
 msgid "Сохранить"
 msgstr "Save"
+
+msgid "Сохранить ваучер"
+msgstr "Save voucher"
+
+msgid "Сохранить номер и статус"
+msgstr "Save number and status"
 
 msgid "Сохранить просьбу"
 msgstr "Save request"
@@ -1294,6 +1393,12 @@ msgstr "Subject"
 msgid "Тип"
 msgstr "Type"
 
+msgid "Тип или номер кресла"
+msgstr "Seat type or number"
+
+msgid "Только для этого заказа"
+msgstr "For this reservation only"
+
 msgid "Топ-10 групп по дням аренды"
 msgstr "Top 10 vehicle groups by rental days"
 
@@ -1347,6 +1452,9 @@ msgstr "To be confirmed"
 
 msgid "Учитывается дата из карточки заказа. Записи без выбранной даты не распределяются по годам."
 msgstr "The date stored in the booking is used. Records without that date are not assigned to a year."
+
+msgid "Учтён поставщиком"
+msgstr "Listed on supplier statement"
 
 msgid "ФИО"
 msgstr "Full name"
@@ -1434,6 +1542,9 @@ msgstr "vehicle return"
 
 msgid "дн."
 msgstr "days"
+
+msgid "кг"
+msgstr "kg"
 
 msgid "не указаны"
 msgstr "not specified"

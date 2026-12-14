@@ -193,6 +193,33 @@ class BookingWorkspaceTests(TestCase):
         self.assertContains(detail, "История статусов")
         self.assertContains(detail, "Черновик → Подтверждён · operator")
 
+    def test_booking_card_keeps_primary_actions_and_confirmation_links(self):
+        Booking.objects.filter(pk=self.booking.pk).update(
+            status=Booking.Status.CONFIRMED,
+            supplier_booking_number="TEST-REF",
+            source_quote_snapshot={"deposit": "0.00", "deposit_currency": "PLN", "request": {"driver_count": 2}},
+        )
+        response = self.client.get(self.url)
+        self.assertContains(response, "booking_detail.css")
+        self.assertContains(response, 'id="reservation-number"', count=1)
+        self.assertContains(response, 'href="#reservation-number"')
+        self.assertContains(response, "TEST-REF")
+        self.assertContains(response, "Подтверждён")
+        self.assertContains(response, "0,00 PLN")
+        self.assertContains(response, "<dt>Водители</dt><dd>2</dd>", html=True)
+
+        page = response.content.decode()
+        primary, menu = page.split('<details class="booking-more">', 1)
+        menu = menu.split("</details>", 1)[0]
+        for action in ("booking_amendment_estimate", "edit_booking", "supplier_message"):
+            self.assertIn(f'href="{reverse("quotes:" + action, args=[self.booking.pk])}"', primary)
+        for action in ("cancel_booking", "archive_booking"):
+            self.assertIn(f'href="{reverse("quotes:" + action, args=[self.booking.pk])}"', menu)
+        self.assertIn(f'?clone={self.booking.pk}', menu)
+        self.assertContains(response, reverse("quotes:upload_voucher", args=[self.booking.pk]))
+        self.assertFalse(Booking.objects.get(pk=self.booking.pk).is_archived)
+        self.assertEqual(len(mail.outbox), 0)
+
     def test_existing_booking_can_add_flight_number_without_repricing_or_sending(self):
         self.assertContains(self.client.get(self.url), 'name="flight_number"')
         response = self.client.post(self.url, {

@@ -1,66 +1,264 @@
-{% extends 'customers/base.html' %}{% load i18n %}
+{% extends 'customers/base.html' %}
+{% load i18n static %}
 {% block title %}{{ booking.booking_number }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'quotes/booking_detail.css' %}">{% endblock %}
 {% block content %}
-<h1>{{ booking.booking_number }}</h1>
-{% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
-{% if booking.status == 'CONFIRMED' and booking.supplier_booking_number %}
-<p><a class="primary-link" href="{% url 'quotes:booking_amendment_estimate' booking.pk %}">{% translate "Сколько стоит изменить?" %}</a></p>
-{% endif %}
-{% if booking.source_quote_snapshot.owner_review_note %}<p><strong>{% translate 'Сообщение клиента' %}</strong> · <bdi>{{ booking.source_quote_snapshot.owner_review_note|linebreaksbr }}</bdi></p>{% endif %}
-{% if booking.status != 'CANCELLED' %}<p><a class="button" style="background:#b42318;color:white" href="{% url 'quotes:cancel_booking' booking.pk %}">{% translate "Отменить заказ" %} — письмо поставщику</a></p>{% endif %}
-<p><a class="button" href="{% url 'quotes:new_booking' %}?clone={{ booking.pk }}">Клонировать и редактировать</a></p>
-<p><a href="{% url 'quotes:archive_booking' booking.pk %}">Стереть ошибочный заказ из истории</a></p>
-{% if booking.source_quote_snapshot.reconciliation.note %}<p role="status" style="background:#fff3b0;padding:10px">{{ booking.source_quote_snapshot.reconciliation.note }}</p>{% endif %}
-{% if booking.source_quote_snapshot.supplier_statement %}<p style="background:#fff3b0;padding:10px"><strong>Учтён поставщиком: {{ booking.source_quote_snapshot.supplier_statement.period }}</strong>. Это отметка включения в расчёт, а не получения денег.</p>{% endif %}
-{% if booking.source_quote_snapshot.historical_import %}<section style="padding:10px;border:1px solid #ddd"><strong>{% translate "Заказ" %} из Excel — исходные данные</strong><p>{% translate "Строка" %}: {{ booking.source_quote_snapshot.historical_import.row }}. {% translate "Группа" %}: {{ booking.source_quote_snapshot.historical_import.raw.D }}</p><p>{% translate "Получение" %}: {{ booking.source_quote_snapshot.historical_import.raw.B }}</p><p>{% translate "Возврат" %}: {{ booking.source_quote_snapshot.historical_import.raw.C }}</p><p>{% translate "Условия" %}: {{ booking.source_quote_snapshot.historical_import.raw.F }}</p><p>{% translate "Исходная сумма" %}: {{ booking.source_quote_snapshot.historical_import.raw.E|default:'не указана' }}</p>{% for issue in booking.source_quote_snapshot.historical_import.issues %}<p style="color:#9c3000">{% translate "Проверить" %}: {{ issue }}</p>{% endfor %}</section>{% endif %}
-<p><a href="{% url 'quotes:booking_list' %}">← {% translate "Все заказы" %}</a></p>
-<p><a href="{% url 'quotes:supplier_message' booking.pk %}">{% translate "Подготовить письмо" %} поставщику</a></p>
-{% if booking.supplier_booking_number %}
-<p>{% translate "Номер" %} заказа у поставщика: <strong>{{ booking.marked_supplier_booking_number }}</strong>{% if booking.sub_agent %} <small>(номер поставщика: {{ booking.supplier_booking_number }})</small>{% endif %}</p>
-<p><a class="button" href="{% url 'quotes:edit_booking' booking.pk %}">{% translate "Изменить или дополнить" %} заказ</a></p>
-{% if booking.amendments.exists %}<h2>{% translate "Изменения" %} и письма</h2><ul>{% for amendment in booking.amendments.all %}<li><a href="{% url 'quotes:booking_amendment' booking.pk amendment.pk %}">{{ amendment.created_at|date:'d-m-Y H:i' }} — проверить подготовленные письма и отправки</a></li>{% endfor %}</ul>{% endif %}
-{% if booking.status == 'UPDATE_PENDING' %}<p role="status">{% translate "Изменения" %} отправлены поставщику. Ожидаем новое подтверждение по тому же номеру заказа. <a href="{% url 'quotes:attention_queue' %}">{% translate "Проверить" %} новый ваучер и подтвердить изменения</a></p>{% endif %}
-{% endif %}
-<p>{{ booking.get_order_source_display }}{% if booking.salesperson_employee %} · {% translate "Ответственный" %}: {{ booking.salesperson_employee }}{% endif %}{% if booking.sub_agent %} · {% translate "Субагент" %}: {{ booking.sub_agent }}{% endif %}</p>
-{% if booking.created_by_user %}<p>{% translate "Внёс в систему" %}: {{ booking.created_by_user }}</p>{% endif %}
-{% if booking.confirmed_by_user %}<p>{% translate "Подтвердил" %} заказ: {{ booking.confirmed_by_user.get_full_name|default:booking.confirmed_by_user.username }}</p>{% endif %}
-<form method="post" id="reservation-number">{% csrf_token %}{{ reservation_form.as_p }}<button type="submit">{% translate "Сохранить" %} номер и статус</button></form>
-<section>
-  <h2>{% translate "Ваучеры поставщика" %}</h2>
-  <p><strong>Подтверждённых изменений: {{ voucher_change_count }}</strong>. Считаются обновлённые подтверждения по этому заказу; загрузка файла для подсчёта не нужна.</p>
-  <form method="post" action="{% url 'quotes:upload_voucher' booking.pk %}" enctype="multipart/form-data">
-    {% csrf_token %}
-    <label for="voucher-file">PDF, JPG или PNG, до 10 МБ</label>
-    <input id="voucher-file" type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" required>
-    <button type="submit">{% translate "Сохранить" %} ваучер</button>
-  </form>
-  {% if booking.vouchers.exists %}
-  <ul>{% for voucher in booking.vouchers.all %}
-    <li><a href="{% url 'quotes:download_voucher' booking.pk voucher.pk %}">{{ voucher.original_filename }}</a> · {{ voucher.received_at|date:'d.m.Y H:i' }} · {{ voucher.uploaded_by_user.get_full_name|default:voucher.uploaded_by_user.username }}</li>
-  {% endfor %}</ul>
+{% with snapshot=booking.source_quote_snapshot trip=booking.source_quote_snapshot.request historical=booking.source_quote_snapshot.historical_import drivers=booking.drivers.all extras=booking.extras.all %}
+<div class="booking-detail">
+  <a class="booking-back" href="{% url 'quotes:booking_list' %}"><span aria-hidden="true">←</span> {% translate "Все заказы" %}</a>
+
+  {% for message in messages %}<p class="booking-notice" role="status">{{ message }}</p>{% endfor %}
+
+  <header class="booking-panel booking-overview">
+    <div class="booking-title-row">
+      <h1>{{ booking.booking_number }}</h1>
+      <span class="booking-status status-badge status-{{ booking.status }}">{{ reservation_status }}</span>
+    </div>
+    <p class="booking-vehicle"><strong>{{ booking.supplier.supplier_name }}</strong>{% if vehicle_name %} <span aria-hidden="true">·</span> <bdi>{{ vehicle_name }}{% if vehicle_code %} ({{ vehicle_code }}){% endif %}</bdi>{% endif %}</p>
+
+    <dl class="booking-summary">
+      <div>
+        <dt>{% translate "Клиент" %}</dt>
+        <dd><bdi>{{ booking.customer_name_snapshot|default:booking.customer_email_snapshot|default:_("Не указано") }}</bdi></dd>
+      </div>
+      <div>
+        <dt>{% translate "Резервация фирмы" %}</dt>
+        <dd>
+          <a href="#reservation-number"><bdi>{{ booking.marked_supplier_booking_number|default:_("Внести номер") }}</bdi></a>
+          {% if booking.sub_agent and booking.supplier_booking_number %}<small class="booking-plain-reference"><bdi>{{ booking.supplier_booking_number }}</bdi></small>{% endif %}
+        </dd>
+      </div>
+      <div class="booking-amount">
+        <dt>{% translate "Итого" %}</dt>
+        <dd>
+          <strong class="booking-price{% if historical.amount_unknown %} booking-price-unknown{% endif %}">
+            {% if historical.amount_unknown %}{% translate "Требует проверки" %}{% else %}{{ booking.total_price_gross|floatformat:"2g" }} {{ booking.currency }}{% endif %}
+          </strong>
+          <span class="booking-deposit">{% translate "Депозит" %}
+            <strong>{% if deposit_amount != None %}{{ deposit_amount|floatformat:"2g"|default:deposit_amount }} {{ snapshot.deposit_currency }}{% else %}{% translate "Уточняется" %}{% endif %}</strong>
+            {% if snapshot.deposit_usage == 'once' %}<small>({% translate "Только для этого заказа" %})</small>{% endif %}
+          </span>
+        </dd>
+      </div>
+    </dl>
+
+    <nav class="booking-actions" aria-label="{% translate 'Действия с заказом' %}">
+      {% if booking.status == 'CONFIRMED' and booking.supplier_booking_number %}
+      <a class="booking-button booking-button-primary" href="{% url 'quotes:booking_amendment_estimate' booking.pk %}">{% translate "Сколько стоит изменить?" %}</a>
+      {% endif %}
+      {% if booking.supplier_booking_number %}
+      <a class="booking-button{% if booking.status != 'CONFIRMED' %} booking-button-primary{% endif %}" href="{% url 'quotes:edit_booking' booking.pk %}">{% translate "Изменить заказ" %}</a>
+      {% endif %}
+      <a class="booking-button{% if not booking.supplier_booking_number %} booking-button-primary{% endif %}" href="{% url 'quotes:supplier_message' booking.pk %}">{% translate "Письмо поставщику" %}</a>
+      <details class="booking-more">
+        <summary class="booking-button">{% translate "Другие действия" %}</summary>
+        <div class="booking-more-items">
+          <a href="{% url 'quotes:new_booking' %}?clone={{ booking.pk }}">{% translate "Создать копию" %}</a>
+          {% if booking.status != 'CANCELLED' %}
+          <a class="booking-danger" href="{% url 'quotes:cancel_booking' booking.pk %}">{% translate "Отменить заказ" %}</a>
+          {% endif %}
+          <a class="booking-danger" href="{% url 'quotes:archive_booking' booking.pk %}">{% translate "Скрыть из истории" %}</a>
+        </div>
+      </details>
+    </nav>
+  </header>
+
+  {% if booking.status == 'UPDATE_PENDING' and booking.supplier_booking_number %}
+  <p class="booking-notice" role="status">
+    {% translate "Ожидается подтверждение изменений поставщиком." %}
+    <a href="{% url 'quotes:attention_queue' %}">{% translate "Проверить новый ваучер" %}</a>
+  </p>
   {% endif %}
-</section>
-{% if status_history %}<section><h2>{% translate "История" %} статусов</h2><ul>{% for event in status_history %}<li>{{ event.at|date:'d.m.Y H:i' }} · {{ event.old }} → {{ event.new }} · {{ event.actor }}</li>{% endfor %}</ul></section>{% endif %}
-{% if booking.supplier_deliveries.exists %}<p>{% translate "Изменения" %} в карточке заказа не отправляются поставщику автоматически. Проверьте ранее отправленное письмо перед новым сообщением.</p>{% endif %}
-<p>{% translate "Статус" %}: {% translate booking.get_status_display %}. {% if booking.status == 'DRAFT' %}{% translate "Заказ" %} поставщику ещё не отправлен.{% endif %}</p>
-{% if booking.source_quote %}<p>{% translate "Оферта" %}: <a href="{% url 'quotes:inquiry_saved' booking.source_quote.quote_number %}">{{ booking.source_quote.quote_number }}</a></p>{% endif %}
-<p>{% translate "Клиент" %}: {{ booking.customer_name_snapshot }} · {{ booking.customer_email_snapshot }} · {{ booking.customer_phone_1_snapshot }} {{ booking.customer_phone_2_snapshot }} {{ booking.customer_phone_3_snapshot }}</p>
-<p>{{ booking.supplier }} · {{ booking.vehicle_group }}</p>
-{% if booking.source_quote_snapshot.request.vehicle_note %}<p>{{ booking.source_quote_snapshot.request.vehicle_note }}</p>{% endif %}
-<p>{% translate "Получение" %}: {{ booking.pickup_datetime|date:'d.m.Y H:i' }} · {{ booking.pickup_location_text }} {{ booking.pickup_address }}</p>
-{% if booking.hotel_name %}<p>{% translate "Отель при получении" %}: {{ booking.hotel_name }}</p>{% endif %}
-{% if booking.flight_number %}<p>{% translate "Номер рейса" %}: {{ booking.flight_number }}</p>{% endif %}
-<p>{% translate "Возврат" %}: {{ booking.return_datetime|date:'d.m.Y H:i' }} · {{ booking.return_location_text }} {{ booking.return_address }}</p>
-{% if booking.return_hotel_name %}<p>{% translate "Отель при возврате" %}: {{ booking.return_hotel_name }}</p>{% endif %}
-<p>Водителей: {{ booking.source_quote_snapshot.request.driver_count }} · {% translate "Выезд за границу" %}: {{ booking.source_quote_snapshot.request.cross_border_requested|yesno:'да,нет' }}</p>
-{% if booking.drivers.exists %}<ul>{% for driver in booking.drivers.all %}<li>{% translate "Водитель" %} {{ driver.display_order }}: {{ driver.first_name }} {{ driver.last_name }}</li>{% endfor %}</ul>{% endif %}
-<ul>{% for extra in booking.extras.all %}<li>{{ extra.customer_visible_name }} × {{ extra.quantity }} — {{ extra.calculated_price_gross }} {{ extra.currency_snapshot }}</li>{% endfor %}</ul>
-{% if booking.child_seat_details %}<h3>{% translate "Детские кресла" %}</h3><ul>{% for seat in booking.child_seat_details %}<li>{% translate "Кресло" %} {{ forloop.counter }}: возраст {{ seat.age|default:'не указан' }}, рост {{ seat.height|default:'не указан' }}{% if seat.height %} {% translate "см" %}{% endif %}, тип/номер {{ seat.type_number|default:'не указан' }}</li>{% endfor %}</ul>{% endif %}
-{% if booking.manual_adjustment_amount %}<p>{{ booking.manual_adjustment_label }} — {{ booking.manual_adjustment_amount }} {{ booking.currency }}</p>{% endif %}
-{% if booking.subagent_price_adjustment_amount %}<p>Надбавка для субагента — {{ booking.subagent_price_adjustment_amount }} {{ booking.currency }}</p>{% endif %}
-<p><strong>{% translate "Итого" %}: {% if booking.source_quote_snapshot.historical_import.amount_unknown %}требует проверки{% else %}{{ booking.total_price_gross }} {{ booking.currency }}{% endif %}</strong></p>
-<p>{% translate "Депозит" %}: {{ booking.source_quote_snapshot.deposit }} {{ booking.source_quote_snapshot.deposit_currency }}{% if booking.source_quote_snapshot.deposit_usage == 'once' %} (только для этого заказа){% endif %}</p>
-<p>{% translate "Заметка" %} клиента: {{ booking.source_quote_snapshot.request.customer_notes }}</p>
-<p>{% translate "Моя заметка" %}: {{ booking.source_quote_snapshot.request.internal_notes }}</p>
-<script>if(window.location.hash==='#reservation-number'){document.getElementById('id_supplier_booking_number')?.focus();}</script>
+  {% if snapshot.owner_review_note %}
+  <section class="booking-notice">
+    <h2>{% translate "Сообщение клиента" %}</h2>
+    <p dir="auto">{{ snapshot.owner_review_note|linebreaksbr }}</p>
+  </section>
+  {% endif %}
+  {% if snapshot.reconciliation.note or snapshot.supplier_statement %}
+  <div class="booking-notice booking-notice-warning">
+    {% if snapshot.reconciliation.note %}<p role="status">{{ snapshot.reconciliation.note }}</p>{% endif %}
+    {% if snapshot.supplier_statement %}
+    <p><strong>{% translate "Учтён поставщиком" %} · {{ snapshot.supplier_statement.period }}</strong>. {% translate "Поступление оплаты проверяется в сверке." %}</p>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div class="booking-trip">
+    <section class="booking-panel booking-stop">
+      <h2>{% translate "Получение" %}</h2>
+      <p class="booking-stop-time">
+        {% if booking.pickup_datetime %}<time datetime="{{ booking.pickup_datetime|date:'c' }}">{{ booking.pickup_datetime|date:'d.m.Y H:i' }}</time>{% else %}{% translate "Дата уточняется" %}{% endif %}
+      </p>
+      {% if booking.pickup_location_text %}<p class="booking-place" dir="auto">{{ booking.pickup_location_text }}</p>{% endif %}
+      {% if booking.pickup_address %}<p dir="auto">{{ booking.pickup_address }}</p>{% endif %}
+      {% if booking.hotel_name %}<p>{% translate "Отель при получении" %} · <bdi>{{ booking.hotel_name }}</bdi></p>{% endif %}
+      {% if booking.flight_number %}<p>{% translate "Номер рейса" %} · <bdi>{{ booking.flight_number }}</bdi></p>{% endif %}
+    </section>
+    <section class="booking-panel booking-stop">
+      <h2>{% translate "Возврат" %}</h2>
+      <p class="booking-stop-time">
+        {% if booking.return_datetime %}<time datetime="{{ booking.return_datetime|date:'c' }}">{{ booking.return_datetime|date:'d.m.Y H:i' }}</time>{% else %}{% translate "Дата уточняется" %}{% endif %}
+      </p>
+      {% if booking.return_location_text %}<p class="booking-place" dir="auto">{{ booking.return_location_text }}</p>{% endif %}
+      {% if booking.return_address %}<p dir="auto">{{ booking.return_address }}</p>{% endif %}
+      {% if booking.return_hotel_name %}<p>{% translate "Отель при возврате" %} · <bdi>{{ booking.return_hotel_name }}</bdi></p>{% endif %}
+    </section>
+  </div>
+
+  <section class="booking-panel" aria-labelledby="booking-reservation-title">
+    <h2 id="booking-reservation-title">{% translate "Номер и статус" %}</h2>
+    <form method="post" id="reservation-number">
+      {% csrf_token %}
+      {{ reservation_form.non_field_errors }}
+      <div class="booking-reservation-fields">
+        {% for field in reservation_form %}
+        <div class="booking-field">
+          {{ field.label_tag }}
+          {{ field }}
+          {{ field.errors }}
+          {% if field.help_text %}<p id="{{ field.auto_id }}_helptext" class="booking-help">{{ field.help_text }}</p>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      <button class="booking-button booking-button-primary" type="submit">{% translate "Сохранить номер и статус" %}</button>
+    </form>
+  </section>
+
+  <div class="booking-detail-grid">
+    <div class="booking-column">
+      {% if trip.driver_count or drivers or extras or trip.vehicle_note or 'cross_border_requested' in trip or booking.child_seat_details or booking.manual_adjustment_amount or booking.subagent_price_adjustment_amount %}
+      <section class="booking-panel">
+        <h2>{% translate "Данные аренды" %}</h2>
+        <dl class="booking-key-value">
+          {% if trip.driver_count or drivers %}<dt>{% translate "Водители" %}</dt><dd>{% if trip.driver_count %}{{ trip.driver_count }}{% else %}{{ drivers|length }}{% endif %}</dd>{% endif %}
+          {% if 'cross_border_requested' in trip %}<dt>{% translate "Выезд за границу" %}</dt><dd>{% if trip.cross_border_requested %}{% translate "Запрошен" %}{% else %}{% translate "Не запрошен" %}{% endif %}</dd>{% endif %}
+          {% if trip.vehicle_note %}<dt>{% translate "Примечание к автомобилю" %}</dt><dd dir="auto">{{ trip.vehicle_note }}</dd>{% endif %}
+        </dl>
+        {% if drivers %}
+        <ul class="booking-data-list">{% for driver in drivers %}
+          <li>{% translate "Водитель" %} {{ driver.display_order }} · <bdi>{{ driver.first_name }} {{ driver.last_name }}</bdi></li>
+        {% endfor %}</ul>
+        {% endif %}
+        {% if extras or booking.manual_adjustment_amount or booking.subagent_price_adjustment_amount %}
+        <h3>{% translate "Дополнительные услуги" %}</h3>
+        <ul class="booking-data-list booking-line-prices">
+          {% for extra in extras %}<li><span><bdi>{{ extra.customer_visible_name }}</bdi> × {{ extra.quantity }}</span><strong>{{ extra.calculated_price_gross }} {{ extra.currency_snapshot }}</strong></li>{% endfor %}
+          {% if booking.manual_adjustment_amount %}<li><span dir="auto">{{ booking.manual_adjustment_label }}</span><strong>{{ booking.manual_adjustment_amount }} {{ booking.currency }}</strong></li>{% endif %}
+          {% if booking.subagent_price_adjustment_amount %}<li><span>{% translate "Надбавка для субагента" %}</span><strong>{{ booking.subagent_price_adjustment_amount }} {{ booking.currency }}</strong></li>{% endif %}
+        </ul>
+        {% endif %}
+        {% if booking.child_seat_details %}
+        <h3>{% translate "Детские кресла" %}</h3>
+        <ul class="booking-data-list">{% for seat in booking.child_seat_details %}
+          <li>{% translate "Кресло" %} {{ forloop.counter }} · {% translate "Возраст" %} {{ seat.age|default:_("Не указано") }} · {% translate "Рост" %} {{ seat.height|default:_("Не указано") }}{% if seat.height %} {% translate "см" %}{% endif %}{% if seat.weight %} · {% translate "Вес" %} {{ seat.weight }} {% translate "кг" %}{% endif %} · {% translate "Тип или номер кресла" %} {{ seat.type_number|default:_("Не указано") }}</li>
+        {% endfor %}</ul>
+        {% endif %}
+      </section>
+      {% endif %}
+
+      {% if booking.customer_email_snapshot or booking.customer_phone_1_snapshot or booking.customer_phone_2_snapshot or booking.customer_phone_3_snapshot or trip.customer_notes or trip.internal_notes %}
+      <section class="booking-panel">
+        <h2>{% translate "Данные клиента" %}</h2>
+        <dl class="booking-key-value">
+          {% if booking.customer_email_snapshot %}<dt>Email</dt><dd><a href="mailto:{{ booking.customer_email_snapshot }}"><bdi>{{ booking.customer_email_snapshot }}</bdi></a></dd>{% endif %}
+          {% if booking.customer_phone_1_snapshot or booking.customer_phone_2_snapshot or booking.customer_phone_3_snapshot %}
+          <dt>{% translate "Телефоны" %}</dt>
+          <dd class="booking-phones">
+            {% if booking.customer_phone_1_snapshot %}<a href="tel:{{ booking.customer_phone_1_snapshot }}"><bdi>{{ booking.customer_phone_1_snapshot }}</bdi></a>{% endif %}
+            {% if booking.customer_phone_2_snapshot %}<a href="tel:{{ booking.customer_phone_2_snapshot }}"><bdi>{{ booking.customer_phone_2_snapshot }}</bdi></a>{% endif %}
+            {% if booking.customer_phone_3_snapshot %}<a href="tel:{{ booking.customer_phone_3_snapshot }}"><bdi>{{ booking.customer_phone_3_snapshot }}</bdi></a>{% endif %}
+          </dd>
+          {% endif %}
+          {% if trip.customer_notes %}<dt>{% translate "Заметка клиента" %}</dt><dd dir="auto">{{ trip.customer_notes|linebreaksbr }}</dd>{% endif %}
+          {% if trip.internal_notes %}<dt>{% translate "Моя заметка" %}</dt><dd dir="auto">{{ trip.internal_notes|linebreaksbr }}</dd>{% endif %}
+        </dl>
+      </section>
+      {% endif %}
+
+      <section class="booking-panel">
+        <h2>{% translate "Сведения о заказе" %}</h2>
+        <dl class="booking-key-value">
+          <dt>{% translate "Чей заказ" %}</dt><dd>{% translate booking.get_order_source_display %}</dd>
+          {% if booking.salesperson_employee %}<dt>{% translate "Ответственный" %}</dt><dd>{{ booking.salesperson_employee }}</dd>{% endif %}
+          {% if booking.sub_agent %}<dt>{% translate "Субагент" %}</dt><dd>{{ booking.sub_agent }}</dd>{% endif %}
+          {% if booking.created_by_user %}<dt>{% translate "Внёс в систему" %}</dt><dd>{{ booking.created_by_user }}</dd>{% endif %}
+          {% if booking.confirmed_by_user %}<dt>{% translate "Подтвердил" %}</dt><dd>{{ booking.confirmed_by_user.get_full_name|default:booking.confirmed_by_user.username }}</dd>{% endif %}
+          {% if booking.source_quote %}<dt>{% translate "Оферта" %}</dt><dd><a href="{% url 'quotes:inquiry_saved' booking.source_quote.quote_number %}">{{ booking.source_quote.quote_number }}</a></dd>{% endif %}
+        </dl>
+      </section>
+
+      {% if historical %}
+      <details class="booking-panel booking-source"{% if historical.issues %} open{% endif %}>
+        <summary>{% translate "Исходные данные Excel" %}</summary>
+        <dl class="booking-key-value">
+          <dt>{% translate "Строка" %}</dt><dd>{{ historical.row }}</dd>
+          <dt>{% translate "Группа" %}</dt><dd>{{ historical.raw.D }}</dd>
+          <dt>{% translate "Получение" %}</dt><dd>{{ historical.raw.B }}</dd>
+          <dt>{% translate "Возврат" %}</dt><dd>{{ historical.raw.C }}</dd>
+          <dt>{% translate "Условия" %}</dt><dd>{{ historical.raw.F }}</dd>
+          <dt>{% translate "Исходная сумма" %}</dt><dd>{{ historical.raw.E|default:_("Не указано") }}</dd>
+        </dl>
+        {% if historical.issues %}<ul class="booking-data-list booking-import-issues">{% for issue in historical.issues %}<li>{% translate "Проверить" %} · {{ issue }}</li>{% endfor %}</ul>{% endif %}
+      </details>
+      {% endif %}
+    </div>
+
+    <div class="booking-column">
+      <section class="booking-panel">
+        <h2>{% translate "Ваучеры поставщика" %}</h2>
+        <p class="booking-help">{% translate "Подтверждённые изменения" %} · <strong>{{ voucher_change_count }}</strong></p>
+        <form class="booking-upload" method="post" action="{% url 'quotes:upload_voucher' booking.pk %}" enctype="multipart/form-data">
+          {% csrf_token %}
+          <label for="voucher-file">{% translate "PDF, JPG или PNG, до 10 МБ" %}</label>
+          <input id="voucher-file" type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" required>
+          <button class="booking-button" type="submit">{% translate "Сохранить ваучер" %}</button>
+        </form>
+        <ul class="booking-data-list booking-events">
+          {% for voucher in booking.vouchers.all %}
+          <li>
+            <a href="{% url 'quotes:download_voucher' booking.pk voucher.pk %}"><bdi>{{ voucher.original_filename }}</bdi></a>
+            <small>{{ voucher.received_at|date:'d.m.Y H:i' }}{% if voucher.uploaded_by_user %} · {{ voucher.uploaded_by_user.get_full_name|default:voucher.uploaded_by_user.username }}{% endif %}</small>
+          </li>
+          {% empty %}
+          <li class="booking-help">{% translate "Ваучеров пока нет." %}</li>
+          {% endfor %}
+        </ul>
+      </section>
+
+      {% with amendments=booking.amendments.all has_deliveries=booking.supplier_deliveries.exists %}
+      {% if booking.supplier_booking_number and amendments or has_deliveries %}
+      <section class="booking-panel">
+        <h2>{% translate "Изменения и письма" %}</h2>
+        {% if has_deliveries %}<p class="booking-help">{% translate "Перед новым письмом проверьте предыдущую отправку." %}</p>{% endif %}
+        {% if booking.supplier_booking_number and amendments %}
+        <ul class="booking-data-list booking-events">{% for amendment in amendments %}
+          <li><a href="{% url 'quotes:booking_amendment' booking.pk amendment.pk %}">{{ amendment.created_at|date:'d.m.Y H:i' }} · {% translate "Открыть письма" %}</a></li>
+        {% endfor %}</ul>
+        {% endif %}
+      </section>
+      {% endif %}
+      {% endwith %}
+
+      {% if status_history %}
+      <section class="booking-panel">
+        <h2>{% translate "История статусов" %}</h2>
+        <ol class="booking-data-list booking-events">{% for event in status_history %}
+          <li><small>{{ event.at|date:'d.m.Y H:i' }}</small><span>{{ event.old }} → {{ event.new }} · {{ event.actor }}</span></li>
+        {% endfor %}</ol>
+      </section>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endwith %}
+<script>
+  function focusReservationNumber() {
+    if (window.location.hash === '#reservation-number') {
+      document.getElementById('id_supplier_booking_number')?.focus();
+    }
+  }
+  window.addEventListener('hashchange', focusReservationNumber);
+  focusReservationNumber();
+</script>
 {% endblock %}
