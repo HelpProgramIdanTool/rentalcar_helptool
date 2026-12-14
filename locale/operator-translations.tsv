@@ -1,4 +1,9 @@
 Поиск	Szukaj	Search
+Согласованная итоговая цена	Uzgodniona cena końcowa	Agreed total price
+За весь заказ, с НДС и выбранными услугами. Депозит отдельно. Оставьте поле пустым для расчёта по тарифу.	Za całą rezerwację, z VAT i wybranymi usługami. Kaucja jest osobno. Pozostaw puste pole, aby obliczyć cenę według cennika.	For the entire booking, including VAT and selected services. The deposit is separate. Leave this field blank to calculate from the rate.
+Нет действующего тарифа. Укажите согласованную итоговую цену для этого заказа.	Brak obowiązującej stawki. Wpisz uzgodnioną cenę końcową tej rezerwacji.	No rate applies. Enter the agreed total price for this booking.
+Согласованная цена меньше суммы услуг и доплат. Проверьте сумму или состав заказа.	Uzgodniona cena jest niższa od sumy usług i dopłat. Sprawdź kwotę lub wybrane usługi.	The agreed price is less than the cost of the selected services and surcharges. Check the amount or review the selected services.
+Цена согласована вручную	Cena uzgodniona indywidualnie	Manually agreed price
 Топ-10 групп по дням аренды	10 najpopularniejszych grup według liczby dni wynajmu	Top 10 vehicle groups by rental days
 Дней аренды	Dni wynajmu	Rental days
 Зима	Zima	Winter

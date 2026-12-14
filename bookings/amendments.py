@@ -103,9 +103,15 @@ def pending_amendment(booking):
 
 def calculate_amendment(booking, data):
     quote = Quote(quote_number=booking.booking_number, sub_agent=booking.sub_agent)
-    quote.protected_price_list_id = protected_booking_tariff(booking, data['vehicle_group'].supplier)
-    option = SimpleNamespace(pk=None, quote=quote, total_price_gross=booking.total_price_gross,
-                             currency=booking.currency)
+    try:
+        quote.protected_price_list_id = protected_booking_tariff(booking, data['vehicle_group'].supplier)
+    except forms.ValidationError:
+        if data.get('agreed_total_gross') is None:
+            raise
+    option = SimpleNamespace(
+        pk=None, quote=quote, total_price_gross=booking.total_price_gross,
+        supplier_id=booking.supplier_id, currency=booking.currency,
+    )
     result = calculate(option, data)
     if result['deposit_amount'] is None:
         raise forms.ValidationError('Не указан депозит выбранной группы. Заполните его в справочнике перед изменением заказа.')
@@ -217,7 +223,10 @@ def edit_booking(request, pk):
     pending = pending_amendment(booking)
     if pending and any(m['status'] != 'DRAFT' for m in pending.messages):
         return redirect('quotes:booking_amendment', pk=pk, amendment_id=pending.pk)
-    form = AmendmentForm(request.POST or None, initial=initial_data(booking), booking=booking)
+    initial = initial_data(booking)
+    if booking.source_quote_snapshot.get('request', {}).get('agreed_total_gross') is not None:
+        initial['agreed_total_gross'] = booking.total_price_gross
+    form = AmendmentForm(request.POST or None, initial=initial, booking=booking)
     # Ownership is not reassigned while amending a customer's rental.
     for name in ('order_source', 'responsible', 'sub_agent'):
         form.fields[name].disabled = True

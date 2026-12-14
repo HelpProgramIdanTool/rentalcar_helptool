@@ -1,4 +1,5 @@
 from datetime import date, datetime, timezone
+from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import patch
 from django.core import mail
@@ -72,6 +73,23 @@ class AmendmentMessageTests(SimpleTestCase):
 
 
 class AmendmentTests(TestCase):
+    def test_agreed_total_preserves_original_tariff_reference_on_amendment(self):
+        self.supplier.customer_conditions = {'preserve_booking_tariff': True}
+        self.supplier.save(update_fields=['customer_conditions'])
+        original_list = self.rate.season.price_list
+        original_list.status = PriceList.Status.ARCHIVED
+        original_list.save(update_fields=['status'])
+        self.rate.is_active = False
+        self.rate.save(update_fields=['is_active'])
+
+        amendment, _ = self.prepare(agreed_total_gross='420.50', return_date='2026-10-05')
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.total_price_gross, Decimal('420.50'))
+        self.assertIsNone(self.booking.vehicle_rate_id)
+        self.assertEqual(self.booking.price_list_version_snapshot, original_list.version)
+        self.assertIn('=420.5 PLN', amendment.messages[0]['body'])
+        self.assertEqual(self.client.get(self.url).context['form']['agreed_total_gross'].value(), Decimal('420.50'))
+
     def test_supplier_price_protection_keeps_original_tariff_on_amendment(self):
         self.supplier.customer_conditions = {'preserve_booking_tariff': True}
         self.supplier.save(update_fields=['customer_conditions'])

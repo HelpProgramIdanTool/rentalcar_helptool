@@ -1,14 +1,27 @@
+from decimal import Decimal
+
 from django.contrib.auth import get_user_model
 from django.core import mail
-from django.test import TestCase
+from django.core.exceptions import ValidationError
+from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
 from customers.models import Customer
 from employees.models import Employee, SubAgent
 from quotes.models import Quote, QuoteOption
 from suppliers.models import Supplier, SupplierExtra, SupplierExtraRate
-from .models import Booking
+from .models import Booking, BookingHistoryEvent
+from .quote_conversion import rental_price_from_agreed_total
 from . import test_quote_conversion as conversion_test_data
+
+
+class AgreedTotalTests(SimpleTestCase):
+    def test_rental_price_accounts_for_extras_and_surcharge(self):
+        extras, surcharge = Decimal("40"), Decimal("15")
+        self.assertEqual(rental_price_from_agreed_total(Decimal("425.25"), extras, surcharge), Decimal("370.25"))
+        self.assertEqual(rental_price_from_agreed_total(Decimal("55"), extras, surcharge), Decimal("0"))
+        with self.assertRaises(ValidationError):
+            rental_price_from_agreed_total(Decimal("54.99"), extras, surcharge)
 
 
 class ManualBookingTests(TestCase):
@@ -89,6 +102,59 @@ class ManualBookingTests(TestCase):
         self.assertEqual(len(mail.outbox), 0)
         self.confirm(data, response)
         self.assertEqual(Booking.objects.count(), 1)
+
+    def test_agreed_total_for_group_without_rates_includes_selected_fees(self):
+        self.rate.delete()
+        self.supplier.default_currency = "EUR"
+        self.supplier.save(update_fields=["default_currency"])
+        extra = SupplierExtra.objects.create(
+            supplier=self.supplier, extra_code="SNOW_CHAINS", name="TEST CHAINS",
+        )
+        SupplierExtraRate.objects.create(
+            extra=extra, calculation_type="PER_RENTAL", amount_gross=40,
+            currency="EUR", valid_from="2026-01-01",
+        )
+        page = self.client.get(self.url)
+        self.assertContains(page, 'name="agreed_total_gross"', count=1)
+        self.assertIn(self.group, page.context["form"].fields["vehicle_group"].queryset)
+        missing = self.client.post(self.url, self.data)
+        self.assertContains(missing, "Укажите согласованную итоговую цену")
+        self.assertFalse(Booking.objects.exists())
+
+        data, reviewed = self.review(
+            agreed_total_gross="425,25", extra_choices=["SNOW_CHAINS"],
+            manual_adjustment_label="TEST SURCHARGE", manual_adjustment_amount="15",
+        )
+        self.assertEqual(reviewed.context["result"]["total"], Decimal("425.25"))
+        self.assertEqual(reviewed.context["result"]["deposit_amount"], Decimal("300"))
+        self.assertContains(reviewed, "Цена согласована вручную")
+        self.confirm({**data, "agreed_total_gross": "430"}, reviewed)
+        self.assertFalse(Booking.objects.exists())
+
+        self.confirm(data, reviewed)
+        booking = Booking.objects.get()
+        self.assertIsNone(booking.vehicle_rate_id)
+        self.assertEqual(booking.price_calculation_status, Booking.PriceCalculationStatus.OVERRIDDEN)
+        self.assertEqual(booking.manual_vehicle_price_gross, Decimal("370.25"))
+        self.assertEqual(booking.extras.get().calculated_price_gross, Decimal("40"))
+        self.assertEqual(booking.total_price_gross, Decimal("425.25"))
+        self.assertEqual(booking.currency, "EUR")
+        self.assertTrue(booking.history_events.filter(event_type=BookingHistoryEvent.EventType.PRICE_OVERRIDE).exists())
+        message = self.client.get(reverse("quotes:supplier_message", args=[booking.pk]))
+        self.assertIn("370.25+40+15=425.25 EUR", message.context["body"])
+        self.assertIn("Deposit: 300.00 PLN", message.context["body"])
+        clone = self.client.get(self.url, {"clone": booking.pk})
+        self.assertIsNone(clone.context["form"]["agreed_total_gross"].value())
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_agreed_total_does_not_allow_a_service_with_no_price(self):
+        SupplierExtra.objects.create(
+            supplier=self.supplier, extra_code="SNOW_CHAINS", name="TEST CHAINS",
+        )
+        response = self.client.post(self.url, {**self.data, "agreed_total_gross": "425", "extra_choices": ["SNOW_CHAINS"]})
+        self.assertContains(response, "TEST CHAINS: Нет подходящего тарифа")
+        self.assertIsNone(response.context["review_token"])
+        self.assertFalse(Booking.objects.exists())
 
     def test_clone_prefills_trip_but_requires_new_identity_and_review(self):
         data, review = self.review(flight_number="TEST123", hotel_name="TEST HOTEL",

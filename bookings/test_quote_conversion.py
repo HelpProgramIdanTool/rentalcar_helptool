@@ -187,6 +187,18 @@ class QuoteConversionTests(TestCase):
         self.assertEqual(self.quote.status, Quote.Status.ACCEPTED)
         self.assertEqual(Booking.objects.get().source_quote, self.quote)
 
+    def test_operator_can_create_order_from_offer_at_a_separately_agreed_total(self):
+        self.rate.is_active = False
+        self.rate.save(update_fields=["is_active"])
+        data, response = self.review(agreed_total_gross="410")
+        self.create(data, response)
+        booking = Booking.objects.get()
+        self.assertEqual(booking.total_price_gross, Decimal("410"))
+        self.assertEqual(booking.source_quote, self.quote)
+        self.assertIsNone(booking.vehicle_rate_id)
+        self.option.refresh_from_db()
+        self.assertEqual(self.option.total_price_gross, Decimal("250"))
+
     def test_one_offer_can_create_two_orders_for_different_drivers(self):
         first_data, first_review = self.review(
             driver_1_name="Anna Nowak", driver_2_name="Piotr Kowalski",

@@ -327,7 +327,7 @@ def _missing_rate_reason(group, pickup_date, days, audience=PriceList.Audience.S
     return "Для выбранной даты пока нет подтверждённой цены. Проверьте ценник поставщика."
 
 
-def calculate_quote_options(quote, *, vehicle_group=None):
+def calculate_quote_options(quote, *, vehicle_group=None, price_vehicle=True):
     from .airport_location import airport_service_conflicts
     location_conflicts = airport_service_conflicts({key: getattr(quote, key, '')
         for key in ('pickup_service', 'pickup_address', 'return_service', 'return_address')})
@@ -406,9 +406,11 @@ def calculate_quote_options(quote, *, vehicle_group=None):
         ).select_related("season__price_list", "day_range").order_by(
             "-season__price_list__effective_from", "-season__priority"
         )
-        rate = next((candidate for candidate in candidate_rates
-                     if candidate.season.applies_on(pickup_date)), None)
-        if not rate or location_conflicts:
+        rate = None
+        if price_vehicle and not location_conflicts:
+            rate = next((candidate for candidate in candidate_rates
+                         if candidate.season.applies_on(pickup_date)), None)
+        if location_conflicts or (price_vehicle and rate is None):
             results.append({
                 "comparison": comparison,
                 "supplier": group.supplier,
@@ -421,12 +423,13 @@ def calculate_quote_options(quote, *, vehicle_group=None):
                     if group.transmission != group.Transmission.UNKNOWN else ""
                 ),
                 "available": False,
+                "missing_vehicle_rate": not location_conflicts,
                 "reason": ('В адресе указан аэропорт. Выберите способ «Аэропорт», чтобы учесть аэропортовые сборы.'
                            if location_conflicts else _missing_rate_reason(group, pickup_date, quote.rental_days, price_audience)),
                 "total": None,
             })
             continue
-        base = rate.daily_rate_gross * quote.rental_days
+        base = rate.daily_rate_gross * quote.rental_days if rate else Decimal("0.00")
         lines = []
         extras_total = Decimal("0.00")
         city_requests, city_sides, missing_city_prices = _city_service_requests(quote, group.supplier, route=route)
@@ -574,7 +577,7 @@ def calculate_quote_options(quote, *, vehicle_group=None):
             "supplier": group.supplier,
             "group": group,
             "models": ", ".join(str(model) for model in group.models.filter(is_active=True)[:4]),
-            "daily_rate": rate.daily_rate_gross,
+            "daily_rate": rate.daily_rate_gross if rate else None,
             "vehicle_rate": rate,
             "days": quote.rental_days,
             "base": base,
@@ -588,9 +591,9 @@ def calculate_quote_options(quote, *, vehicle_group=None):
                 if getattr(quote, "sub_agent_id", None) else ""
             ),
             "price_audience": price_audience,
-            "season": rate.season.season_name,
-            "day_range": rate.day_range.label,
-            "currency": rate.currency,
+            "season": rate.season.season_name if rate else "",
+            "day_range": rate.day_range.label if rate else "",
+            "currency": rate.currency if rate else group.supplier.default_currency,
             "deposit_amount": group.effective_deposit_amount,
             "deposit_currency": group.effective_rate_group.deposit_currency,
             "hebrew_vehicle_class": vehicle_title,

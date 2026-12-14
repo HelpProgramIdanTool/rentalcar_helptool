@@ -28,11 +28,21 @@
 <button type="button" id="parse-booking">{% translate "Заполнить" %} из текста</button>
 <p id="paste-status" role="status"></p>
 </section>{% endif %}
-<div class="booking-fields">{% for field in form %}{% if field.is_hidden %}{{ field }}{{ field.errors }}{% elif 'driver_' in field.name and field.name != 'driver_count' %}{% elif 'child_seat_' in field.name and field.name != 'child_seat_quantity' %}{% else %}<div data-field="{{ field.name }}" {% if 'invoice_' in field.name and not form.wants_invoice.value %}hidden{% endif %}>{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endif %}{% endfor %}</div>
+<div class="booking-fields">{% for field in form %}{% if field.is_hidden %}{{ field }}{{ field.errors }}{% elif 'driver_' in field.name and field.name != 'driver_count' %}{% elif 'child_seat_' in field.name and field.name != 'child_seat_quantity' %}{% elif field.name == 'agreed_total_gross' %}{% else %}<div data-field="{{ field.name }}" {% if 'invoice_' in field.name and not form.wants_invoice.value %}hidden{% endif %}>{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endif %}{% endfor %}</div>
 <link rel="stylesheet" href="{% static 'quotes/booking_drivers.css' %}">
 <section class="driver-section"><h2>{% translate "Водители" %}</h2><div class="driver-name-fields">{% for name_field, young_field, age_field, experience_field in form.driver_fields %}<div data-booking-driver data-driver="{{ forloop.counter }}" data-field="{{ name_field.name }}">{{ name_field.label_tag }}{{ name_field }}{{ name_field.errors }}<label class="booking-driver-toggle">{{ young_field }}<span>{{ young_field.label }}</span></label><div data-driver-extra hidden><label>{% translate "Возраст, полных лет" %}{{ age_field }}{{ age_field.errors }}</label><label>{% translate "Стаж, полных месяцев" %}{{ experience_field }}{{ experience_field.errors }}</label></div></div>{% endfor %}</div></section>
 <script src="{% static 'quotes/booking_driver_fields.js' %}"></script>
 <section class="child-seat-section" {% if not form.child_seat_fields %}hidden{% endif %}><h2>{% translate "Данные детских кресел" %}</h2><div class="child-seat-list">{% for fields in form.child_seat_fields %}<div class="child-seat-row" data-seat="{{ forloop.counter }}"><h3>{% translate "Кресло" %} {{ forloop.counter }}</h3><div class="child-seat-fields">{% for field in fields %}<label>{{ field.label }}{{ field }}{{ field.errors }}</label>{% endfor %}</div></div>{% endfor %}</div><p>Заполните известные данные: возраст, рост и выбранный тип или номер кресла.</p></section>
+<div class="booking-fields" style="margin-top:20px">
+  <div class="location-zone">
+    <div style="max-width:320px">
+      {{ form.agreed_total_gross.label_tag }}
+      {{ form.agreed_total_gross }}
+      {{ form.agreed_total_gross.errors }}
+    </div>
+    <small id="id_agreed_total_gross_helptext">{{ form.agreed_total_gross.help_text }}</small>
+  </div>
+</div>
 <p><button name="action" value="calculate" formnovalidate>{% translate "Пересчитать" %}</button></p>
 {% if deposit_pending %}
 <p><button type="button" id="open-deposit">{% translate "Заполнить" %} отсутствующий депозит</button></p>
@@ -56,7 +66,8 @@
 {% if edit_mode %}<h2>Новые условия заказа</h2><p>{% translate "Прежняя сумма" %}: {{ booking.total_price_gross }} {{ booking.currency }}</p>{% elif changed %}<h2>{% translate "Цена" %} отличается от оферты</h2>{% else %}<h2>{% translate "Актуальный расчёт" %}</h2>{% endif %}
 <p>{{ result.supplier }} · {{ result.group }}</p>
 {% if not manual_entry %}<p>{% translate "Цена оферты" %}: {{ option.total_price_gross }} {{ option.currency }}</p>{% endif %}
-{% if edit_mode %}<p>{% translate "Версия прайса" %} — {{ result.vehicle_rate.season.price_list.version }}</p>{% endif %}
+{% if 'agreed_total_gross' in result %}<p>{% translate "Цена согласована вручную" %}</p>
+{% elif edit_mode %}<p>{% translate "Версия прайса" %} — {{ result.vehicle_rate.season.price_list.version }}</p>{% endif %}
 <p>{% translate "Аренда" %}: {{ result.base }} {{ result.currency }} · {{ result.days }} {% translate "дн." %}</p>
 <ul>{% for line in result.extra_lines %}<li>{{ line.name }} — {{ line.price }} {{ result.currency }}</li>{% endfor %}</ul>
 {% if result.manual_adjustment_amount %}<p>{{ result.manual_adjustment_label }} — {{ result.manual_adjustment_amount }} {{ result.currency }}</p>{% endif %}
@@ -180,7 +191,7 @@ document.getElementById('parse-booking').addEventListener('click',async function
   syncChildSeatFields();
   bookingForm.querySelectorAll('input[name^="deposit-"]').forEach(el=>el.value='');
   const pasted=(data.fields.driver_names||'').split(/\r?\n/).filter(Boolean);if(pasted.length){document.getElementById('id_driver_count').value=pasted.length;syncDriverFields();pasted.forEach((value,index)=>{const field=document.getElementById(`id_driver_${index+1}_name`);if(field)field.value=value;});}
-  status.textContent=(matchedGroup?'Заполнено. Группа подобрана у выбранной фирмы.':'Заполнено. Выберите фирму и группу автомобиля.')+' Проверьте места, дополнительные услуги и цену: сумма из текста сохранена в заметке, расчёт выполняется по тарифам.'+(data.fields.pasted_total_gross?' Цена в письме: '+data.fields.pasted_total_gross+'.':'')+(data.fields.pasted_deposit?' Депозит в письме: '+data.fields.pasted_deposit+'.':'');
+  status.textContent=(matchedGroup?'Заполнено. Группа подобрана у выбранной фирмы.':'Заполнено. Выберите фирму и группу автомобиля.')+' Проверьте места, дополнительные услуги и цену.'+(data.fields.pasted_total_gross?' Цена в письме: '+data.fields.pasted_total_gross+'. Чтобы применить её, введите сумму в поле «Согласованная итоговая цена».':'')+(data.fields.pasted_deposit?' Депозит в письме: '+data.fields.pasted_deposit+'.':'');
  }catch(error){status.textContent=error.message;}finally{this.disabled=false;}
 });
 function filterGroups(){for(const option of groupSelect.options){if(option.value){option.hidden=groupSuppliers[option.value]!==supplierSelect.value;option.disabled=option.hidden;}}if(groupSelect.selectedOptions[0]?.disabled)groupSelect.value='';}

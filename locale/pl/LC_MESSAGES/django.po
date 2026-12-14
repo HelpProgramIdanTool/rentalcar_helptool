@@ -364,6 +364,9 @@ msgstr "Jest kierowca poniżej 24 lat lub z prawem jazdy krócej niż 12 miesię
 msgid "Журнал версий"
 msgstr "Historia wersji"
 
+msgid "За весь заказ, с НДС и выбранными услугами. Депозит отдельно. Оставьте поле пустым для расчёта по тарифу."
+msgstr "Za całą rezerwację, z VAT i wybranymi usługami. Kaucja jest osobno. Pozostaw puste pole, aby obliczyć cenę według cennika."
+
 msgid "За выбранный год заказов пока нет."
 msgstr "Brak rezerwacji na wybrany rok."
 
@@ -660,6 +663,9 @@ msgstr "Brak opcji"
 
 msgid "Нет данных для рейтинга за выбранный год."
 msgstr "Brak danych do rankingu w wybranym roku."
+
+msgid "Нет действующего тарифа. Укажите согласованную итоговую цену для этого заказа."
+msgstr "Brak obowiązującej stawki. Wpisz uzgodnioną cenę końcową tej rezerwacji."
 
 msgid "Нет операций за выбранный период."
 msgstr "Brak operacji w wybranym okresie."
@@ -1123,6 +1129,12 @@ msgstr "Przygotuj ofertę"
 msgid "Собрать по формату поставщика"
 msgstr "Przygotuj według formatu dostawcy"
 
+msgid "Согласованная итоговая цена"
+msgstr "Uzgodniona cena końcowa"
+
+msgid "Согласованная цена меньше суммы услуг и доплат. Проверьте сумму или состав заказа."
+msgstr "Uzgodniona cena jest niższa od sumy usług i dopłat. Sprawdź kwotę lub wybrane usługi."
+
 msgid "Создал"
 msgstr "Utworzył"
 
@@ -1362,6 +1374,9 @@ msgstr "Cena lub kaucja się zmieniły. Suma w ofercie %(quoted)s %(quoted_curre
 
 msgid "Цена оферты"
 msgstr "Cena oferty"
+
+msgid "Цена согласована вручную"
+msgstr "Cena uzgodniona indywidualnie"
 
 msgid "Цепи"
 msgstr "Łańcuchy"

@@ -19,7 +19,7 @@ from django.views.decorators.http import require_http_methods
 from config.rental_duration import calculate_rental_days
 from config.driver_fees import YOUNG_DRIVER_CODES
 from employees.models import Employee
-from suppliers.models import SupplierLocation, VehicleGroup
+from suppliers.models import PriceList, Supplier, SupplierLocation, VehicleGroup
 from quotes.forms import FirstInquiryForm
 from quotes.airport_pickup import airport_code_for_city
 from quotes.child_seat_details import child_seat_age
@@ -166,6 +166,25 @@ class BookingFromOfferForm(FirstInquiryForm):
         ]
         return data
 
+class OperatorBookingFromOfferForm(BookingFromOfferForm):
+    agreed_total_gross = forms.DecimalField(
+        label=_("Согласованная итоговая цена"),
+        help_text=_("За весь заказ, с НДС и выбранными услугами. Депозит отдельно. Оставьте поле пустым для расчёта по тарифу."),
+        required=False, min_value=0, max_digits=12, decimal_places=2, localize=True,
+        widget=forms.TextInput(attrs={"inputmode": "decimal"}),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        field = self.fields["vehicle_group"]
+        field.queryset = VehicleGroup.objects.filter(
+            Q(pk__in=field.queryset.values("pk")) | Q(
+                is_active=True, show_in_offers=True, supplier__status=Supplier.Status.ACTIVE,
+                comparison_classes__isnull=False,
+            ),
+        ).distinct().select_related("supplier")
+
+
 def extra_calculation_errors(result):
     """Explain every unresolved service without changing the calculation."""
     labels = dict(FirstInquiryForm.EXTRA_CHOICES)
@@ -186,13 +205,25 @@ def extra_calculation_errors(result):
     return list(dict.fromkeys(errors))
 
 
+def rental_price_from_agreed_total(total, extras_total, surcharge):
+    rental_price = total - extras_total - surcharge
+    if rental_price < 0:
+        raise forms.ValidationError(_("Согласованная цена меньше суммы услуг и доплат. Проверьте сумму или состав заказа."))
+    return rental_price
+
+
 def calculate(option, data):
     inquiry = copy.copy(option.quote)
+    agreed_total = data.get("agreed_total_gross")
     from .tariff_protection import protected_quote_tariff
     if (getattr(option, 'vehicle_group_id', None)
             and data['vehicle_group'].supplier_id == option.vehicle_group.supplier_id
             and not getattr(inquiry, 'protected_price_list_id', None)):
-        inquiry.protected_price_list_id = protected_quote_tariff(option)
+        try:
+            inquiry.protected_price_list_id = protected_quote_tariff(option)
+        except forms.ValidationError:
+            if agreed_total is None:
+                raise
     inquiry.sub_agent = data.get("sub_agent")
     inquiry.sub_agent_id = inquiry.sub_agent.pk if inquiry.sub_agent else None
     for field in ("pickup_datetime", "return_datetime", "pickup_city", "return_city",
@@ -237,12 +268,19 @@ def calculate(option, data):
             inquiry.extra_requests[young_extra.extra_code] = young_count
         else:
             raise forms.ValidationError(_('Нет подтверждённого тарифа для молодых/новых водителей. Настройте услугу у выбранной фирмы; ручная доплата её не заменяет.'))
-    results = calculate_quote_options(inquiry, vehicle_group=data["vehicle_group"])
+    results = calculate_quote_options(inquiry, vehicle_group=data["vehicle_group"], price_vehicle=agreed_total is None)
     if results and results[0].get('driver_ineligible'):
         raise forms.ValidationError(results[0]['reason'])
     if not results or not results[0]["available"]:
+        if results and "agreed_total_gross" in data:
+            if results[0].get("missing_vehicle_rate"):
+                raise forms.ValidationError(_("Нет действующего тарифа. Укажите согласованную итоговую цену для этого заказа."))
+            if results[0].get("reason"):
+                raise forms.ValidationError(results[0]["reason"])
         raise forms.ValidationError("Нет действующего тарифа для выбранной машины и дат. Заказ не создан.")
     result = results[0]
+    if agreed_total is not None and getattr(option, "supplier_id", None) == result["supplier"].pk:
+        result["currency"] = option.currency
     data['cross_border_requested'] = result.get('cross_border_requested', data['cross_border_requested'])
     manual_amount = data.get("manual_adjustment_amount") or Decimal("0.00")
     if manual_amount:
@@ -288,19 +326,32 @@ def calculate(option, data):
     for line in result["extra_lines"]:
         if any(key in (line["rate"].formula_config or {}) for key in ("per_km_gross", "per_missing_liter_gross", "plus")):
             raise forms.ValidationError("Добавка требует дополнительных данных для расчёта. Уточните её тариф.")
+    if agreed_total is not None:
+        result["base"] = rental_price_from_agreed_total(agreed_total, result["extras_total"], manual_amount)
+        result["agreed_total_gross"] = result["total"] = agreed_total
+        # A manually agreed total already includes any partner surcharge.
+        result["subagent_adjustment"] = Decimal("0.00")
+        protected_id = getattr(inquiry, "protected_price_list_id", None)
+        if protected_id:
+            result["protected_price_list_version"] = (
+                PriceList.objects.filter(pk=protected_id).values_list("version", flat=True).first() or ""
+            )
     return result
 
 
 def review_snapshot(option, data, result):
     values = {key: (value.pk if hasattr(value, "_meta") else value) for key, value in data.items() if key != "vehicle_group"}
+    if values.get("agreed_total_gross") is None:
+        values.pop("agreed_total_gross", None)
     values["vehicle_group"] = data["vehicle_group"].pk
+    rate = result["vehicle_rate"]
     payload = {
         "option_id": option.pk, "quote_number": option.quote.quote_number,
         "original_total": str(option.total_price_gross), "original_currency": option.currency,
         "request": values, "total": str(result["total"]), "currency": result["currency"],
         "prepayment_notice": result.get('prepayment_notice', {}),
         "rental_country": result.get('rental_country', 'PL'),
-        "rate_id": result["vehicle_rate"].pk, "base": str(result["base"]),
+        "rate_id": rate.pk if rate else None, "base": str(result["base"]),
         "deposit": str(result["deposit_amount"]), "deposit_currency": result["deposit_currency"],
         "locations": {side: location.pk if location else None for side, location in result["locations"].items()},
         "extras": [{"extra_id": line["extra"].pk, "rate_id": line["rate"].pk,
@@ -316,6 +367,7 @@ def fingerprint(snapshot):
 
 def _draft_values(option, data, result, snapshot):
     from quotes.country_rules import location_country_name
+    agreed_price = "agreed_total_gross" in result
     values = dict(customer=option.quote.customer,
                       pickup_country=location_country_name(data['pickup_city']),
                       return_country=location_country_name(data['return_city']),
@@ -325,6 +377,8 @@ def _draft_values(option, data, result, snapshot):
                       rental_country=data.get('rental_country','PL'),
                       referral_contact=data.get('referral_contact', getattr(option.quote, 'referral_contact', None)),
                       sub_agent=data.get("sub_agent"),
+                      manual_vehicle_price_gross=result["base"] if agreed_price else None,
+                      manual_price_override_reason="Agreed total entered by the operator" if agreed_price else "",
                       order_source="SUBAGENT" if data.get("sub_agent") else "SELF")
     labels = dict(FirstInquiryForm.SERVICE_CHOICES)
     for side in ("pickup", "return"):
@@ -353,12 +407,14 @@ def _draft_extras(booking, result):
 
 def _reviewed_values(data, result):
     rate = result["vehicle_rate"]
+    status = Booking.PriceCalculationStatus
     updates = {
         "vehicle_rate": rate, "vehicle_daily_rate_gross_snapshot": result["daily_rate"],
-        "calculated_vehicle_price_gross": result["base"], "vehicle_price_gross": result["base"],
-        "price_list_version_snapshot": rate.season.price_list.version,
+        "calculated_vehicle_price_gross": result["base"] if rate else Decimal("0.00"),
+        "vehicle_price_gross": result["base"],
+        "price_list_version_snapshot": rate.season.price_list.version if rate else result.get("protected_price_list_version", ""),
         "price_season_snapshot": result["season"], "price_day_range_snapshot": result["day_range"],
-        "price_calculation_status": Booking.PriceCalculationStatus.CALCULATED,
+        "price_calculation_status": status.CALCULATED if rate else status.OVERRIDDEN,
         "customer_name_snapshot": " ".join(filter(None, [data["first_name"], data["last_name"]])),
         "wants_invoice_snapshot": data["wants_invoice"],
         "flight_number": data.get("flight_number", ""),
@@ -425,8 +481,6 @@ def create_draft(option, data, result, snapshot, user, *, existing=None):
         values.pop('order_source')
         for name, value in values.items():
             setattr(booking, name, value)
-        booking.manual_vehicle_price_gross = None
-        booking.manual_price_override_reason = ''
     booking._history_actor = actor
     booking.save()
     # Replace the automatically added extras with the reviewed rates and quantities.
@@ -495,7 +549,7 @@ def from_offer(request, quote_number, option_id):
                    return_date=timezone.localtime(quote.return_datetime).date(),
                    manual_adjustment_label=option.manual_adjustment_label,
                    manual_adjustment_amount=option.manual_adjustment_amount or None)
-    form = BookingFromOfferForm(request.POST or None, initial=initial)
+    form = OperatorBookingFromOfferForm(request.POST or None, initial=initial)
     result = snapshot = token = None
     deposit_form = None
     deposit_pending = False

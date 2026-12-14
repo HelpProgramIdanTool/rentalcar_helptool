@@ -882,9 +882,10 @@ class CustomerBookingTests(TestCase):
         self.assertEqual(len(mail.outbox),0)
 
     def test_public_validation_uses_existing_calculation(self):
-        form=DetailsForm(self.public_data,quote=self.quote,labels=self.cfg.wording['English'])
+        form=DetailsForm({**self.public_data,'agreed_total_gross':'1'},quote=self.quote,labels=self.cfg.wording['English'])
         self.assertTrue(form.is_valid(),form.errors)
         data,result=validated_calculation(self.option,form.cleaned_data)
+        self.assertNotIn('agreed_total_gross', data)
         self.assertEqual(result['total'],300)
         self.assertEqual(data['driver_1_name'],'TEST FIRST')
 

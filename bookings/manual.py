@@ -21,11 +21,11 @@ from quotes.location_catalog import city_choices
 from quotes.models import Quote
 from .geography import Places, fold
 from .models import Booking
-from .quote_conversion import BookingFromOfferForm, calculate, create_draft, fingerprint, review_snapshot
+from .quote_conversion import OperatorBookingFromOfferForm, calculate, create_draft, fingerprint, review_snapshot
 from .missing_data import MissingDepositForm, new_deposit_form, apply_deposit
 
 
-class ManualBookingForm(BookingFromOfferForm):
+class ManualBookingForm(OperatorBookingFromOfferForm):
     entry_token = forms.CharField(widget=forms.HiddenInput)
     existing_customer = forms.ModelChoiceField(label=_("Карточка существующего клиента (или новый клиент)"), queryset=Customer.objects.all(), required=False)
     supplier = forms.ModelChoiceField(label=_("Фирма, где заказываем"), queryset=Supplier.objects.filter(status="ACTIVE"))
@@ -107,7 +107,7 @@ def _legacy_handover(text, places, side):
 def clone_initial(booking):
     """Copy trip inputs, never identity, payment state or submission tokens."""
     saved = booking.source_quote_snapshot.get("request", {})
-    excluded = {"entry_token", "existing_customer", "customer_name", "first_name", "last_name"}
+    excluded = {"entry_token", "existing_customer", "customer_name", "first_name", "last_name", "agreed_total_gross"}
     initial = {key: value for key, value in saved.items()
                if key in ManualBookingForm.base_fields and key not in excluded}
     initial.update(customer_name="", existing_customer=None,

@@ -364,6 +364,9 @@ msgstr "A driver is under 24 or has held a licence for less than 12 months"
 msgid "Журнал версий"
 msgstr "Version history"
 
+msgid "За весь заказ, с НДС и выбранными услугами. Депозит отдельно. Оставьте поле пустым для расчёта по тарифу."
+msgstr "For the entire booking, including VAT and selected services. The deposit is separate. Leave this field blank to calculate from the rate."
+
 msgid "За выбранный год заказов пока нет."
 msgstr "No bookings for the selected year yet."
 
@@ -660,6 +663,9 @@ msgstr "No options"
 
 msgid "Нет данных для рейтинга за выбранный год."
 msgstr "No ranking data for the selected year."
+
+msgid "Нет действующего тарифа. Укажите согласованную итоговую цену для этого заказа."
+msgstr "No rate applies. Enter the agreed total price for this booking."
 
 msgid "Нет операций за выбранный период."
 msgstr "No operations in the selected period."
@@ -1123,6 +1129,12 @@ msgstr "Build offer"
 msgid "Собрать по формату поставщика"
 msgstr "Rebuild in supplier format"
 
+msgid "Согласованная итоговая цена"
+msgstr "Agreed total price"
+
+msgid "Согласованная цена меньше суммы услуг и доплат. Проверьте сумму или состав заказа."
+msgstr "The agreed price is less than the cost of the selected services and surcharges. Check the amount or review the selected services."
+
 msgid "Создал"
 msgstr "Created by"
 
@@ -1362,6 +1374,9 @@ msgstr "The price or deposit has changed. Quoted total %(quoted)s %(quoted_curre
 
 msgid "Цена оферты"
 msgstr "Offer price"
+
+msgid "Цена согласована вручную"
+msgstr "Manually agreed price"
 
 msgid "Цепи"
 msgstr "Chains"

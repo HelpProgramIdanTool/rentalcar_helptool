@@ -638,6 +638,12 @@ class Booking(models.Model):
     def _calculate_vehicle_price(self):
         from suppliers.models import VehicleRate
 
+        if (self.manual_vehicle_price_gross is not None
+                and self.source_quote_snapshot.get("request", {}).get("agreed_total_gross") is not None):
+            # Keep the approved price and tariff reference when saving other details.
+            self._apply_manual_vehicle_price()
+            return
+
         frozen_statuses = {
             self.Status.CONFIRMED,
             self.Status.UPDATE_PENDING,
