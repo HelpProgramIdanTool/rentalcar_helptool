@@ -343,6 +343,9 @@ msgstr "Additional cost"
 msgid "Доплата за молодых/новых водителей не соответствует отмеченным водителям. Проверьте тариф и пересчитайте заказ перед отправкой."
 msgstr "The young/new driver fee does not match the selected drivers. Check the tariff and recalculate before sending."
 
+msgid "Дополнительная просьба поставщику"
+msgstr "Additional request for the rental company"
+
 msgid "Дополнительные услуги"
 msgstr "Additional services"
 
@@ -874,6 +877,9 @@ msgstr "Email"
 msgid "Письмо изменилось при сохранении. Проверьте расчёт и предпросмотр."
 msgstr "The email changed while saving. Check the calculation and preview."
 
+msgid "Письмо изменилось. Проверьте текущий черновик."
+msgstr "The message changed. Review the current draft."
+
 msgid "Письмо поставщику"
 msgstr "Supplier email"
 
@@ -1011,6 +1017,9 @@ msgstr "Check the handover method in the booking. The address identifies an airp
 
 msgid "Программа"
 msgstr "Application"
+
+msgid "Просьба сохранена в черновике."
+msgstr "The request was saved in the draft."
 
 msgid "Пт"
 msgstr "Fri"
@@ -1155,6 +1164,9 @@ msgstr "Employees"
 
 msgid "Сохранить"
 msgstr "Save"
+
+msgid "Сохранить просьбу"
+msgstr "Save request"
 
 msgid "Сохранить текст"
 msgstr "Save text"

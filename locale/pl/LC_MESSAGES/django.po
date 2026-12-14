@@ -343,6 +343,9 @@ msgstr "Dopłata"
 msgid "Доплата за молодых/новых водителей не соответствует отмеченным водителям. Проверьте тариф и пересчитайте заказ перед отправкой."
 msgstr "Dopłata dla młodych lub nowych kierowców nie odpowiada zaznaczonym kierowcom. Sprawdź taryfę i przelicz rezerwację przed wysłaniem."
 
+msgid "Дополнительная просьба поставщику"
+msgstr "Dodatkowa prośba do wypożyczalni"
+
 msgid "Дополнительные услуги"
 msgstr "Usługi dodatkowe"
 
@@ -874,6 +877,9 @@ msgstr "Wiadomość"
 msgid "Письмо изменилось при сохранении. Проверьте расчёт и предпросмотр."
 msgstr "Wiadomość zmieniła się podczas zapisu. Sprawdź kalkulację i podgląd."
 
+msgid "Письмо изменилось. Проверьте текущий черновик."
+msgstr "Wiadomość została zmieniona. Sprawdź aktualną wersję roboczą."
+
 msgid "Письмо поставщику"
 msgstr "Wiadomość do dostawcy"
 
@@ -1011,6 +1017,9 @@ msgstr "Sprawdź sposób obsługi w rezerwacji. Adres wskazuje lotnisko."
 
 msgid "Программа"
 msgstr "Program"
+
+msgid "Просьба сохранена в черновике."
+msgstr "Prośba zapisana w wersji roboczej."
 
 msgid "Пт"
 msgstr "Pt"
@@ -1155,6 +1164,9 @@ msgstr "Pracownicy"
 
 msgid "Сохранить"
 msgstr "Zapisz"
+
+msgid "Сохранить просьбу"
+msgstr "Zapisz prośbę"
 
 msgid "Сохранить текст"
 msgstr "Zapisz treść"

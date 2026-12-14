@@ -13,8 +13,11 @@ from django.db import transaction
 from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.utils import timezone
 from django.utils.html import escape
+from django.utils.text import normalize_newlines
+from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
@@ -29,6 +32,10 @@ from .supplier_format import render_supplier_booking, new_booking_html
 from .models import Booking, BookingAmendment, BookingHistoryEvent, SupplierEmailDelivery
 from .quote_conversion import calculate, create_draft, fingerprint, review_snapshot
 from .tariff_protection import protected_booking_tariff
+
+
+SUPPLIER_NOTE_LIMIT = 4000
+EDITABLE_MESSAGE_STATES = ('DRAFT', 'FAILED')
 
 
 def amendment_vehicle_groups(booking, price_list_id):
@@ -127,10 +134,22 @@ def message(kind, recipient, subject, body, previous=''):
                 html=html, status='DRAFT', token=str(uuid4()))
 
 
+def amendment_email_content(item):
+    note = item.get('supplier_note') if item['kind'] == 'UPDATE' else ''
+    if not note:
+        return item['body'], item['html']
+    note_html = render_to_string('bookings/amendment_supplier_note.html', {'note': note})
+    return f'{note}\n\n{item["body"]}', note_html + item['html']
+
+
 @transaction.atomic
 def prepare_amendment(booking, data, result, snapshot, user, pending=None):
-    if pending and any(item.get('edited') for item in pending.messages):
-        raise forms.ValidationError('Письмо отредактировано вручную. Сначала явно сбросьте правки на экране письма, затем пересчитайте заказ.')
+    if pending:
+        pending = BookingAmendment.objects.select_for_update().get(pk=pending.pk)
+        if any(item['status'] != 'DRAFT' for item in pending.messages):
+            raise forms.ValidationError('Письмо уже обрабатывается. Проверьте его состояние перед новым расчётом.')
+        if any(item.get('edited') for item in pending.messages):
+            raise forms.ValidationError('Письмо отредактировано вручную. Сначала явно сбросьте правки на экране письма, затем пересчитайте заказ.')
     from suppliers.models import Supplier
     before = pending.before if pending else current_snapshot(booking)
     old_supplier = Supplier.objects.get(pk=before['fields']['supplier_id'])
@@ -171,6 +190,10 @@ def prepare_amendment(booking, data, result, snapshot, user, pending=None):
         body = f'Please update reservation {old_number} and send an updated voucher.\n\n{new_body}'
         mails = [message('UPDATE', booking.supplier.changes_email or booking.supplier.booking_email,
                          f'UPDATE ORDER {old_number}', body, old_body)]
+        if pending:
+            note = next((item.get('supplier_note') for item in pending.messages if item['kind'] == 'UPDATE'), None)
+            if note:
+                mails[0]['supplier_note'] = note
     if pending:
         pending.after = current_snapshot(booking)
         pending.messages = mails
@@ -261,16 +284,43 @@ def amendment_messages(request, pk, amendment_id):
             index = int(request.POST.get('message_index', '-1'))
         except ValueError:
             raise Http404
-        if not 0 <= index < len(amendment.messages):
+        action = request.POST.get('action') or 'send'
+        if action not in ('send', 'manual', 'save_text', 'reset_text', 'save_supplier_note'):
             raise Http404
         with transaction.atomic():
+            booking = get_object_or_404(visible_bookings(request.user).select_for_update(of=('self',)), pk=pk)
             amendment = BookingAmendment.objects.select_for_update().get(pk=amendment.pk)
+            if not 0 <= index < len(amendment.messages):
+                raise Http404
             item = deepcopy(amendment.messages[index])
-            if request.POST.get('action') in ('save_text','reset_text'):
-                if item['status'] not in ('DRAFT','FAILED'):
-                    messages.error(request,'Отправленное письмо нельзя редактировать.')
-                    return redirect('quotes:booking_amendment',pk=pk,amendment_id=amendment_id)
-                if request.POST.get('action') == 'reset_text':
+            token = request.POST.get('message_token')
+            if token and token != item['token']:
+                messages.error(request, _('Письмо изменилось. Проверьте текущий черновик.'))
+                return redirect('quotes:booking_amendment', pk=pk, amendment_id=amendment_id)
+
+            editable = item['status'] in EDITABLE_MESSAGE_STATES
+            if action in ('save_text', 'reset_text', 'save_supplier_note') and not editable:
+                messages.error(request, 'Отправленное письмо нельзя редактировать.')
+                return redirect('quotes:booking_amendment', pk=pk, amendment_id=amendment_id)
+            if action == 'save_supplier_note' and item['kind'] != 'UPDATE':
+                raise Http404
+            if editable and item['kind'] == 'UPDATE' and 'supplier_note' in request.POST:
+                field = forms.CharField(required=False, max_length=SUPPLIER_NOTE_LIMIT)
+                try:
+                    note = field.clean(normalize_newlines(request.POST['supplier_note']))
+                except forms.ValidationError as error:
+                    messages.error(request, ' '.join(error.messages))
+                    return redirect('quotes:booking_amendment', pk=pk, amendment_id=amendment_id)
+                if note != item.get('supplier_note', ''):
+                    item['supplier_note'] = note
+                    amendment.messages[index] = item
+                    amendment.save(update_fields=['messages'])
+            if action == 'save_supplier_note':
+                messages.success(request, _('Просьба сохранена в черновике.'))
+                return redirect('quotes:booking_amendment', pk=pk, amendment_id=amendment_id)
+
+            if action in ('save_text','reset_text'):
+                if action == 'reset_text':
                     if request.POST.get('confirm_reset') != 'yes':
                         messages.error(request,'Подтвердите сброс ручных правок.')
                         return redirect('quotes:booking_amendment',pk=pk,amendment_id=amendment_id)
@@ -294,7 +344,6 @@ def amendment_messages(request, pk, amendment_id):
                 amendment.save(update_fields=['messages'])
                 messages.success(request,'Текст сохранён. Проверьте его перед отправкой.')
                 return redirect('quotes:booking_amendment',pk=pk,amendment_id=amendment_id)
-            booking.refresh_from_db()
             if item['kind'] in ('NEW','UPDATE'):
                 price_error = booking_price_error(booking, body=item.get('body',''))
                 if price_error:
@@ -304,7 +353,7 @@ def amendment_messages(request, pk, amendment_id):
             if item['status'] != 'DRAFT' and not retry:
                 messages.error(request, 'Это письмо уже обработано. Проверьте его состояние; повторная отправка заблокирована.')
                 return redirect('quotes:booking_amendment', pk=pk, amendment_id=amendment_id)
-            manual = request.POST.get('action') == 'manual'
+            manual = action == 'manual'
             try:
                 recipients = parse_email_addresses(request.POST.get('recipient', item['recipient']))
                 if not recipients and not manual:
@@ -321,18 +370,20 @@ def amendment_messages(request, pk, amendment_id):
                 item['token'] = str(uuid4())
             amendment.messages[index] = item
             amendment.save(update_fields=['messages'])
+            body, html = amendment_email_content(item)
             delivery = SupplierEmailDelivery.objects.create(token=item['token'], booking=booking,
-                recipient=item['recipient'], subject=item['subject'], body=item['body'], created_by=request.user)
+                recipient=item['recipient'], subject=item['subject'], body=body, created_by=request.user)
         error = ''
         try:
             if not manual:
-                email = EmailMultiAlternatives(subject=item['subject'], body=item['body'], to=recipients)
-                email.attach_alternative(item['html'], 'text/html')
+                email = EmailMultiAlternatives(subject=item['subject'], body=body, to=recipients)
+                email.attach_alternative(html, 'text/html')
                 if email.send() != 1:
                     raise OSError('Mail was not accepted')
         except (OSError, ValueError):
             error = 'Отправка не подтверждена. Проверьте почту перед повторной отправкой.'
         with transaction.atomic():
+            booking = Booking.all_objects.select_for_update().get(pk=pk)
             amendment = BookingAmendment.objects.select_for_update().get(pk=amendment.pk)
             amendment.messages[index]['status'] = 'FAILED' if error else ('MANUAL' if manual else 'SENT')
             if not error:
@@ -343,10 +394,9 @@ def amendment_messages(request, pk, amendment_id):
             delivery.sent_at = None if error else timezone.now()
             delivery.save(update_fields=['status', 'sent_at'])
             if not error and item['kind'] == 'CANCEL_BOOKING':
-                locked = Booking.objects.select_for_update().get(pk=pk)
-                old_status = locked.status
+                old_status = booking.status
                 Booking.objects.filter(pk=pk).update(status=Booking.Status.CANCELLED, updated_at=timezone.now())
-                locked.log_history(BookingHistoryEvent.EventType.CANCELLED,
+                booking.log_history(BookingHistoryEvent.EventType.CANCELLED,
                     'Cancellation message sent manually' if manual else 'Cancellation message accepted by mail server',
                     old_status=old_status, new_status=Booking.Status.CANCELLED,
                     changes={'amendment_id':amendment.pk,'delivery_id':delivery.pk,'operator_user_id':request.user.pk})
@@ -366,4 +416,5 @@ def amendment_messages(request, pk, amendment_id):
         return redirect('quotes:booking_amendment', pk=pk, amendment_id=amendment_id)
     return render(request, 'bookings/amendment_messages.html', {
         'booking': booking, 'amendment': amendment, 'active_menu': 'orders',
+        'supplier_note_limit': SUPPLIER_NOTE_LIMIT,
         'can_revise': all(m['status']=='DRAFT' and m['kind']!='CANCEL_BOOKING' for m in amendment.messages)})

@@ -58,6 +58,18 @@ class AmendmentMessageTests(SimpleTestCase):
         item=message('NEW','test@example.test','NEW ORDER','TEST DRIVER\nTEST CAR')
         self.assertNotIn('<strong',item['html'])
 
+    def test_supplier_note_starts_the_update_and_keeps_text_safe_in_html(self):
+        from .amendments import amendment_email_content, message
+
+        item = message('UPDATE', 'test@example.test', 'UPDATE TEST', 'TEST BOOKING DETAILS')
+        self.assertEqual(amendment_email_content(item), (item['body'], item['html']))
+        item['supplier_note'] = 'TEST <payment link>\nTEST SECOND LINE'
+        body, html = amendment_email_content(item)
+        self.assertEqual(body, item['supplier_note'] + '\n\n' + item['body'])
+        self.assertIn('background:#fff3cd', html)
+        self.assertIn('<strong>TEST &lt;payment link&gt;<br>TEST SECOND LINE</strong>', html)
+        self.assertTrue(html.endswith(item['html']))
+
 
 class AmendmentTests(TestCase):
     def test_supplier_price_protection_keeps_original_tariff_on_amendment(self):
@@ -297,6 +309,52 @@ class AmendmentTests(TestCase):
         self.assertEqual(mail.outbox[-1].body,edited)
         self.assertEqual(self.booking.supplier_deliveries.latest('pk').body,edited)
 
+    def test_save_supplier_note_keeps_it_with_the_same_update_after_recalculation(self):
+        amendment, url = self.prepare(flight_number='FIRST FLIGHT')
+        token = amendment.messages[0]['token']
+        note = 'TEST PAYMENT REQUEST\nTEST SECOND LINE'
+        draft = {'message_index': '0', 'action': 'save_supplier_note', 'supplier_note': note}
+        self.assertContains(self.client.get(url), 'name="supplier_note"')
+        self.client.post(url, {**draft, 'message_token': token})
+        amendment.refresh_from_db()
+        self.assertEqual(amendment.messages[0]['supplier_note'], note)
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertContains(self.client.get(url), '<strong>TEST PAYMENT REQUEST<br>TEST SECOND LINE</strong>')
+
+        revised, _ = self.prepare(flight_number='REVISED FLIGHT')
+        self.assertEqual(revised.pk, amendment.pk)
+        self.assertEqual(revised.messages[0]['supplier_note'], note)
+        self.client.post(url, {'message_index': '0', 'action': 'send', 'message_token': token,
+                               'supplier_note': 'TEST STALE NOTE', 'recipient': 'test@example.test'})
+        revised.refresh_from_db()
+        self.assertEqual(revised.messages[0]['supplier_note'], note)
+        self.assertEqual(len(mail.outbox), 0)
+
+        self.client.post(url, {**draft, 'supplier_note': '   '})
+        revised.refresh_from_db()
+        self.assertEqual(revised.messages[0]['supplier_note'], '')
+        self.assertNotContains(self.client.get(url), 'TEST PAYMENT REQUEST')
+
+    def test_send_update_uses_the_note_entered_without_a_separate_save(self):
+        amendment, url = self.prepare(flight_number='TEST UPDATE FLIGHT')
+        note = 'TEST REQUEST A PAYMENT LINK'
+        original_body = amendment.messages[0]['body']
+        payload = {'message_index': '0', 'message_token': amendment.messages[0]['token'],
+                   'action': 'send', 'recipient': 'test@example.test', 'supplier_note': note}
+        self.client.post(url, payload)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].body, note + '\n\n' + original_body)
+        self.assertIn(f'<strong>{note}</strong>', mail.outbox[0].alternatives[0].content)
+        self.assertEqual(self.booking.supplier_deliveries.get().body, mail.outbox[0].body)
+        self.client.post(url, {**payload, 'action': 'save_supplier_note', 'supplier_note': 'TEST AFTER SEND'})
+        self.client.post(url, payload)
+        amendment.refresh_from_db()
+        self.assertEqual(amendment.messages[0]['supplier_note'], note)
+        self.assertEqual(len(mail.outbox), 1)
+        sent = self.client.get(url)
+        self.assertContains(sent, f'<strong>{note}</strong>')
+        self.assertNotContains(sent, 'name="supplier_note"')
+
     def test_confirmed_imported_amendment_updates_total_and_keeps_original_evidence(self):
         original = self.booking.total_price_gross
         imported = {'batch_id':'TEST-IMPORT','raw':{'amount':'TEST-ORIGINAL'}}
@@ -336,12 +394,14 @@ class AmendmentTests(TestCase):
         amendment,url=self.prepare(flight_number='TEST-PHONE-UPDATE')
         response=self.client.get(url)
         self.assertContains(response,'value="manual"')
-        payload={'message_index':'0','recipient':'test@example.test','action':'manual','contact_method':'PHONE'}
+        payload={'message_index':'0','recipient':'test@example.test','action':'manual','contact_method':'PHONE',
+                 'supplier_note':'TEST VERBAL REQUEST'}
         self.client.post(url,payload)
         self.booking.refresh_from_db(); amendment.refresh_from_db()
         self.assertEqual(self.booking.status,'UPDATE_PENDING')
         self.assertEqual(amendment.messages[0]['status'],'MANUAL')
         self.assertEqual(amendment.messages[0]['contact_method'],'PHONE')
+        self.assertTrue(self.booking.supplier_deliveries.get().body.startswith('TEST VERBAL REQUEST\n\n'))
         self.assertEqual(len(mail.outbox),0)
         self.client.post(url,payload)
         self.assertEqual(self.booking.supplier_deliveries.count(),1)
@@ -497,11 +557,12 @@ class AmendmentTests(TestCase):
     def test_failed_mail_requires_confirmation_before_retry(self):
         amendment,url=self.prepare(flight_number='TEST')
         with patch('bookings.amendments.EmailMultiAlternatives.send',side_effect=OSError('TEST')):
-            self.client.post(url,{'message_index':'0','recipient':'test@example.test'})
+            self.client.post(url,{'message_index':'0','recipient':'test@example.test','supplier_note':'TEST RETRY NOTE'})
         self.client.post(url,{'message_index':'0','recipient':'test@example.test'})
         self.assertEqual(len(mail.outbox),0)
         self.client.post(url,{'message_index':'0','recipient':'test@example.test','confirm_retry':'yes'})
         self.assertEqual(len(mail.outbox),1)
+        self.assertTrue(mail.outbox[0].body.startswith('TEST RETRY NOTE\n\n'))
         amendment.refresh_from_db()
         self.assertEqual(amendment.messages[0]['status'],'SENT')
 
