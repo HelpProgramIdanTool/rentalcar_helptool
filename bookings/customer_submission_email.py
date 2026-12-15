@@ -12,7 +12,6 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 
 from quotes.country_rules import country_code
-from quotes.customer_booking_models import CustomerBookingLink
 from suppliers.models import SupplierLocation
 
 from .models import Booking, BookingHistoryEvent
@@ -87,16 +86,21 @@ def submission_email(booking, copy, recipient, *, reply_to='', payment_on_pickup
 
 
 def send_submission_receipt(booking, delivery, cfg):
-    """Send once after a successful supplier transmission has been recorded."""
-    if (delivery.status != 'SENT' or delivery.booking_id != booking.pk
+    """Send once after a new supplier transmission has been recorded."""
+    if (delivery.status not in ('SENT', 'MANUAL') or delivery.booking_id != booking.pk
             or not cfg or not cfg.submission_email_copy
             or getattr(settings, 'WORK_MAIL_MODE', 'live') != 'live'
             or any(word in settings.MAILERS['default']['BACKEND'] for word in ('console', 'dummy'))):
         return
-    link = CustomerBookingLink.objects.filter(booking_id=booking.pk)
-    state = CustomerBookingLink.SubmissionEmailStatus
-    if not link.filter(submission_email_status='', booking__status=Booking.Status.WAITING_CONFIRMATION,
-                       booking__is_archived=False).update(submission_email_status=state.SENDING):
+    # A supplier switch can put an existing reservation back in draft.
+    if booking.amendments.filter(before__fields__supplier_booking_number__isnull=False).exclude(
+        before__fields__supplier_booking_number='',
+    ).exists():
+        return
+    order = Booking.all_objects.filter(pk=booking.pk)
+    state = Booking.SubmissionEmailStatus
+    if not order.filter(submission_email_status='', status=Booking.Status.WAITING_CONFIRMATION,
+                        is_archived=False).update(submission_email_status=state.SENDING):
         return
 
     recipient = booking.customer_email_snapshot.strip()
@@ -114,5 +118,5 @@ def send_submission_receipt(booking, delivery, cfg):
     else:
         status = state.SENT
         description = 'Customer booking receipt sent'
-    link.update(submission_email_status=status)
+    order.update(submission_email_status=status)
     booking.log_history(BookingHistoryEvent.EventType.NOTE, description, changes={'delivery_id': delivery.pk})

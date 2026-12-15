@@ -533,14 +533,29 @@ class AmendmentTests(TestCase):
         self.assertIn('Test car',amendment.messages[0]['body'])
         self.assertIn('SECOND CAR',amendment.messages[1]['body'])
         self.assertNotIn('OLD-123',amendment.messages[1]['body'])
-        self.client.post(url,{'message_index':'1','recipient':'new@example.test'})
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(url,{'message_index':'1','recipient':'new@example.test'})
         self.booking.refresh_from_db()
         self.assertEqual(self.booking.status,'WAITING_CONFIRMATION')
+        self.assertEqual(self.booking.submission_email_status, '')
         with patch('bookings.amendments.EmailMultiAlternatives.send',side_effect=OSError('TEST')):
             self.client.post(url,{'message_index':'0','recipient':'old@example.test'})
         amendment.refresh_from_db()
         self.assertEqual([m['status'] for m in amendment.messages],['FAILED','SENT'])
         self.assertEqual(len(mail.outbox),1)
+
+    def test_supplier_switch_via_booking_mail_does_not_notify_the_customer(self):
+        supplier, group = self.second_supplier()
+        self.prepare(supplier=supplier.pk, vehicle_group=group.pk)
+        url = reverse('quotes:supplier_message', args=[self.booking.pk])
+        preview = self.client.get(url).context
+        fields = {key: preview[key] for key in ('recipient', 'subject', 'body', 'send_token')}
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertRedirects(self.client.post(url, {**fields, 'action': 'send'}), url)
+        self.assertEqual([message.to for message in mail.outbox], [[supplier.booking_email]])
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.WAITING_CONFIRMATION)
+        self.assertEqual(self.booking.submission_email_status, '')
 
     def test_stale_review_cannot_overwrite_intervening_changes(self):
         review=self.client.post(self.url,self.data)

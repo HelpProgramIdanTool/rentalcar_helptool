@@ -160,14 +160,16 @@ class BookingWorkspaceTests(TestCase):
         self.booking.save()
         url = reverse("quotes:supplier_message", args=[self.booking.pk]) + "?change=1"
         token = self.client.get(url).context["send_token"]
-        response = self.client.post(url, {
-            "change_mode": "1", "action": "send", "send_token": token,
-            "recipient": "supplier@example.com", "subject": "Change request SAME-456",
-            "body": "Please change pickup time and confirm.",
-        })
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(url, {
+                "change_mode": "1", "action": "send", "send_token": token,
+                "recipient": "supplier@example.com", "subject": "Change request SAME-456",
+                "body": "Please change pickup time and confirm.",
+            })
         self.assertRedirects(response, self.url)
         self.booking.refresh_from_db()
         self.assertEqual(self.booking.status, Booking.Status.UPDATE_PENDING)
+        self.assertEqual(self.booking.submission_email_status, '')
         self.assertEqual(self.booking.supplier_booking_number, "SAME-456")
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].body, "Please change pickup time and confirm.")
@@ -379,6 +381,25 @@ class BookingWorkspaceTests(TestCase):
         response = self.client.get(url)
         return url, {"recipient": "supplier@example.com", "subject": "Test reservation", "body": "Exact test message",
                      "action": "send", "send_token": response.context["send_token"]}
+
+    def test_recording_manual_supplier_transmission_sends_only_customer_receipt(self):
+        url, data = self.send_data()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertRedirects(self.client.post(url, {**data, 'action': 'mark_manual'}), url)
+            self.assertEqual(len(mail.outbox), 0)
+        self.assertEqual([message.to for message in mail.outbox], [['test@example.com']])
+        self.assertEqual(self.booking.supplier_deliveries.get().status, 'MANUAL')
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.submission_email_status, Booking.SubmissionEmailStatus.SENT)
+
+    def test_first_supplier_transmission_can_follow_a_manually_set_waiting_status(self):
+        Booking.objects.filter(pk=self.booking.pk).update(status=Booking.Status.WAITING_CONFIRMATION)
+        url, data = self.send_data()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertRedirects(self.client.post(url, data), url)
+        self.assertEqual([message.to for message in mail.outbox], [['supplier@example.com'], ['test@example.com']])
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.submission_email_status, Booking.SubmissionEmailStatus.SENT)
 
     def test_send_uses_edited_text_records_history_and_waits_for_confirmation(self):
         url, data = self.send_data()

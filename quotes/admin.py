@@ -18,6 +18,10 @@ class CustomerBookingLinkAdmin(admin.ModelAdmin):
     fields = ('quote', 'state', 'expires_at', 'revoked', 'booking', 'submission_email_status')
     readonly_fields = ('quote', 'state', 'expires_at', 'booking', 'submission_email_status')
 
+    @admin.display(description='Customer email')
+    def submission_email_status(self, link):
+        return link.booking.get_submission_email_status_display() if link.booking_id else ''
+
     def has_add_permission(self, request):
         return False
 

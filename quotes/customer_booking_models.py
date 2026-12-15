@@ -20,11 +20,6 @@ class CustomerBookingLink(models.Model):
     DISMISSED = 'DISMISSED'
     REVIEW_STATES = (OWNER_REVIEW, DISMISSED)
 
-    class SubmissionEmailStatus(models.TextChoices):
-        SENDING = 'SENDING', 'Sending'
-        SENT = 'SENT', 'Sent'
-        FAILED = 'FAILED', 'Delivery not confirmed'
-
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     quote = models.ForeignKey('quotes.Quote', on_delete=models.CASCADE, related_name='customer_booking_links')
     token_digest = models.CharField(max_length=64, unique=True)
@@ -35,7 +30,6 @@ class CustomerBookingLink(models.Model):
                                   related_name='customer_booking_link')
     state = models.CharField(max_length=20, default='OPEN')
     draft_data = models.JSONField(default=dict, blank=True)
-    submission_email_status = models.CharField(max_length=10, choices=SubmissionEmailStatus, blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

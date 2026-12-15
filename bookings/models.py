@@ -75,6 +75,11 @@ class Booking(models.Model):
         NO_RATE = "NO_RATE", "No matching rate"
         OVERRIDDEN = "OVERRIDDEN", "Manually overridden"
 
+    class SubmissionEmailStatus(models.TextChoices):
+        SENDING = 'SENDING', 'Sending'
+        SENT = 'SENT', 'Sent'
+        FAILED = 'FAILED', 'Delivery not confirmed'
+
     booking_number = models.CharField(max_length=20, unique=True, editable=False)
     supplier_booking_number = models.CharField(max_length=100, blank=True)
     rental_country = models.CharField(max_length=2,default='PL')
@@ -124,6 +129,8 @@ class Booking(models.Model):
         choices=Status.choices,
         default=Status.DRAFT,
     )
+    submission_email_status = models.CharField(max_length=10, choices=SubmissionEmailStatus, blank=True,
+                                               default='', editable=False)
     pickup_datetime = models.DateTimeField(null=True, blank=True)
     return_datetime = models.DateTimeField(null=True, blank=True)
     rental_days = models.PositiveIntegerField(null=True, blank=True, editable=False)

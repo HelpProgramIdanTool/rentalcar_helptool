@@ -647,7 +647,7 @@ class CustomerBookingTests(TestCase):
         receipt = mail.outbox[1]
         self.link.refresh_from_db()
         self.assertEqual(booking.status, Booking.Status.WAITING_CONFIRMATION)
-        self.assertEqual(self.link.submission_email_status, CustomerBookingLink.SubmissionEmailStatus.SENT)
+        self.assertEqual(booking.submission_email_status, Booking.SubmissionEmailStatus.SENT)
         self.assertEqual(receipt.to, [self.customer.email])
         self.assertEqual(receipt.reply_to, ['owner@example.com'])
         html = receipt.alternatives[0].content
@@ -693,7 +693,7 @@ class CustomerBookingTests(TestCase):
             send_submission_receipt(booking, delivery, self.cfg)
         make_receipt.return_value.send.assert_called_once()
         self.link.refresh_from_db()
-        self.assertEqual(self.link.submission_email_status, CustomerBookingLink.SubmissionEmailStatus.FAILED)
+        self.assertEqual(booking.submission_email_status, Booking.SubmissionEmailStatus.FAILED)
         self.assertEqual(self.link.state, 'SENT')
         self.assertEqual(booking.status, Booking.Status.WAITING_CONFIRMATION)
         self.assertEqual(delivery.status, 'SENT')
@@ -705,8 +705,8 @@ class CustomerBookingTests(TestCase):
         booking = Booking.objects.get(source_quote=self.quote)
         Booking.objects.filter(pk=booking.pk).update(status=Booking.Status.CONFIRMED)
         send_submission_receipt(booking, booking.supplier_deliveries.get(), self.cfg)
-        self.link.refresh_from_db()
-        self.assertEqual(self.link.submission_email_status, '')
+        booking.refresh_from_db()
+        self.assertEqual(booking.submission_email_status, '')
         self.assertEqual(len(mail.outbox), 1)
 
     def test_staff_supplier_send_after_a_failed_review_delivery_notifies_the_customer(self):
@@ -726,7 +726,8 @@ class CustomerBookingTests(TestCase):
         self.assertEqual([message.to for message in mail.outbox], [['supplier@example.com'], [self.customer.email]])
         self.link.refresh_from_db()
         self.assertEqual(self.link.state, 'SENT')
-        self.assertEqual(self.link.submission_email_status, CustomerBookingLink.SubmissionEmailStatus.SENT)
+        booking.refresh_from_db()
+        self.assertEqual(booking.submission_email_status, Booking.SubmissionEmailStatus.SENT)
 
     def test_saved_request_appears_in_attention_and_sends_preview_once(self):
         url, data, page = self.open_operator_review()
@@ -910,10 +911,10 @@ class CustomerBookingTests(TestCase):
             self.assertEqual(response.status_code, 302)
             self.assertRedirects(self.client.post(url, payload), response.url, fetch_redirect_response=False)
         send.assert_called_once()
-        self.assertEqual(Booking.objects.get().status, Booking.Status.DRAFT)
+        booking = Booking.objects.get()
+        self.assertEqual(booking.status, Booking.Status.DRAFT)
         self.assertEqual(SupplierEmailDelivery.objects.get().status, 'FAILED')
-        self.link.refresh_from_db()
-        self.assertEqual(self.link.submission_email_status, '')
+        self.assertEqual(booking.submission_email_status, '')
         self.assertEqual(len(mail.outbox), 0)
         self.assertContains(self.client.get(reverse('quotes:attention_queue')), 'Проверьте отправку письма поставщику')
 

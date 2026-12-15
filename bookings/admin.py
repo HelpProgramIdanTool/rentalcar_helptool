@@ -62,6 +62,7 @@ class BookingAdmin(admin.ModelAdmin):
         "extras_total_gross",
         "total_price_gross",
         "price_calculation_status",
+        "submission_email_status",
         "currency",
         "created_at",
     )
@@ -98,6 +99,7 @@ class BookingAdmin(admin.ModelAdmin):
                     "booking_number",
                     "supplier_booking_number",
                     "status",
+                    "submission_email_status",
                     "customer",
                     "created_by_employee",
                     "salesperson_employee",

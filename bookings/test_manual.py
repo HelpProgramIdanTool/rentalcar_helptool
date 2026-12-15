@@ -3,12 +3,12 @@ from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.exceptions import ValidationError
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 from customers.models import Customer
 from employees.models import Employee, SubAgent
-from quotes.models import Quote, QuoteOption
+from quotes.models import CustomerBookingSettings, Quote, QuoteOption
 from suppliers.models import Supplier, SupplierExtra, SupplierExtraRate
 from .models import Booking, BookingHistoryEvent
 from .quote_conversion import rental_price_from_agreed_total
@@ -115,6 +115,41 @@ class ManualBookingTests(TestCase):
         self.assertEqual(len(mail.outbox), 0)
         self.confirm(data, response)
         self.assertEqual(Booking.objects.count(), 1)
+
+    @override_settings(MAILERS={'default': {'BACKEND': 'django.core.mail.backends.locmem.EmailBackend'}})
+    def test_staff_entered_order_sends_one_receipt_to_the_order_email_after_supplier_send(self):
+        self.supplier.booking_email = 'supplier@example.com'
+        self.supplier.save(update_fields=['booking_email'])
+        cfg = CustomerBookingSettings.objects.get()
+        cfg.owner_email = 'owner@example.com'
+        cfg.submission_email_copy['subject'] = 'TEST RECEIPT SUBJECT'
+        cfg.save(update_fields=['owner_email', 'submission_email_copy'])
+        data, reviewed = self.review(existing_customer=self.customer.pk, email='order-email@example.com')
+        self.confirm(data, reviewed)
+        booking = Booking.objects.get()
+        self.assertIsNone(booking.source_quote_id)
+        self.assertEqual(len(mail.outbox), 0)
+        url = reverse('quotes:supplier_message', args=[booking.pk])
+        preview = self.client.get(url).context
+        fields = {key: preview[key] for key in ('recipient', 'subject', 'body', 'send_token')}
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertRedirects(self.client.post(url, {**fields, 'action': 'send'}), url)
+            self.assertEqual([message.to for message in mail.outbox], [['supplier@example.com']])
+        self.assertEqual([message.to for message in mail.outbox], [['supplier@example.com'], ['order-email@example.com']])
+        receipt = mail.outbox[1]
+        self.assertEqual(receipt.subject, 'TEST RECEIPT SUBJECT')
+        self.assertEqual(receipt.reply_to, ['owner@example.com'])
+        self.assertIn(booking.booking_number, receipt.body)
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, Booking.Status.WAITING_CONFIRMATION)
+        self.assertEqual(booking.submission_email_status, Booking.SubmissionEmailStatus.SENT)
+
+        token = self.client.get(url).context['send_token']
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertRedirects(self.client.post(url, {**fields, 'action': 'send', 'send_token': token,
+                                                       'confirm_resend': 'yes'}), url)
+        self.assertEqual([message.to for message in mail.outbox],
+                         [['supplier@example.com'], ['order-email@example.com'], ['supplier@example.com']])
 
     def test_agreed_total_for_group_without_rates_includes_selected_fees(self):
         self.rate.delete()
