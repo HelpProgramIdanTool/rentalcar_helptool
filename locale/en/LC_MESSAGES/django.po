@@ -703,6 +703,9 @@ msgstr "Cannot calculate"
 msgid "Нет вариантов"
 msgstr "No options"
 
+msgid "Нет вариантов с ценой для этих параметров."
+msgstr "No priced options match these details."
+
 msgid "Нет данных для рейтинга за выбранный год."
 msgstr "No ranking data for the selected year."
 
@@ -1020,6 +1023,9 @@ msgstr "Search"
 
 msgid "Показать"
 msgstr "Show"
+
+msgid "Показать все группы с ценой"
+msgstr "Show all groups with prices"
 
 msgid "Получатель"
 msgstr "Recipient"

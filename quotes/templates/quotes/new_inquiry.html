@@ -33,6 +33,7 @@
 <style>
   .date-control{grid-template-columns:minmax(140px,1fr) 42px}.date-control input{min-width:0}.date-control .native-date-picker{width:42px}
   .vehicle-picker [hidden]{display:none!important}
+  @media(min-width:901px){.vehicle-suppliers{grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr))}}
   #import-result{flex:0 1 180px;font-size:14px;line-height:1.4}
   .message-panel .customer-message{min-height:140px}
   @media(max-width:1200px){.form-scroll .grid{grid-template-columns:1fr}.work-area{grid-template-columns:minmax(240px,35%) minmax(260px,1fr)}}
@@ -90,7 +91,7 @@
       <label class="customer-message">{{ form.customer_notes }}{{ form.customer_notes.errors }}</label>
       <button type="button" id="import-inquiry" title="Заполнить из заявки и подобрать машины">{% translate "Подобрать авто" %}</button>
       <input type="hidden" name="imported_inquiry" id="imported-inquiry" value="{{ request.POST.imported_inquiry }}">
-      <button type="button" class="small-button" id="show-all-groups">{% translate "Показать" %} все категории</button>
+      <button type="button" class="small-button" id="show-all-groups">{% translate "Показать все группы с ценой" %}</button>
       <div id="import-result" role="status" style="white-space:pre-line"></div>
       <small class="hint">Вставь сюда исходный текст письма клиента. Для иврита текст выравнивается справа.</small>
     </fieldset>
@@ -151,8 +152,9 @@
       <label id="child-seat-count" hidden>{{ form.child_seat_quantity.label }}{{ form.child_seat_quantity }}{{ form.child_seat_quantity.errors }}</label>
       <label>{{ form.rental_country.label }}{{ form.rental_country }}{{ form.rental_country.help_text }}{{ form.rental_country.errors }}</label><label class="check full">{{ form.cross_border_requested }} {{ form.cross_border_requested.label }}</label>
       <label class="supplier-choice">{{ form.suppliers.label }}{{ form.suppliers }}{{ form.suppliers.errors }}</label>
-      <p id="price-preview-status" class="full" role="status" aria-live="polite" data-url="{% url 'quotes:preview_prices' %}">Заполните параметры аренды, чтобы увидеть цены.</p>
-      <div class="vehicle-choice" role="group" aria-labelledby="vehicle-choice-title"><h2 id="vehicle-choice-title">{{ form.vehicle_groups.label }}</h2>{{ form.vehicle_groups }}{{ form.vehicle_groups.errors }}<small>При ручном заполнении показаны все категории. После разбора текста заявки останутся подходящие группы.</small></div>
+      <p id="price-preview-status" class="full" role="status" aria-live="polite"
+         data-url="{% url 'quotes:preview_prices' %}" data-no-prices="{% translate 'Нет вариантов с ценой для этих параметров.' %}">Заполните параметры аренды, чтобы увидеть цены.</p>
+      <div class="vehicle-choice" role="group" aria-labelledby="vehicle-choice-title"><h2 id="vehicle-choice-title">{{ form.vehicle_groups.label }}</h2>{{ form.vehicle_groups }}{{ form.vehicle_groups.errors }}</div>
       <label class="full">{{ form.internal_notes.label }}{{ form.internal_notes }}{{ form.internal_notes.errors }}</label>
     </div></fieldset>
     <p class="next-note">После сохранения сразу перейдём к расчёту вариантов поставщиков.</p><div><button type="submit">{% translate "Сохранить" %} и перейти к расчёту →</button></div>
@@ -192,13 +194,8 @@
   });
   function filterGroups(ids) {
     const allowed = ids === null ? null : new Set(ids.map(String));
-    document.querySelectorAll('.vehicle-picker input[type="checkbox"]').forEach(el => {
-      const hidden=allowed !== null && !allowed.has(el.value);
-      el.closest('label').dataset.classHidden=hidden?'1':'0';
-      el.closest('label').hidden = hidden;
-    });
-    document.querySelectorAll('.vehicle-supplier, .vehicle-section').forEach(el => {
-      el.hidden = !Array.from(el.querySelectorAll('input[type="checkbox"]')).some(input => !input.closest('label').hidden);
+    document.querySelectorAll('.vehicle-picker input[type="checkbox"]').forEach(input => {
+      input.closest('label').dataset.classHidden = allowed !== null && !allowed.has(input.value) ? '1' : '0';
     });
     form.dispatchEvent(new Event('pricingchange'));
   }
@@ -367,4 +364,4 @@
   const errorSummary=document.querySelector('#form-errors');
   syncCrossBorder();
   if(errorSummary)errorSummary.focus();
-</script><script src="{% static 'quotes/local_rental_mode.js' %}"></script><script src="{% static 'quotes/price_preview.js' %}?v=20261030-availability"></script><script src="{% static 'quotes/driver_details.js' %}?v=20261127-2"></script></body></html>
+</script><script src="{% static 'quotes/local_rental_mode.js' %}"></script><script src="{% static 'quotes/price_preview.js' %}"></script><script src="{% static 'quotes/driver_details.js' %}?v=20261127-2"></script></body></html>

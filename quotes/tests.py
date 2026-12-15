@@ -112,7 +112,7 @@ class FirstInquiryTests(TestCase):
         self.assertContains(response, 'aria-label="Очистить и начать новый запрос"')
         self.assertContains(response, 'aria-label="Восстановить черновик"')
         self.assertContains(response, 'id="import-inquiry"')
-        self.assertContains(response, '<button type="button" class="small-button" id="show-all-groups">Показать все категории</button>', html=True)
+        self.assertContains(response, '<button type="button" class="small-button" id="show-all-groups">Показать все группы с ценой</button>', html=True)
         self.assertContains(response, 'name="customer_notes"')
         self.assertContains(response, 'type="date"')
         self.assertNotContains(response, "data-picker=")

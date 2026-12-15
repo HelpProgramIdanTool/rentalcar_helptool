@@ -1,4 +1,6 @@
 Поиск	Szukaj	Search
+Показать все группы с ценой	Pokaż wszystkie grupy z ceną	Show all groups with prices
+Нет вариантов с ценой для этих параметров.	Brak opcji z ceną dla tych parametrów.	No priced options match these details.
 Номер и статус	Numer i status	Reservation number and status
 Внести номер	Wpisz numer	Enter reservation number
 Новый номер автоматически подтверждает заказ, если выбран черновик или ожидающий статус.	Nowy numer automatycznie potwierdzi rezerwację w szkicu lub ze statusem oczekującym.	A new number confirms a draft or pending reservation.

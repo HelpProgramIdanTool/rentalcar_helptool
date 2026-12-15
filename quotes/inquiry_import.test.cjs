@@ -32,15 +32,17 @@ async function run(ok) {
   const imported = {value:''};
   let posted;
   const selected = [];
+  const events = [];
   const nodes = {'#import-inquiry':button,'#import-result':result,'#imported-inquiry':imported,'#id_customer_notes':fields.customer_notes};
   const document = {
+    dispatchEvent(event) {events.push(event.type);},
     querySelector(selector) {return selector === 'form' ? languageForm : selector === '#inquiry-form' ? inquiryForm : nodes[selector];},
     getElementById(id) {
       return source.includes(`id="${id}"`) && id === 'inquiry-form' ? inquiryForm : undefined;
     },
   };
   assert.match(sidebar, /<form[^>]+operator_language/);
-  const context = vm.createContext({document,
+  const context = vm.createContext({document, Event,
     FormData: class extends Map {}, Option: class {constructor(text,value) {this.text=text;this.value=value;}},
     fetch: async (_url, request) => {
       posted = request.body;
@@ -73,11 +75,13 @@ async function run(ok) {
     assert.equal(context.returnCalendar.value,'2030-12-03');
     assert.equal(imported.value,'1');
     assert.equal(selected.length,1);
+    assert.deepEqual(events,['driverdetailsloaded']);
     assert.match(result.textContent,/Готово/);
     assert.match(result.textContent,/TEST WARNING/);
   } else {
     assert.equal(fields.full_name.value,'BEFORE IMPORT');
     assert.equal(imported.value,'');
+    assert.deepEqual(events,[]);
     assert.equal(result.textContent,'TEST IMPORT ERROR');
   }
 }

@@ -703,6 +703,9 @@ msgstr "Nie można obliczyć"
 msgid "Нет вариантов"
 msgstr "Brak opcji"
 
+msgid "Нет вариантов с ценой для этих параметров."
+msgstr "Brak opcji z ceną dla tych parametrów."
+
 msgid "Нет данных для рейтинга за выбранный год."
 msgstr "Brak danych do rankingu w wybranym roku."
 
@@ -1020,6 +1023,9 @@ msgstr "Szukaj"
 
 msgid "Показать"
 msgstr "Pokaż"
+
+msgid "Показать все группы с ценой"
+msgstr "Pokaż wszystkie grupy z ceną"
 
 msgid "Получатель"
 msgstr "Odbiorca"
