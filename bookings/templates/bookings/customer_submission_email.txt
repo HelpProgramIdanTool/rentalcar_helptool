@@ -1,0 +1,50 @@
+{% autoescape off %}{% if is_test %}עותק בדיקה · פרטים להמחשה
+
+{% endif %}{{ copy.heading }}
+{{ copy.status }}
+
+{% for detail in details %}{{ detail.label }} · {{ detail.value }}
+{% endfor %}{% if details %}
+{% endif %}{{ copy.greeting }}
+{{ copy.thanks }}
+
+{{ copy.received_intro }}{{ copy.received }}
+
+{{ copy.booking_intro }} {{ copy.booking_emphasis }} {{ copy.booking_condition }}
+
+{{ copy.voucher }}
+
+{{ copy.read_documents }}
+
+{{ copy.reply_heading }} {{ copy.reply_text }}
+
+{% if payment_on_pickup %}{{ copy.payment.heading }}
+{{ copy.payment.text }}
+
+{% endif %}{{ copy.documents.heading }}
+{% for item in copy.documents.items %}• {{ item.title }}: {{ item.text }}
+{% endfor %}
+{{ copy.tips.heading }}
+{% for item in copy.tips.items %}
+{{ item.title }}
+{{ item.text }}
+{% endfor %}{% if address_pickup %}
+{{ copy.address.heading }}
+{{ copy.address.text }}
+
+{{ copy.address.dispatch_title }} {{ copy.address.dispatch }}
+
+{{ copy.address.contact_intro }} {{ copy.address.contact }} {{ copy.address.numbers }}
+{% endif %}{% if airport_return %}
+{{ copy.airport.heading }}
+{{ copy.airport.text }}
+{% endif %}{% if video_url %}
+{{ copy.video.heading }}
+{{ copy.video.intro }}
+{{ copy.video.label }} · {{ video_url }}
+{{ copy.video.recommendation }}
+{% endif %}
+{{ copy.farewell }}
+
+{{ copy.regards }}
+{{ copy.signature }}{% endautoescape %}

@@ -473,6 +473,13 @@ def supplier_message(request, pk):
                             booking.log_history(BookingHistoryEvent.EventType.DETAILS_CHANGED, "Supplier message recorded",
                                 changes={"delivery_id": delivery.pk, "recipient": delivery.recipient, "operator_user_id": request.user.pk, "method": delivery.status},
                                 created_by=Employee.objects.filter(login_user=request.user).first())
+                            if (not change_mode and status_changed and delivery.status == 'SENT' and customer_request
+                                    and (customer_request.state == 'REVIEW' or customer_request.draft_data.get('_option_id'))):
+                                from quotes.customer_booking import config
+                                from .customer_submission_email import send_submission_receipt
+                                CustomerBookingLink.objects.filter(pk=customer_request.pk).update(state='SENT')
+                                cfg = config()
+                                transaction.on_commit(lambda: send_submission_receipt(booking, delivery, cfg), robust=True)
                         messages.success(request, "Письмо передано почтовому серверу для отправки поставщику.")
                         return redirect(("quotes:booking_detail" if change_mode else "quotes:supplier_message"), pk=booking.pk)
     if request.method == "POST" and request.POST.get("action") in (None, "save") and form.is_valid():

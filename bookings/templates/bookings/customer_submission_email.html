@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ copy.subject }}</title>
+</head>
+<body dir="rtl" style="margin:0;padding:0;background:#f1f5f8;color:#182b3d;font:16px/1.65 Arial,sans-serif;-webkit-text-size-adjust:100%;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;background:#f1f5f8;">
+    <tr><td align="center" style="padding:16px 10px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="rtl" style="width:100%;max-width:620px;background:#ffffff;border:1px solid #d5e0e9;border-radius:12px;overflow:hidden;">
+        <tr><td dir="rtl" style="background:#17354c;color:#ffffff;text-align:right;padding:20px 18px;font:16px/1.55 Arial,sans-serif;overflow-wrap:anywhere;">
+          {% if is_test %}<p style="margin:0 0 8px;color:#ffe89e;font-weight:bold;">עותק בדיקה · פרטים להמחשה</p>{% endif %}
+          <h1 style="margin:0 0 6px;color:#ffffff;font:700 23px/1.35 Arial,sans-serif;">{{ copy.heading }}</h1>
+          <p style="margin:0;color:#e3edf6;font-weight:bold;">{{ copy.status }}</p>
+        </td></tr>
+        <tr><td dir="rtl" style="padding:18px;text-align:right;color:#182b3d;font:16px/1.65 Arial,sans-serif;overflow-wrap:anywhere;word-wrap:break-word;">
+          {% if details %}
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;margin-bottom:18px;background:#eef5fa;border-radius:8px;">
+            <tr><td dir="rtl" style="padding:10px 12px;color:#1c3e55;text-align:right;font:16px/1.55 Arial,sans-serif;overflow-wrap:anywhere;">
+              {% for detail in details %}
+              <p style="margin:3px 0;"><strong>{{ detail.label }}</strong> · <span dir="{{ detail.direction }}" style="unicode-bidi:isolate;">{{ detail.value }}</span></p>
+              {% endfor %}
+            </td></tr>
+          </table>
+          {% endif %}
+          <p style="margin:0 0 12px;">{{ copy.greeting }}<br>{{ copy.thanks }}</p>
+          <p style="margin:0 0 12px;">{{ copy.received_intro }}<strong>{{ copy.received }}</strong></p>
+          <p style="margin:0 0 12px;">{{ copy.booking_intro }} <strong>{{ copy.booking_emphasis }}</strong> {{ copy.booking_condition }}</p>
+          <p style="margin:0 0 12px;">{{ copy.voucher }}</p>
+          <p style="margin:0 0 16px;">{{ copy.read_documents }}</p>
+          <p style="margin:0 0 16px;"><strong>{{ copy.reply_heading }}</strong> {{ copy.reply_text }}</p>
+
+          {% if payment_on_pickup %}
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;margin:0 0 16px;background:#e9f5ef;border-radius:8px;">
+            <tr><td dir="rtl" style="padding:12px;color:#1a4937;text-align:right;font:16px/1.6 Arial,sans-serif;">
+              <h2 style="margin:0 0 4px;color:#1a4937;font:700 18px/1.4 Arial,sans-serif;">{{ copy.payment.heading }}</h2>
+              <p style="margin:0;"><strong>{{ copy.payment.text }}</strong></p>
+            </td></tr>
+          </table>
+          {% endif %}
+
+          <h2 style="margin:16px 0 6px;padding-top:12px;border-top:1px solid #d5e0e9;color:#17354c;font:700 18px/1.4 Arial,sans-serif;">{{ copy.documents.heading }}</h2>
+          <ul dir="rtl" style="margin:0 0 14px;padding:0 20px 0 0;">
+            {% for item in copy.documents.items %}
+            <li style="margin:0 0 6px;"><strong>{{ item.title }}:</strong> {{ item.text }}</li>
+            {% endfor %}
+          </ul>
+
+          <h2 style="margin:16px 0 6px;padding-top:12px;border-top:1px solid #d5e0e9;color:#17354c;font:700 18px/1.4 Arial,sans-serif;">{{ copy.tips.heading }}</h2>
+          {% for item in copy.tips.items %}
+          <p style="margin:0 0 12px;"><strong>{{ item.title }}</strong><br>{{ item.text }}</p>
+          {% endfor %}
+
+          {% if address_pickup %}
+          <h3 style="margin:14px 0 4px;color:#17354c;font:700 16px/1.45 Arial,sans-serif;">{{ copy.address.heading }}</h3>
+          <p style="margin:0 0 10px;">{{ copy.address.text }}</p>
+          <p style="margin:0 0 10px;"><strong>{{ copy.address.dispatch_title }}</strong> {{ copy.address.dispatch }}</p>
+          <p style="margin:0 0 12px;">{{ copy.address.contact_intro }} <strong>{{ copy.address.contact }}</strong> {{ copy.address.numbers }}</p>
+          {% endif %}
+          {% if airport_return %}
+          <h3 style="margin:14px 0 4px;color:#17354c;font:700 16px/1.45 Arial,sans-serif;">{{ copy.airport.heading }}</h3>
+          <p style="margin:0 0 12px;">{{ copy.airport.text }}</p>
+          {% endif %}
+
+          {% if video_url %}
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;margin:18px 0;background:#eef5fa;border-radius:8px;">
+            <tr><td dir="rtl" style="padding:12px;color:#182b3d;text-align:right;font:16px/1.6 Arial,sans-serif;">
+              <h2 style="margin:0 0 4px;color:#17354c;font:700 18px/1.4 Arial,sans-serif;">{{ copy.video.heading }}</h2>
+              <p style="margin:0 0 8px;">{{ copy.video.intro }}</p>
+              <a href="{{ video_url }}" style="display:inline-block;background:#17665f;color:#ffffff;font-weight:bold;border-radius:6px;padding:8px 14px;text-decoration:underline;">{{ copy.video.label }}</a>
+              <p style="margin:8px 0 0;">{{ copy.video.recommendation }}</p>
+            </td></tr>
+          </table>
+          {% endif %}
+          <p style="margin:0 0 10px;">{{ copy.farewell }}</p>
+          <p style="margin:0;">{{ copy.regards }}<br><strong>{{ copy.signature }}</strong></p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>

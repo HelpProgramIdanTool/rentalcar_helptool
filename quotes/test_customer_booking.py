@@ -2,6 +2,7 @@ import json
 from decimal import Decimal
 from datetime import timedelta
 from pathlib import Path
+from smtplib import SMTPException
 from unittest.mock import patch
 
 from django.core import mail
@@ -10,7 +11,9 @@ from django.urls import reverse
 from django.utils import timezone
 
 from bookings.models import Booking, SupplierEmailDelivery
+from bookings.customer_submission_email import load_submission_copy, send_submission_receipt
 from bookings import test_quote_conversion
+from suppliers.models import SupplierLocation
 from .models import CustomerBookingSettings, CustomerBookingLink
 from .customer_booking import prepare_offer, secret, baseline, DetailsForm, validated_calculation, blocking_reason, saved_price_rows
 
@@ -495,6 +498,7 @@ class CustomerBookingTests(TestCase):
         self.cfg.owner_email='owner@example.com'
         self.cfg.public_base_url='https://booking.example.com'
         self.cfg.wording=json.loads(Path('quotes/customer_booking_copy.json').read_text(encoding='utf-8'))
+        self.cfg.submission_email_copy={}
         self.cfg.save()
         prepare_offer(self.quote,[self.option],presentation={})
         self.link=CustomerBookingLink.objects.get(quote=self.quote)
@@ -622,6 +626,107 @@ class CustomerBookingTests(TestCase):
         self.client.force_login(self.user)
         url = reverse('quotes:customer_review', args=[self.link.pk])
         return url, data, self.client.get(url)
+
+    def configure_submission_email(self):
+        copy = load_submission_copy()
+        copy['reply_text'] = 'TEST OWNER REPLY INVITATION'
+        self.cfg.submission_email_copy = copy
+        self.cfg.save(update_fields=['submission_email_copy'])
+        return copy
+
+    def test_direct_submission_sends_one_customer_receipt_after_supplier(self):
+        copy = self.configure_submission_email()
+        SupplierLocation.objects.create(supplier=self.supplier, location_code='TEST-CENTER',
+            location_name='TEST CITY BRANCH', city=self.quote.pickup_city)
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(self.public_url, self.public_data)
+            self.assertEqual(response.status_code, 302)
+            self.assertEqual([message.to for message in mail.outbox], [['supplier@example.com']])
+
+        booking = Booking.objects.get(source_quote=self.quote)
+        receipt = mail.outbox[1]
+        self.link.refresh_from_db()
+        self.assertEqual(booking.status, Booking.Status.WAITING_CONFIRMATION)
+        self.assertEqual(self.link.submission_email_status, CustomerBookingLink.SubmissionEmailStatus.SENT)
+        self.assertEqual(receipt.to, [self.customer.email])
+        self.assertEqual(receipt.reply_to, ['owner@example.com'])
+        html = receipt.alternatives[0].content
+        self.assertIn('dir="rtl"', html)
+        for body in (receipt.body, html):
+            self.assertIn(booking.booking_number, body)
+            self.assertIn(copy['status'], body)
+            self.assertIn(copy['payment']['heading'], body)
+            self.assertIn(copy['video']['url'], body)
+            self.assertIn('TEST OWNER REPLY INVITATION', body)
+            self.assertLess(body.index(copy['read_documents']), body.index(copy['reply_heading']))
+            self.assertLess(body.index(copy['reply_heading']), body.index(copy['payment']['heading']))
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(self.public_url, self.public_data)
+        send_submission_receipt(booking, booking.supplier_deliveries.get(), self.cfg)
+        self.assertEqual(len(mail.outbox), 2)
+
+    def test_review_only_sends_customer_receipt_after_operator_sends_to_supplier(self):
+        copy = self.configure_submission_email()
+        SupplierLocation.objects.create(supplier=self.supplier, location_code='TEST-PREPAY',
+            location_name='TEST PREPAID BRANCH', city=self.quote.pickup_city, requires_prepayment=True)
+        url, data, page = self.open_operator_review()
+        self.assertEqual(len(mail.outbox), 0)
+        submitted = {**data, 'action': 'send', 'send_token': page.context['send_token']}
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(url, submitted)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual([message.to for message in mail.outbox], [['supplier@example.com'], [self.customer.email]])
+        self.assertNotIn(copy['payment']['heading'], mail.outbox[1].body)
+        self.assertNotIn(copy['payment']['heading'], mail.outbox[1].alternatives[0].content)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(url, submitted)
+        self.assertEqual(len(mail.outbox), 2)
+
+    def test_failed_customer_receipt_preserves_supplier_success_without_retry(self):
+        self.configure_submission_email()
+        with patch('bookings.customer_submission_email.submission_email') as make_receipt:
+            make_receipt.return_value.send.side_effect = SMTPException('TEST')
+            with self.captureOnCommitCallbacks(execute=True):
+                self.client.post(self.public_url, self.public_data)
+            booking = Booking.objects.get(source_quote=self.quote)
+            delivery = booking.supplier_deliveries.get()
+            send_submission_receipt(booking, delivery, self.cfg)
+        make_receipt.return_value.send.assert_called_once()
+        self.link.refresh_from_db()
+        self.assertEqual(self.link.submission_email_status, CustomerBookingLink.SubmissionEmailStatus.FAILED)
+        self.assertEqual(self.link.state, 'SENT')
+        self.assertEqual(booking.status, Booking.Status.WAITING_CONFIRMATION)
+        self.assertEqual(delivery.status, 'SENT')
+        self.assertEqual([message.to for message in mail.outbox], [['supplier@example.com']])
+
+    def test_receipt_skips_already_confirmed_orders(self):
+        self.client.post(self.public_url, self.public_data)
+        self.configure_submission_email()
+        booking = Booking.objects.get(source_quote=self.quote)
+        Booking.objects.filter(pk=booking.pk).update(status=Booking.Status.CONFIRMED)
+        send_submission_receipt(booking, booking.supplier_deliveries.get(), self.cfg)
+        self.link.refresh_from_db()
+        self.assertEqual(self.link.submission_email_status, '')
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_staff_supplier_send_after_a_failed_review_delivery_notifies_the_customer(self):
+        self.configure_submission_email()
+        url, data, page = self.open_operator_review()
+        submit = {**data, 'action': 'send', 'send_token': page.context['send_token']}
+        with patch('quotes.customer_booking.EmailMultiAlternatives.send', side_effect=SMTPException('TEST')):
+            self.client.post(url, submit)
+
+        booking = Booking.objects.get(source_quote=self.quote)
+        supplier_url = reverse('quotes:supplier_message', args=[booking.pk])
+        draft = self.client.get(supplier_url).context
+        fields = {key: draft[key] for key in ('recipient', 'subject', 'body', 'send_token')}
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(supplier_url, {**fields, 'action': 'send', 'confirm_resend': 'yes'})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual([message.to for message in mail.outbox], [['supplier@example.com'], [self.customer.email]])
+        self.link.refresh_from_db()
+        self.assertEqual(self.link.state, 'SENT')
+        self.assertEqual(self.link.submission_email_status, CustomerBookingLink.SubmissionEmailStatus.SENT)
 
     def test_saved_request_appears_in_attention_and_sends_preview_once(self):
         url, data, page = self.open_operator_review()
@@ -796,16 +901,20 @@ class CustomerBookingTests(TestCase):
         self.assertEqual(len(mail.outbox), 0)
 
     def test_failed_supplier_delivery_stays_visible_and_repeats_keep_one_booking(self):
-        from smtplib import SMTPException
+        self.configure_submission_email()
         url, data, page = self.open_operator_review()
         payload = {**data, 'action': 'send', 'send_token': page.context['send_token']}
         with patch('quotes.customer_booking.EmailMultiAlternatives.send', side_effect=SMTPException('test')) as send:
-            response = self.client.post(url, payload)
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.post(url, payload)
             self.assertEqual(response.status_code, 302)
             self.assertRedirects(self.client.post(url, payload), response.url, fetch_redirect_response=False)
         send.assert_called_once()
         self.assertEqual(Booking.objects.get().status, Booking.Status.DRAFT)
         self.assertEqual(SupplierEmailDelivery.objects.get().status, 'FAILED')
+        self.link.refresh_from_db()
+        self.assertEqual(self.link.submission_email_status, '')
+        self.assertEqual(len(mail.outbox), 0)
         self.assertContains(self.client.get(reverse('quotes:attention_queue')), 'Проверьте отправку письма поставщику')
 
     def test_new_booking_guide_uses_editable_short_sections_in_html_and_text(self):

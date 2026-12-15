@@ -349,6 +349,7 @@ def allowed(link, option):
 
 def send_reserved(booking, delivery, cfg, *, operator_review=False):
     """Never retry an uncertain SMTP outcome automatically."""
+    from bookings.customer_submission_email import send_submission_receipt
     from bookings.models import Booking, BookingHistoryEvent
     from bookings.supplier_format import new_booking_html
     from config.email_addresses import parse_email_addresses
@@ -378,6 +379,7 @@ def send_reserved(booking, delivery, cfg, *, operator_review=False):
         description = 'Operator sent customer review request to supplier' if operator_review else 'Customer request sent directly to supplier'
         booking.log_history(BookingHistoryEvent.EventType.NOTE, description,
             changes={'delivery_id': delivery.pk, 'cc': '' if operator_review else cfg.owner_email})
+        transaction.on_commit(lambda: send_submission_receipt(booking, delivery, cfg), robust=True)
 
 
 def saved_price_rows(option, labels, *, presentation=None):

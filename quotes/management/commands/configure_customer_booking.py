@@ -6,6 +6,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.core.validators import validate_email
 from django.core.exceptions import ValidationError
+from bookings.customer_submission_email import load_submission_copy
 from quotes.models import CustomerBookingSettings
 
 
@@ -35,7 +36,9 @@ class Command(BaseCommand):
         if options['enable'] and any(word in settings.MAILERS['default']['BACKEND'] for word in ('console', 'dummy')):
             raise CommandError('Configure real work mail before enabling public booking.')
         wording = json.loads((Path(__file__).resolve().parents[2] / 'customer_booking_copy.json').read_text(encoding='utf-8'))
-        cfg = CustomerBookingSettings.objects.order_by('pk').first() or CustomerBookingSettings()
+        cfg = CustomerBookingSettings.objects.order_by('pk').first()
+        if cfg is None:
+            cfg = CustomerBookingSettings(submission_email_copy=load_submission_copy())
         cfg.public_base_url, cfg.owner_email, cfg.enabled = base, owner, options['enable']
         cfg.wording = {**wording, **cfg.wording}
         cfg.full_clean()

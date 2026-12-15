@@ -15,8 +15,8 @@ class CustomerBookingSettingsAdmin(admin.ModelAdmin):
 @admin.register(CustomerBookingLink)
 class CustomerBookingLinkAdmin(admin.ModelAdmin):
     list_display = ('quote', 'state', 'expires_at', 'revoked', 'booking')
-    fields = ('quote', 'state', 'expires_at', 'revoked', 'booking')
-    readonly_fields = ('quote', 'state', 'expires_at', 'booking')
+    fields = ('quote', 'state', 'expires_at', 'revoked', 'booking', 'submission_email_status')
+    readonly_fields = ('quote', 'state', 'expires_at', 'booking', 'submission_email_status')
 
     def has_add_permission(self, request):
         return False
