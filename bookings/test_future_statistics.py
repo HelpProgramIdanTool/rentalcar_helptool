@@ -44,6 +44,8 @@ class FutureStatisticsTests(TestCase):
         self.assertEqual(pickup.context['booking_counts']['count'],0)
         self.assertEqual(returned.context['booking_counts']['count'],1)
         self.assertEqual(pickup.context['totals'],returned.context['totals'])
+        self.assertContains(returned, '<option value="return" selected>')
+        self.assertContains(returned, 'href="?year=2027&amp;booking_date_basis=return"')
         booking.refresh_from_db()
         self.assertEqual(booking.pickup_datetime.year,2026)
 

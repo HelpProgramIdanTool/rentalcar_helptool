@@ -521,3 +521,34 @@ Cancelled	Anulowana	Cancelled
 Сохранить просьбу	Zapisz prośbę	Save request
 Просьба сохранена в черновике.	Prośba zapisana w wersji roboczej.	The request was saved in the draft.
 Письмо изменилось. Проверьте текущий черновик.	Wiadomość została zmieniona. Sprawdź aktualną wersję roboczą.	The message changed. Review the current draft.
+География и календарь	Geografia i kalendarz	Locations and calendar
+По дате получения автомобиля	Według daty odbioru samochodu	By vehicle pickup date
+По дате возврата автомобиля	Według daty zwrotu samochodu	By vehicle return date
+Подтверждённые	Potwierdzone	Confirmed
+Подтверждённые включают активные и завершённые заказы.	Potwierdzone rezerwacje obejmują trwające i zakończone wynajmy.	Confirmed bookings include rentals in progress and completed rentals.
+Оборот аренды	Obrót z wynajmu	Rental turnover
+За год	Za cały rok	Full year
+Возвраты по сегодня включительно	Zwroty do dziś włącznie	Returns through today
+С нулевой ценой	Z ceną zerową	Zero-priced bookings
+За выбранный год данных об обороте пока нет.	Brak danych o obrocie za wybrany rok.	No turnover data for the selected year.
+Возвраты с восстановленной датой	Zwroty z odtworzoną datą	Returns with recovered dates
+Подробные отчёты	Szczegółowe raporty	Detailed reports
+Заказы по фирмам	Rezerwacje według wypożyczalni	Bookings by rental company
+Будущие заказы включены. Все дни аренды относятся к календарному сезону получения машины.	Uwzględniono przyszłe rezerwacje. Wszystkie dni wynajmu są przypisane do pory roku, w której przypada odbiór samochodu.	Future bookings are included. All rental days are assigned to the calendar season of the vehicle pickup date.
+Оборот по фирмам за год	Roczny obrót według wypożyczalni	Annual turnover by rental company
+Оборот включает будущие аренды и заказы с восстановленными датами возврата. Поступление денег проверяется отдельно в сверках.	Obrót obejmuje przyszłe wynajmy i rezerwacje z odtworzonymi datami zwrotu. Otrzymane płatności są sprawdzane osobno w rozliczeniach.	Turnover includes future rentals and bookings with recovered return dates. Payments received are tracked in the reconciliations.
+Исключено черновиков	Pominięte wersje robocze	Drafts excluded
+Месячный оборот по фирмам	Miesięczny obrót według wypożyczalni	Monthly turnover by rental company
+Итого за месяц	Suma za miesiąc	Monthly total
+Сверки поставщиков	Rozliczenia z wypożyczalniami	Supplier reconciliations
+Суммы сверок в PLN показаны отдельно от оборота заказов. В сверке могут быть аренды прошлых периодов и строки, которые ещё проверяются.	Kwoty rozliczeń w PLN są wykazane oddzielnie od obrotu z rezerwacji. Rozliczenie może obejmować wynajmy z wcześniejszych okresów i pozycje w trakcie weryfikacji.	Reconciliation amounts in PLN are shown separately from booking turnover. A reconciliation may include earlier rentals and lines still under review.
+Нетто берётся из отчёта или рассчитывается по НДС сверки. Прочерк означает, что данных для полного итога недостаточно.	Kwota netto pochodzi z raportu lub jest obliczana według stawki VAT zapisanej w rozliczeniu. Kreska oznacza brak danych do obliczenia pełnej sumy.	The net amount comes from the report or is calculated using the VAT rate saved in the reconciliation. A dash means there is insufficient data to calculate a complete total.
+Оплата поставщиком	Płatność od wypożyczalni	Payment from supplier
+Нет загруженных отчётов за этот год.	Brak przesłanych raportów za ten rok.	No reports have been uploaded for this year.
+Уточнение дат возврата	Ustalanie dat zwrotu	Return date review
+Заказов без даты возврата за все годы	Rezerwacje bez daty zwrotu ze wszystkich lat	Bookings without return dates across all years
+Дополнительно включено в итог года	Dodatkowo ujęte w rocznym podsumowaniu	Additional bookings included in the annual total
+Знак ≈ отмечает оценку даты. Она может повлиять на месяц или год в отчёте.	Znak ≈ oznacza datę szacunkową, która może wpłynąć na miesiąc lub rok ujęcia w raporcie.	The ≈ symbol marks an estimated date. It may affect the month or year shown in the report.
+Только заказы с датой возврата в карточке	Tylko rezerwacje z zapisaną datą zwrotu	Bookings with a recorded return date only
+Заказы без определённого года	Rezerwacje bez ustalonego roku	Bookings without an identified year
+Сумма вне годового итога	Kwota poza rocznym podsumowaniem	Amount outside the annual total

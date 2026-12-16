@@ -82,6 +82,9 @@ msgstr "Najbliższy odbiór"
 msgid "Будущие возвраты"
 msgstr "Przyszłe zwroty"
 
+msgid "Будущие заказы включены. Все дни аренды относятся к календарному сезону получения машины."
+msgstr "Uwzględniono przyszłe rezerwacje. Wszystkie dni wynajmu są przypisane do pory roku, w której przypada odbiór samochodu."
+
 msgid "В адресе указан аэропорт. Выберите способ «Аэропорт», чтобы учесть аэропортовые сборы."
 msgstr "W adresie wskazano lotnisko. Wybierz „Lotnisko”, aby uwzględnić opłaty lotniskowe."
 
@@ -147,6 +150,12 @@ msgstr "Zwrot musi nastąpić po odbiorze."
 
 msgid "Возвраты"
 msgstr "Zwroty"
+
+msgid "Возвраты по сегодня включительно"
+msgstr "Zwroty do dziś włącznie"
+
+msgid "Возвраты с восстановленной датой"
+msgstr "Zwroty z odtworzoną datą"
 
 msgid "Возраст"
 msgstr "Wiek"
@@ -252,6 +261,9 @@ msgstr "Wyślij"
 
 msgid "Выслать из системы"
 msgstr "Wyślij z systemu"
+
+msgid "География и календарь"
+msgstr "Geografia i kalendarz"
 
 msgid "Год"
 msgstr "Rok"
@@ -367,6 +379,9 @@ msgstr "Dopłata dla młodych lub nowych kierowców nie odpowiada zaznaczonym ki
 msgid "Дополнительная просьба поставщику"
 msgstr "Dodatkowa prośba do wypożyczalni"
 
+msgid "Дополнительно включено в итог года"
+msgstr "Dodatkowo ujęte w rocznym podsumowaniu"
+
 msgid "Дополнительные услуги"
 msgstr "Usługi dodatkowe"
 
@@ -391,8 +406,14 @@ msgstr "Historia wersji"
 msgid "За весь заказ, с НДС и выбранными услугами. Депозит отдельно. Оставьте поле пустым для расчёта по тарифу."
 msgstr "Za całą rezerwację, z VAT i wybranymi usługami. Kaucja jest osobno. Pozostaw puste pole, aby obliczyć cenę według cennika."
 
+msgid "За выбранный год данных об обороте пока нет."
+msgstr "Brak danych o obrocie za wybrany rok."
+
 msgid "За выбранный год заказов пока нет."
 msgstr "Brak rezerwacji na wybrany rok."
+
+msgid "За год"
+msgstr "Za cały rok"
 
 msgid "Завершён"
 msgstr "Zakończona"
@@ -412,11 +433,20 @@ msgstr "Rezerwacja subagenta"
 msgid "Заказов"
 msgstr "Rezerwacji"
 
+msgid "Заказов без даты возврата за все годы"
+msgstr "Rezerwacje bez daty zwrotu ze wszystkich lat"
+
 msgid "Заказы"
 msgstr "Rezerwacje"
 
+msgid "Заказы без определённого года"
+msgstr "Rezerwacje bez ustalonego roku"
+
 msgid "Заказы по дате"
 msgstr "Rezerwacje według daty"
+
+msgid "Заказы по фирмам"
+msgstr "Rezerwacje według wypożyczalni"
 
 msgid "Закрыта"
 msgstr "Zamknięta"
@@ -463,6 +493,9 @@ msgstr "Zgłoszenia klientów"
 msgid "Зима"
 msgstr "Zima"
 
+msgid "Знак ≈ отмечает оценку даты. Она может повлиять на месяц или год в отчёте."
+msgstr "Znak ≈ oznacza datę szacunkową, która może wpłynąć na miesiąc lub rok ujęcia w raporcie."
+
 msgid "Изменение заказа"
 msgstr "Zmiana rezerwacji"
 
@@ -505,6 +538,9 @@ msgstr "Nazwisko z oryginalnego wpisu"
 msgid "Имя клиента"
 msgstr "Imię klienta"
 
+msgid "Исключено черновиков"
+msgstr "Pominięte wersje robocze"
+
 msgid "История"
 msgstr "Historia"
 
@@ -525,6 +561,9 @@ msgstr "Razem"
 
 msgid "Итого до ручной доплаты"
 msgstr "Suma przed dopłatą ręczną"
+
+msgid "Итого за месяц"
+msgstr "Suma za miesiąc"
 
 msgid "К расчёту"
 msgstr "Do obliczenia"
@@ -625,6 +664,9 @@ msgstr "Miejsce odbioru"
 msgid "Месяц"
 msgstr "Miesiąc"
 
+msgid "Месячный оборот по фирмам"
+msgstr "Miesięczny obrót według wypożyczalni"
+
 msgid "Младше 24 лет или стаж менее 12 месяцев"
 msgstr "Poniżej 24 lat lub prawo jazdy krócej niż 12 miesięcy"
 
@@ -712,6 +754,9 @@ msgstr "Brak danych do rankingu w wybranym roku."
 msgid "Нет действующего тарифа. Укажите согласованную итоговую цену для этого заказа."
 msgstr "Brak obowiązującej stawki. Wpisz uzgodnioną cenę końcową tej rezerwacji."
 
+msgid "Нет загруженных отчётов за этот год."
+msgstr "Brak przesłanych raportów za ten rok."
+
 msgid "Нет операций за выбранный период."
 msgstr "Brak operacji w wybranym okresie."
 
@@ -723,6 +768,9 @@ msgstr "Niedostępne u dostawcy"
 
 msgid "Нетто"
 msgstr "Netto"
+
+msgid "Нетто берётся из отчёта или рассчитывается по НДС сверки. Прочерк означает, что данных для полного итога недостаточно."
+msgstr "Kwota netto pochodzi z raportu lub jest obliczana według stawki VAT zapisanej w rozliczeniu. Kreska oznacza brak danych do obliczenia pełnej sumy."
 
 msgid "Неявка"
 msgstr "Brak odbioru"
@@ -769,8 +817,17 @@ msgstr "Aktualizuj teraz"
 msgid "Обновлено"
 msgstr "Zaktualizowano"
 
+msgid "Оборот аренды"
+msgstr "Obrót z wynajmu"
+
+msgid "Оборот включает будущие аренды и заказы с восстановленными датами возврата. Поступление денег проверяется отдельно в сверках."
+msgstr "Obrót obejmuje przyszłe wynajmy i rezerwacje z odtworzonymi datami zwrotu. Otrzymane płatności są sprawdzane osobno w rozliczeniach."
+
 msgid "Оборот ниже по-прежнему относится к году возврата автомобиля."
 msgstr "Obrót poniżej nadal dotyczy roku zwrotu samochodu."
+
+msgid "Оборот по фирмам за год"
+msgstr "Roczny obrót według wypożyczalni"
 
 msgid "Обратите внимание"
 msgstr "Uwaga"
@@ -807,6 +864,9 @@ msgstr "Opis dopłaty ręcznej"
 
 msgid "Оплата"
 msgstr "Płatność"
+
+msgid "Оплата поставщиком"
+msgstr "Płatność od wypożyczalni"
 
 msgid "Оплачено"
 msgstr "Zapłacono"
@@ -967,6 +1027,12 @@ msgstr "Pon"
 msgid "По дате"
 msgstr "Według daty"
 
+msgid "По дате возврата автомобиля"
+msgstr "Według daty zwrotu samochodu"
+
+msgid "По дате получения автомобиля"
+msgstr "Według daty odbioru samochodu"
+
 msgid "По дату"
 msgstr "Do daty"
 
@@ -1000,6 +1066,9 @@ msgstr "Przygotuj wiadomość"
 msgid "Подобрать авто"
 msgstr "Dobierz samochody"
 
+msgid "Подробные отчёты"
+msgstr "Szczegółowe raporty"
+
 msgid "Подтвердил"
 msgstr "Potwierdził"
 
@@ -1011,6 +1080,12 @@ msgstr "Potwierdzone / w realizacji / zakończone"
 
 msgid "Подтверждён"
 msgstr "Potwierdzona"
+
+msgid "Подтверждённые"
+msgstr "Potwierdzone"
+
+msgid "Подтверждённые включают активные и завершённые заказы."
+msgstr "Potwierdzone rezerwacje obejmują trwające i zakończone wynajmy."
 
 msgid "Подтверждённые изменения"
 msgstr "Potwierdzone zmiany"
@@ -1162,6 +1237,9 @@ msgstr "Brutto"
 msgid "С даты"
 msgstr "Od daty"
 
+msgid "С нулевой ценой"
+msgstr "Z ceną zerową"
+
 msgid "Сам клиент"
 msgstr "Sam klient"
 
@@ -1179,6 +1257,9 @@ msgstr "Rozliczenie"
 
 msgid "Сверка за месяц"
 msgstr "Rozliczenie miesięczne"
+
+msgid "Сверки поставщиков"
+msgstr "Rozliczenia z wypożyczalniami"
 
 msgid "Связать выбранные"
 msgstr "Powiąż wybrane"
@@ -1366,8 +1447,14 @@ msgstr "Subagenci"
 msgid "Сумма"
 msgstr "Kwota"
 
+msgid "Сумма вне годового итога"
+msgstr "Kwota poza rocznym podsumowaniem"
+
 msgid "Сумма с НДС"
 msgstr "Kwota brutto"
+
+msgid "Суммы сверок в PLN показаны отдельно от оборота заказов. В сверке могут быть аренды прошлых периодов и строки, которые ещё проверяются."
+msgstr "Kwoty rozliczeń w PLN są wykazane oddzielnie od obrotu z rezerwacji. Rozliczenie może obejmować wynajmy z wcześniejszych okresów i pozycje w trakcie weryfikacji."
 
 msgid "Считаются даты в заказах, включая будущие операции."
 msgstr "Uwzględniane są daty w rezerwacjach, w tym przyszłe operacje."
@@ -1404,6 +1491,9 @@ msgstr "Typ lub numer fotelika"
 
 msgid "Только для этого заказа"
 msgstr "Tylko dla tej rezerwacji"
+
+msgid "Только заказы с датой возврата в карточке"
+msgstr "Tylko rezerwacje z zapisaną datą zwrotu"
 
 msgid "Топ-10 групп по дням аренды"
 msgstr "10 najpopularniejszych grup według liczby dni wynajmu"
@@ -1449,6 +1539,9 @@ msgstr "Warunki"
 
 msgid "Условия оферты изменились. Сверьте заявку с актуальной офертой."
 msgstr "Warunki oferty się zmieniły. Porównaj zgłoszenie z aktualną ofertą."
+
+msgid "Уточнение дат возврата"
+msgstr "Ustalanie dat zwrotu"
 
 msgid "Уточните город и способ выдачи и возврата в карточке заказа."
 msgstr "Sprawdź miasto oraz sposób odbioru i zwrotu w rezerwacji."
