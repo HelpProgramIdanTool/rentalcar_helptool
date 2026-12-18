@@ -1,8 +1,11 @@
+from datetime import timedelta
 from importlib import import_module
 from types import SimpleNamespace
 from django.apps import apps
 from django.db import connection
 from django.test import SimpleTestCase, TestCase
+from django.utils import timezone
+from customers.models import Customer
 from quotes.forms import vehicle_group_section
 from quotes.inquiry_import import suitable_group
 from quotes.models import Quote, QuoteOption, QuoteTemplate
@@ -108,3 +111,55 @@ class VehicleNameCorrectionTests(TestCase):
             comparison_classes=SimpleNamespace(all=lambda: [SimpleNamespace(code='SUV_7_AUTO')]))
         self.assertTrue(suitable_group(group, requirements))
         self.assertFalse(suitable_group(group, {**requirements, 'categories': ['רכב של 7 מקומות']}))
+
+    def test_one_rent_fvar_returns_to_seven_seats_and_old_incorrect_offers_require_review(self):
+        kaizen = Supplier.objects.create(supplier_name='Kaizen Rent', supplier_code='KAIZEN')
+        one_rent = Supplier.objects.create(supplier_name='One Rent', supplier_code='ONE')
+        passenger_van = VehicleComparisonClass.objects.get(code='PASSENGER_VAN_AUTO')
+        one_fvar = VehicleGroup.objects.create(supplier=one_rent, group_code='FVAR',
+            group_name='TEST SUV', seats=9, body_type='MINIVAN', category='NINE_SEAT', transmission='AUTOMATIC')
+        one_pvad = VehicleGroup.objects.create(supplier=one_rent, group_code='PVAD',
+            group_name='TEST MINIBUS', seats=9, category='NINE_SEAT', transmission='AUTOMATIC')
+        kaizen_fvar = VehicleGroup.objects.create(supplier=kaizen, group_code='FVAR',
+            group_name='TEST R', seats=9, category='NINE_SEAT', transmission='AUTOMATIC')
+        passenger_van.vehicle_groups.add(one_fvar, one_pvad, kaizen_fvar)
+        nine = FormVehicleCategory.objects.create(name=NINE_SEAT_CATEGORY)
+        seven = FormVehicleCategory.objects.create(name='רכב של 7 מקומות')
+        nine.vehicle_groups.add(one_fvar, one_pvad, kaizen_fvar)
+
+        now = timezone.now()
+        customer = Customer.objects.create(first_name='TEST CAPACITY')
+        dates = {'pickup_datetime': now + timedelta(days=2), 'return_datetime': now + timedelta(days=3)}
+        draft = Quote.objects.create(customer=customer, **dates)
+        draft.requested_vehicle_groups.add(one_fvar)
+        draft.requested_vehicle_classes.add(passenger_van)
+        sent = Quote.objects.create(customer=customer, status=Quote.Status.SENT, **dates)
+        migration = import_module('suppliers.migrations.0070_restore_one_rent_fvar_seven_seats')
+        old_snapshot = {'hebrew_vehicle_class': migration.INCORRECT_TITLE, 'base': '100'}
+        incorrect = QuoteOption.objects.create(quote=sent, supplier=one_rent, vehicle_group=one_fvar,
+            comparison_class=passenger_van, total_price_gross=100, calculation_snapshot=old_snapshot)
+        correct = QuoteOption.objects.create(quote=sent, supplier=one_rent, vehicle_group=one_pvad,
+            comparison_class=passenger_van, total_price_gross=100, calculation_snapshot=old_snapshot)
+
+        schema = SimpleNamespace(connection=connection)
+        migration.restore_one_rent_fvar(apps, schema)
+        migration.restore_one_rent_fvar(apps, schema)
+        one_fvar.refresh_from_db()
+        self.assertEqual((one_fvar.seats, one_fvar.body_type, vehicle_group_section(one_fvar)),
+            (7, 'SUV', 'SEVEN_SEAT'))
+        self.assertEqual(one_fvar.comparison_classes.get().code, 'SUV_7_AUTO')
+        self.assertEqual(set(draft.requested_vehicle_classes.values_list('code', flat=True)),
+            {'SUV_7_AUTO', 'PASSENGER_VAN_AUTO'})
+        mapping = category_map()
+        self.assertEqual(mapping[seven.name], {one_fvar.pk})
+        self.assertEqual(mapping[NINE_SEAT_CATEGORY], {one_pvad.pk, kaizen_fvar.pk})
+        for group in (one_pvad, kaizen_fvar):
+            group.refresh_from_db()
+            self.assertEqual(group.seats, 9)
+            self.assertEqual(group.comparison_classes.get().code, 'PASSENGER_VAN_AUTO')
+        incorrect.refresh_from_db()
+        correct.refresh_from_db()
+        self.assertEqual(incorrect.calculation_snapshot, {**old_snapshot, 'requires_manual_booking': True})
+        self.assertEqual(incorrect.total_price_gross, 100)
+        self.assertEqual(correct.calculation_snapshot, old_snapshot)
+        self.assertEqual(incorrect.customer_vehicle_name, migration.TITLE_EN)
