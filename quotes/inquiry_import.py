@@ -339,10 +339,11 @@ def suitable_group(group, requirements, category_map=None):
                 matches.append("היברידי" in getattr(group, "fuel_type_note", "") and not premium)
             elif "רכב קטן" in category:
                 matches.append(bool(codes & {"B_AUTO", "B_MANUAL"}))
-            elif "8/9" in category:
-                matches.append(group.seats in (8, 9) or 'PASSENGER_VAN_AUTO' in codes)
+            elif "8/9" in category or "9 מקומות" in category:
+                matches.append(group.seats == 9 or (group.seats is None and bool(
+                    codes & {'PASSENGER_VAN_AUTO', 'PASSENGER_VAN_MANUAL'})))
             elif "7" in category:
-                matches.append(group.seats == 7 or 'SUV_7_AUTO' in codes)
+                matches.append(group.seats == 7 or (group.seats is None and 'SUV_7_AUTO' in codes))
             elif "סטיישן" in category:
                 matches.append(group.body_type == "ESTATE")
             elif "סדאן" in category:

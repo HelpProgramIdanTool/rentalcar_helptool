@@ -56,7 +56,7 @@ VEHICLE_GROUP_SECTIONS = (
     ("SUV", "SUV"),
     ("LARGE_SUV", "Большие SUV"),
     ("SEVEN_SEAT", "7-местные"),
-    ("NINE_SEAT", "8-9-местные"),
+    ("NINE_SEAT", "9 мест, включая водителя"),
     ("PREMIUM_SEDAN", "Премиум-седаны"),
     ("PREMIUM_SUV", "Премиум-SUV"),
     ("OTHER", "Другие / грузовые"),
@@ -64,6 +64,8 @@ VEHICLE_GROUP_SECTIONS = (
 
 
 def vehicle_group_section(group):
+    if group.seats == 9:
+        return "NINE_SEAT"
     if group.category in dict(VEHICLE_GROUP_SECTIONS):
         return group.category
     class_codes = {item.code for item in group.comparison_classes.all()}

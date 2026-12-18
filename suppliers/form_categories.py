@@ -3,9 +3,17 @@ from django.db import transaction
 from .models import FormVehicleCategory, VehicleGroup
 
 
+LEGACY_NINE_SEAT_CATEGORY = 'רכב 8/9 מקומות'
+NINE_SEAT_CATEGORY = 'מיניבוס 9 מקומות כולל נהג'
+
+
 def category_map():
     categories = list(FormVehicleCategory.objects.filter(is_active=True).prefetch_related('vehicle_groups'))
-    return {c.name: {g.pk for g in c.vehicle_groups.all()} for c in categories} if categories else None
+    mapping = {c.name: {g.pk for g in c.vehicle_groups.all()} for c in categories}
+    nine_seats = mapping.get(NINE_SEAT_CATEGORY, mapping.get(LEGACY_NINE_SEAT_CATEGORY))
+    if nine_seats is not None:
+        mapping[NINE_SEAT_CATEGORY] = mapping[LEGACY_NINE_SEAT_CATEGORY] = nine_seats
+    return mapping or None
 
 
 def validate_mapping(payload):
@@ -15,6 +23,8 @@ def validate_mapping(payload):
     seen = set()
     for item in payload['mappings']:
         name = str(item['category']).strip()
+        if name == LEGACY_NINE_SEAT_CATEGORY:
+            name = NINE_SEAT_CATEGORY
         if not name or len(name)>200:
             raise ValueError('Некорректное название категории.')
         group = VehicleGroup.objects.get(supplier__supplier_name=item['supplier'], group_code=item['group_code'])
