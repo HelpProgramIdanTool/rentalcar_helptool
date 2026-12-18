@@ -80,14 +80,18 @@
         </div>
       </section>
 
-      <section class="form-section vehicles" aria-labelledby="vehicles-title">
+      <section class="form-section vehicles" aria-labelledby="vehicles-title" aria-describedby="vehicle-group-guidance">
         <div class="section-title">
           <h2 id="vehicles-title">{{ copy.vehicles }}</h2>
-          <p>{{ copy.vehicles_intro }}</p>
+          <p class="vehicle-selection-intro"><strong>{{ copy.vehicles_intro }}</strong></p>
+          <div id="vehicle-group-guidance" class="vehicle-group-guidance">
+            <p><strong>{{ copy.vehicle_images_notice }}</strong> {{ copy.vehicle_models_notice }}</p>
+            <p>{{ copy.vehicle_group_notice }}</p>
+          </div>
         </div>
         {{ form.categories.errors }}
         {% for section in category_sections %}
-        <fieldset class="category-group standard-{{ section.grid }}">
+        <fieldset class="category-group">
           <legend>{{ section.title }}</legend>
           {% include 'quotes/website_quote_category_grid.html' with cards=section.cards %}
         </fieldset>
@@ -158,7 +162,9 @@
               <div class="result-vehicle">
                 {% include 'quotes/website_vehicle_photo.html' with photo=option.photo photo_example=copy.model_example %}
                 <div>
-                  {% if option.photo %}<p class="model-example">{{ copy.model_example }}{% if option.photo.name %} · <bdi>{{ option.photo.name }}</bdi>{% endif %}</p>{% endif %}
+                  {% if option.photo %}
+                  <p class="model-example">{% if option.photo.name %}<bdi class="pictured-model">{{ option.photo.name }}</bdi>{% endif %}{{ copy.model_example }}</p>
+                  {% endif %}
                   {% if option.other_models %}<p class="example-models"><bdi>{{ option.other_models }}</bdi></p>{% endif %}
                   {% if option.seats or option.transmission %}
                   <p class="vehicle-specs">

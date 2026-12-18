@@ -273,11 +273,11 @@ def website_quote_pilot(request):
     for row in results:
         row['checked'] = str(row['group'].pk) in selected_options
     category_sections = [
-        {'title': wording['car_types'], 'grid': 'three',
+        {'title': wording['car_types'],
          'cards': [card for card in regular if card['code'] not in SUV_TYPES | MULTISEAT_TYPES]},
-        {'title': wording['suv_types'], 'grid': 'four',
+        {'title': wording['suv_types'],
          'cards': [card for card in regular if card['code'] in SUV_TYPES]},
-        {'title': wording['multiseat_types'], 'grid': 'three',
+        {'title': wording['multiseat_types'],
          'cards': [card for card in regular if card['code'] in MULTISEAT_TYPES]},
     ]
     response = render(request, 'quotes/website_quote_pilot.html', {

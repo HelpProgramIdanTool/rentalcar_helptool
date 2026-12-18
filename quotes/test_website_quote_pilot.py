@@ -10,6 +10,7 @@ from django.contrib.auth import get_user_model
 from django.core import mail
 from django.test import TestCase
 from django.urls import reverse
+from django.utils.html import escape
 
 from bookings.models import Booking
 from customers.models import Customer
@@ -103,6 +104,15 @@ class WebsiteQuotePilotTests(TestCase):
         self.assertContains(response, 'value="special-n-cargo"')
         self.assertContains(response, 'data-stepper', count=4)
         self.assertNotContains(response, '1075.00 PLN')
+
+    def test_group_selection_guidance_precedes_vehicle_choices_in_both_languages(self):
+        for language in ('he', 'en'):
+            with self.subTest(language=language):
+                response = self.client.get(f'{self.url}?lang={language}')
+                html = response.content.decode()
+                before_choices, _ = html.split('<label class="category-card">', 1)
+                for key in ('vehicles_intro', 'vehicle_images_notice', 'vehicle_models_notice', 'vehicle_group_notice'):
+                    self.assertIn(escape(response.context['copy'][key]), before_choices)
 
     def test_missing_cross_border_or_required_price_hides_that_option(self):
         for code in ('CROSS_BORDER', 'AIRPORT_FEE'):
