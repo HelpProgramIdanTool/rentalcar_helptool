@@ -8,7 +8,10 @@ from django.urls import reverse
 
 from .inquiry_import import parse_inquiry, suitable_group
 from .models import Quote
-from suppliers.models import Supplier, VehicleGroup, PriceList, PriceSeason, PriceDayRange, VehicleRate
+from suppliers.models import (
+    FormVehicleCategory, PriceDayRange, PriceList, PriceSeason, Supplier, VehicleGroup, VehicleRate,
+    WebsiteVehicleCategory, WebsiteVehicleGroup,
+)
 
 
 SAMPLE = '''מספר פנייה: TEST-123
@@ -399,3 +402,73 @@ class ImportViewTests(TestCase):
         self.assertEqual(fields["return_service"], "CITY_BRANCH")
         self.assertNotIn("vehicle_groups", fields)
         self.assertNotIn("suppliers", fields)
+
+
+class WebsiteCategoryImportTests(TestCase):
+    def setUp(self):
+        self.client.force_login(get_user_model().objects.create_user(username='website-category-test'))
+        self.supplier = Supplier.objects.create(supplier_code='WEB-TEST', supplier_name='Website test supplier')
+        price_list = PriceList.objects.create(supplier=self.supplier, name='Test', version='1',
+                                             effective_from='2026-01-01', status='ACTIVE')
+        self.season = PriceSeason.objects.create(price_list=price_list, season_code='ALL',
+                                                 season_name='Test season', rental_date_from='2026-01-01')
+        self.day_range = PriceDayRange.objects.create(price_list=price_list, range_code='ALL',
+                                                      label='Test days', days_from=1)
+
+    def group(self, code, category, *, hidden=False, seats=5, transmission='AUTOMATIC', **membership):
+        group = VehicleGroup.objects.create(supplier=self.supplier, group_code=code, group_name=code,
+                                            seats=seats, transmission=transmission)
+        VehicleRate.objects.create(season=self.season, day_range=self.day_range, vehicle_group=group, daily_rate_gross=100)
+        if category:
+            WebsiteVehicleGroup.objects.create(category=WebsiteVehicleCategory.objects.get(code=category),
+                                               vehicle_group=group, hidden=hidden, **membership)
+        return group
+
+    def select_groups(self, choices, *, passengers=5, transmission='אוטומטית בלבד', english=False):
+        category_block = '- רכב סטיישן\n- רכב של 7 מקומות\n- רכב 8/9 מקומות'
+        text = SAMPLE.replace(category_block, '\n'.join('- ' + item for item in choices))
+        text = text.replace('נהג: 6', 'נהג: ' + str(passengers)).replace('אוטומטית בלבד', transmission)
+        if english:
+            text = 'Client language: English\n' + text
+        response = self.client.post(reverse('quotes:import_inquiry'), {'text': text})
+        self.assertEqual(response.status_code, 200)
+        return response.json()['fields']
+
+    def test_new_choices_distinguish_seven_and_nine_seats_on_both_sites(self):
+        seven = self.group('WEB-7', 'seven-seat-suv', seats=7)
+        nine = self.group('WEB-9', 'nine-seat-minibus', seats=9)
+        he = self.select_groups(['SUV עם 7 מקומות [car-category:seven-seat-suv]'], passengers=7)
+        en = self.select_groups(['9-seat minibus including driver [car-category:nine-seat-minibus]'], passengers=8, english=True)
+        self.assertEqual(he['vehicle_groups'], [seven.pk])
+        self.assertEqual(en['vehicle_groups'], [nine.pk])
+        self.assertEqual(en['preferred_language'], 'English')
+        self.assertFalse(Quote.objects.exists())
+
+    def test_hidden_and_unmapped_groups_are_excluded_from_the_public_catalogue(self):
+        visible = self.group('WEB-VISIBLE', 'premium-suv')
+        self.group('WEB-HIDDEN', 'premium-suv', hidden=True)
+        self.group('WEB-OUTSIDE', None)
+        fields = self.select_groups(['Premium SUV [car-category:premium-suv]', '[car-category:website-v1]'])
+        self.assertEqual(fields['vehicle_groups'], [visible.pk])
+        self.assertEqual(self.select_groups(['[car-category:website-v1]'])['vehicle_groups'], [visible.pk])
+
+    def test_new_manual_filter_uses_catalogue_rules_and_keeps_saved_mapping(self):
+        manual = self.group('WEB-MANUAL', 'midsize-suv', transmission='UNKNOWN')
+        WebsiteVehicleGroup.objects.filter(vehicle_group=manual).update(transmission='MANUAL')
+        legacy = FormVehicleCategory.objects.create(name='רכב קטן')
+        original = self.group('WEB-LEGACY', 'large-suv')
+        legacy.vehicle_groups.add(original)
+        self.assertEqual(self.select_groups(['SUV בינוני [car-category:midsize-suv]'], transmission='ידני')['vehicle_groups'], [manual.pk])
+        self.assertEqual(self.select_groups(['Midsize SUV [car-category:midsize-suv]'], english=True)['vehicle_groups'], [])
+        self.assertEqual(self.select_groups(['רכב קטן'])['vehicle_groups'], [original.pk])
+
+    def test_hybrid_choice_and_special_capacity_follow_catalogue_data(self):
+        hybrid = self.group('WEB-HYBRID', 'midsize-suv')
+        VehicleGroup.objects.filter(pk=hybrid.pk).update(fuel_type_note='היברידי')
+        self.group('WEB-PETROL', 'midsize-suv')
+        special = self.group('WEB-SPECIAL', 'special-vehicles', seats=None, transmission='MANUAL')
+        WebsiteVehicleGroup.objects.filter(vehicle_group=special).update(seats=5)
+        fields = self.select_groups(['SUV בינוני [car-category:midsize-suv]', 'היברידי בלבד [car-category:hybrid-only]'])
+        self.assertEqual(fields['vehicle_groups'], [hybrid.pk])
+        fields = self.select_groups(['Special vehicles [car-category:special-vehicles]'], passengers=6, transmission='ידני')
+        self.assertEqual(fields['vehicle_groups'], [])

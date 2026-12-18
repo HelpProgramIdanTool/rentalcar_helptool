@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import FormVehicleCategory
+from .models import FormVehicleCategory, WebsiteVehicleCategory, WebsiteVehicleGroup
 from .models import RentalCountry, SupplierLocalBranch, CountryServiceRule
 admin.site.register(RentalCountry)
 admin.site.register(SupplierLocalBranch)
@@ -14,6 +14,18 @@ class CountryServiceRuleAdmin(admin.ModelAdmin):
 class FormVehicleCategoryAdmin(admin.ModelAdmin):
     list_display = ('name', 'is_active')
     filter_horizontal = ('vehicle_groups',)
+
+
+class WebsiteVehicleGroupInline(admin.TabularInline):
+    model = WebsiteVehicleGroup
+    autocomplete_fields = ('vehicle_group',)
+    extra = 0
+
+
+@admin.register(WebsiteVehicleCategory)
+class WebsiteVehicleCategoryAdmin(admin.ModelAdmin):
+    list_display = ('name_he', 'name_en', 'code')
+    inlines = (WebsiteVehicleGroupInline,)
     search_fields = ('name',)
 
 from .models import (

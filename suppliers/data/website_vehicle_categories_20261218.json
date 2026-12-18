@@ -1,0 +1,422 @@
+[
+  {
+    "code": "small-car",
+    "name_he": "רכב קטן",
+    "name_en": "Small car",
+    "groups": [
+      {
+        "supplier": "Kaizen Rent",
+        "group": "EDMR"
+      },
+      {
+        "supplier": "Kaizen Rent",
+        "group": "EDAR"
+      },
+      {
+        "supplier": "One Rent",
+        "group": "EDMR"
+      },
+      {
+        "supplier": "Car Free",
+        "group": "B-MANUAL"
+      },
+      {
+        "supplier": "Car Free",
+        "group": "B-AUTOMATIC"
+      },
+      {
+        "supplier": "MM Cars",
+        "group": "B"
+      },
+      {
+        "supplier": "MM Cars",
+        "group": "B AUT"
+      }
+    ]
+  },
+  {
+    "code": "family-car",
+    "name_he": "רכב משפחתי — האצ׳בק או סדאן",
+    "name_en": "Family car — hatchback or saloon",
+    "groups": [
+      {
+        "supplier": "Kaizen Rent",
+        "group": "CDMR"
+      },
+      {
+        "supplier": "Kaizen Rent",
+        "group": "CLMR"
+      },
+      {
+        "supplier": "Kaizen Rent",
+        "group": "CDAR"
+      },
+      {
+        "supplier": "Kaizen Rent",
+        "group": "CLAH"
+      },
+      {
+        "supplier": "One Rent",
+        "group": "CDMR"
+      },
+      {
+        "supplier": "One Rent",
+        "group": "CDAR"
+      },
+      {
+        "supplier": "MM Cars",
+        "group": "C"
+      },
+      {
+        "supplier": "MM Cars",
+        "group": "C AUT"
+      }
+    ]
+  },
+  {
+    "code": "family-estate",
+    "name_he": "סטיישן משפחתי",
+    "name_en": "Family estate",
+    "groups": [
+      {
+        "supplier": "Kaizen Rent",
+        "group": "CWMR"
+      },
+      {
+        "supplier": "Kaizen Rent",
+        "group": "CWAR"
+      },
+      {
+        "supplier": "One Rent",
+        "group": "CWAR"
+      },
+      {
+        "supplier": "Car Free",
+        "group": "C-STATION-WAGON-AUTOMATIC"
+      },
+      {
+        "supplier": "MM Cars",
+        "group": "C+"
+      },
+      {
+        "supplier": "MM Cars",
+        "group": "C+ AUT"
+      }
+    ]
+  },
+  {
+    "code": "large-estate",
+    "name_he": "סטיישן גדול",
+    "name_en": "Large estate",
+    "groups": [
+      {
+        "supplier": "Kaizen Rent",
+        "group": "SWAR"
+      },
+      {
+        "supplier": "One Rent",
+        "group": "SWAR"
+      },
+      {
+        "supplier": "MM Cars",
+        "group": "D+ AUT"
+      }
+    ]
+  },
+  {
+    "code": "executive-saloon",
+    "name_he": "סדאן מנהלים",
+    "name_en": "Executive saloon",
+    "groups": [
+      {
+        "supplier": "Kaizen Rent",
+        "group": "DLAR"
+      },
+      {
+        "supplier": "Kaizen Rent",
+        "group": "FCAH"
+      },
+      {
+        "supplier": "One Rent",
+        "group": "SLAR"
+      },
+      {
+        "supplier": "Car Free",
+        "group": "D-AUTOMATIC"
+      },
+      {
+        "supplier": "Car Free",
+        "group": "D-PREMIUM-AUTOMATIC"
+      },
+      {
+        "supplier": "MM Cars",
+        "group": "D"
+      },
+      {
+        "supplier": "MM Cars",
+        "group": "D AUT"
+      }
+    ]
+  },
+  {
+    "code": "premium-saloon",
+    "name_he": "סדאן פרימיום",
+    "name_en": "Premium saloon",
+    "groups": [
+      {
+        "supplier": "Kaizen Rent",
+        "group": "PLAR"
+      },
+      {
+        "supplier": "One Rent",
+        "group": "RLAR"
+      },
+      {
+        "supplier": "One Rent",
+        "group": "PLAH"
+      },
+      {
+        "supplier": "Car Free",
+        "group": "E-AUTOMATIC"
+      },
+      {
+        "supplier": "MM Cars",
+        "group": "PREMIUM"
+      }
+    ]
+  },
+  {
+    "code": "small-suv",
+    "name_he": "SUV קטן",
+    "name_en": "Small SUV / crossover",
+    "groups": [
+      {
+        "supplier": "Kaizen Rent",
+        "group": "CFMR"
+      },
+      {
+        "supplier": "Kaizen Rent",
+        "group": "CFAR"
+      },
+      {
+        "supplier": "Kaizen Rent",
+        "group": "CFAH"
+      },
+      {
+        "supplier": "One Rent",
+        "group": "IGAH"
+      },
+      {
+        "supplier": "Car Free",
+        "group": "C-CROSSOVER-AUTOMATIC"
+      },
+      {
+        "supplier": "MM Cars",
+        "group": "C CROSS AUT"
+      }
+    ]
+  },
+  {
+    "code": "midsize-suv",
+    "name_he": "SUV בינוני",
+    "name_en": "Midsize SUV",
+    "groups": [
+      {
+        "supplier": "Kaizen Rent",
+        "group": "IFMR"
+      },
+      {
+        "supplier": "Kaizen Rent",
+        "group": "IFAR"
+      },
+      {
+        "supplier": "Kaizen Rent",
+        "group": "IFAH"
+      },
+      {
+        "supplier": "One Rent",
+        "group": "IGMR"
+      },
+      {
+        "supplier": "One Rent",
+        "group": "IFAR"
+      },
+      {
+        "supplier": "Car Free",
+        "group": "SUV-MEDIUM-AUTOMATIC"
+      },
+      {
+        "supplier": "MM Cars",
+        "group": "SUV",
+        "transmission": "MANUAL"
+      }
+    ]
+  },
+  {
+    "code": "large-suv",
+    "name_he": "SUV גדול",
+    "name_en": "Large SUV",
+    "groups": [
+      {
+        "supplier": "Kaizen Rent",
+        "group": "FFMR"
+      },
+      {
+        "supplier": "Kaizen Rent",
+        "group": "FFAR"
+      },
+      {
+        "supplier": "One Rent",
+        "group": "FFAR"
+      },
+      {
+        "supplier": "Car Free",
+        "group": "SUV-BIG-AUTOMATIC"
+      },
+      {
+        "supplier": "MM Cars",
+        "group": "SUV AUT"
+      }
+    ]
+  },
+  {
+    "code": "premium-suv",
+    "name_he": "SUV פרימיום",
+    "name_en": "Premium SUV",
+    "groups": [
+      {
+        "supplier": "Kaizen Rent",
+        "group": "PFAH"
+      },
+      {
+        "supplier": "Kaizen Rent",
+        "group": "PFAR",
+        "hidden": true
+      },
+      {
+        "supplier": "Kaizen Rent",
+        "group": "LFAR",
+        "hidden": true
+      },
+      {
+        "supplier": "One Rent",
+        "group": "RGAR"
+      },
+      {
+        "supplier": "One Rent",
+        "group": "PFBD"
+      },
+      {
+        "supplier": "One Rent",
+        "group": "LFBD"
+      },
+      {
+        "supplier": "Car Free",
+        "group": "SUV-MEDIUM-PREMIUM-AUTOMATIC"
+      },
+      {
+        "supplier": "MM Cars",
+        "group": "PREMIUM SUV"
+      }
+    ]
+  },
+  {
+    "code": "seven-seat-minivan",
+    "name_he": "מיניוואן עם 7 מקומות",
+    "name_en": "7-seat minivan",
+    "groups": [
+      {
+        "supplier": "Kaizen Rent",
+        "group": "SVAR",
+        "seats": 7
+      },
+      {
+        "supplier": "One Rent",
+        "group": "SVAD",
+        "seats": 7
+      }
+    ]
+  },
+  {
+    "code": "seven-seat-suv",
+    "name_he": "SUV עם 7 מקומות",
+    "name_en": "7-seat SUV",
+    "groups": [
+      {
+        "supplier": "One Rent",
+        "group": "FVAR",
+        "seats": 7
+      },
+      {
+        "supplier": "Car Free",
+        "group": "SUV-7-SEATER-AUTOMATIC",
+        "seats": 7
+      }
+    ]
+  },
+  {
+    "code": "nine-seat-minibus",
+    "name_he": "מיניבוס 9 מקומות כולל נהג",
+    "name_en": "9-seat minibus including driver",
+    "groups": [
+      {
+        "supplier": "Kaizen Rent",
+        "group": "FVMR",
+        "seats": 9
+      },
+      {
+        "supplier": "Kaizen Rent",
+        "group": "FVAR",
+        "seats": 9
+      },
+      {
+        "supplier": "One Rent",
+        "group": "PVMD",
+        "seats": 9
+      },
+      {
+        "supplier": "One Rent",
+        "group": "PVAD",
+        "seats": 9
+      },
+      {
+        "supplier": "Car Free",
+        "group": "BUS-9-SEATER-AUTOMATIC",
+        "seats": 9
+      },
+      {
+        "supplier": "MM Cars",
+        "group": "R",
+        "seats": 9
+      }
+    ]
+  },
+  {
+    "code": "special-vehicles",
+    "name_he": "רכבים מיוחדים",
+    "name_en": "Special vehicles",
+    "groups": [
+      {
+        "supplier": "Kaizen Rent",
+        "group": "SPAR"
+      },
+      {
+        "supplier": "Kaizen Rent",
+        "group": "CVMR",
+        "seats": 5
+      },
+      {
+        "supplier": "Kaizen Rent",
+        "group": "CKMR"
+      },
+      {
+        "supplier": "Kaizen Rent",
+        "group": "OKMR"
+      },
+      {
+        "supplier": "One Rent",
+        "group": "SKMD"
+      }
+    ]
+  }
+]

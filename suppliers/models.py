@@ -354,6 +354,26 @@ class FormVehicleCategory(models.Model):
         return self.name
 
 
+class WebsiteVehicleCategory(models.Model):
+    code = models.SlugField(max_length=40, unique=True)
+    name_he = models.CharField(max_length=120)
+    name_en = models.CharField(max_length=120)
+
+    def __str__(self):
+        return self.name_he
+
+
+class WebsiteVehicleGroup(models.Model):
+    category = models.ForeignKey(WebsiteVehicleCategory, on_delete=models.CASCADE)
+    vehicle_group = models.OneToOneField(VehicleGroup, on_delete=models.CASCADE)
+    hidden = models.BooleanField(default=False)
+    seats = models.PositiveSmallIntegerField(null=True, blank=True)
+    transmission = models.CharField(max_length=12, choices=VehicleGroup.Transmission.choices, blank=True)
+
+    def __str__(self):
+        return str(self.vehicle_group)
+
+
 class VehicleModel(models.Model):
     vehicle_group = models.ForeignKey(
         VehicleGroup,

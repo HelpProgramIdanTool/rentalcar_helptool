@@ -1,0 +1,55 @@
+"""Read choices sent by the updated WordPress rental forms."""
+
+import re
+
+from django.db.models import Q
+
+from .models import WebsiteVehicleCategory, WebsiteVehicleGroup
+
+
+CATALOGUE_MARKER = 'website-v1'
+HYBRID_CHOICE = 'hybrid-only'
+CHOICE_SUFFIX = re.compile(r'\s*\[car-category:([a-z0-9-]{1,40})\]$', re.IGNORECASE)
+
+
+def split_choices(items):
+    names = []
+    codes = []
+    legacy_names = []
+    for item in items:
+        item = item.strip()
+        match = CHOICE_SUFFIX.search(item)
+        if match:
+            codes.append(match[1].lower())
+            item = item[:match.start()].strip()
+        elif item:
+            legacy_names.append(item)
+        if item:
+            names.append(item)
+    return names, codes, legacy_names
+
+
+def website_group_choices(requirements, legacy_map):
+    """Return the new memberships, or None for an existing request format."""
+    codes = set(requirements.get('category_codes', ()))
+    hybrid_only = HYBRID_CHOICE in codes
+    if not codes:
+        names = {name.casefold() for name in requirements['categories']}
+        if not names or names & {name.casefold() for name in legacy_map or {}}:
+            return None
+        matches = WebsiteVehicleCategory.objects.values_list('code', 'name_he', 'name_en')
+        codes = {code for code, he, en in matches if he.casefold() in names or en.casefold() in names}
+        if not codes:
+            return None
+
+    requested = codes - {CATALOGUE_MARKER, HYBRID_CHOICE}
+    groups = WebsiteVehicleGroup.objects.filter(hidden=False)
+    previous_choices = requirements.get('previous_categories', ())
+    if requested or previous_choices:
+        legacy_ids = {pk for name in previous_choices for pk in (legacy_map or {}).get(name, ())}
+        groups = groups.filter(Q(category__code__in=requested) | Q(vehicle_group_id__in=legacy_ids))
+    if hybrid_only:
+        groups = groups.filter(
+            Q(vehicle_group__fuel_type_note__iexact='היברידי') | Q(vehicle_group__fuel_type_note__iexact='hybrid'),
+        )
+    return {membership.vehicle_group_id: membership for membership in groups}

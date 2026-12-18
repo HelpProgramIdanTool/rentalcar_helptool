@@ -9,6 +9,8 @@ from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 
+from suppliers.website_categories import split_choices, website_group_choices
+
 from .forms import FirstInquiryForm
 
 
@@ -284,12 +286,19 @@ def _parse_inquiry(raw, city_names=None):
         warnings.append("Уточните возраст и стаж каждого водителя; условия зависят от фирмы.")
     passengers = fields.get("מספר נוסעים כולל הנהג", "")
     bags = fields.get("מספר מזוודות משוער", "")
+    categories, category_codes, previous_categories = split_choices(re.findall(r"^\s*-\s*(.+)$", text, re.M))
+    transmission = fields.get("תיבת הילוכים", "").casefold()
+    automatic = 'אוטומט' in transmission or 'automatic' in transmission
+    manual = 'ידני' in transmission or 'manual' in transmission
     requirements = {"passengers": int(passengers) if passengers.isdigit() else None,
                     "bags": int(bags) if bags.isdigit() else None,
-                    "automatic": "אוטומטית" in fields.get("תיבת הילוכים", ""),
-                    "manual": "ידנית" in fields.get("תיבת הילוכים", ""),
-                    "categories": [item.strip() for item in re.findall(r"^\s*-\s*(.+)$", text, re.M)]}
-    if any("היברידי" in category for category in requirements["categories"]):
+                    "automatic": automatic and not manual, "manual": manual and not automatic,
+                    "categories": categories}
+    if category_codes:
+        requirements['category_codes'] = category_codes
+        if previous_categories:
+            requirements['previous_categories'] = previous_categories
+    elif any("היברידי" in category for category in categories):
         warnings.append("Тип двигателя (гибрид) не указан в данных поставщиков. Проверьте его вручную перед отправкой предложения.")
     drivers = re.search(r"\b(\d+)\s+נהגים", text)
     if drivers:
@@ -316,14 +325,18 @@ def _parse_inquiry(raw, city_names=None):
     return data, requirements, warnings
 
 
-def suitable_group(group, requirements, category_map=None):
+def suitable_group(group, requirements, category_map=None, *, website_choice=None):
     seats = requirements["passengers"]
-    if not seats or (group.seats is not None and group.seats < seats):
+    capacity = website_choice.seats if website_choice and website_choice.seats is not None else group.seats
+    transmission = (website_choice.transmission if website_choice else '') or group.transmission
+    if not seats or (capacity is not None and capacity < seats):
         return False
-    if requirements["automatic"] and group.transmission != "AUTOMATIC":
+    if requirements["automatic"] and transmission != "AUTOMATIC":
         return False
-    if requirements.get("manual") and group.transmission != "MANUAL":
+    if requirements.get("manual") and transmission != "MANUAL":
         return False
+    if website_choice is not None:
+        return True
     categories = requirements.get("categories", [])
     if category_map is not None and categories:
         return any(group.pk in category_map.get(category, set()) for category in categories)
@@ -407,10 +420,16 @@ def import_inquiry(request):
     if structured:
         from suppliers.form_categories import category_map
         approved = category_map()
-        groups = [g for g in form.fields["vehicle_groups"].queryset if suitable_group(g, requirements, approved)]
+        website = website_group_choices(requirements, approved)
+        candidates = form.fields["vehicle_groups"].queryset
+        if website is None:
+            groups = [group for group in candidates if suitable_group(group, requirements, approved)]
+        else:
+            groups = [group for group in candidates.filter(pk__in=website)
+                      if suitable_group(group, requirements, website_choice=website[group.pk])]
         data["vehicle_groups"] = [g.pk for g in groups]
         data["suppliers"] = sorted({g.supplier_id for g in groups})
-        if any(g.seats is None for g in groups):
+        if any(group.seats is None and (website is None or website[group.pk].seats is None) for group in groups):
             warnings.append("Не везде указано число мест — проверьте вместимость.")
         if not groups:
             warnings.append("Подходящие категории не найдены. Проверьте число мест и коробку передач в справочнике.")
