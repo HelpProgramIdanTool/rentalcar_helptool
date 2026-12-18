@@ -1,0 +1,38 @@
+.vehicle-photo {
+  position: relative;
+  display: block;
+  min-inline-size: 0;
+  inline-size: 100%;
+  aspect-ratio: 1.55;
+  overflow: hidden;
+  border-radius: .65rem;
+  background: #dce8f2;
+}
+.fleet-cell {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: 50%;
+  inline-size: 100%;
+  aspect-ratio: 1;
+  transform: translateY(-50%);
+  background: url('rental-fleet.jpg') var(--tile-x, 0%) var(--tile-y, 0%) / 400% 400% no-repeat;
+}
+.fleet-corolla, .fleet-chr, .fleet-caddy, .fleet-xtrail { --tile-x: 33.3333%; }
+.fleet-octavia-estate, .fleet-kodiaq, .fleet-proace, .fleet-proace-city { --tile-x: 66.6667%; }
+.fleet-qashqai, .fleet-xc60, .fleet-superb-estate, .fleet-tucson { --tile-x: 100%; }
+.fleet-yaris-cross, .fleet-chr, .fleet-kodiaq, .fleet-xc60 { --tile-y: 33.3333%; }
+.fleet-a6, .fleet-caddy, .fleet-proace, .fleet-superb-estate { --tile-y: 66.6667%; }
+.fleet-camry, .fleet-xtrail, .fleet-proace-city, .fleet-tucson { --tile-y: 100%; }
+.fleet-d-max, .fleet-proace-city-van, .fleet-transit, .fleet-juke, .fleet-corolla-estate, .fleet-lexus-nx {
+  background-image: url('rental-fleet-special.jpg');
+  background-size: 300% 200%;
+}
+.fleet-proace-city-van, .fleet-corolla-estate { --tile-x: 50%; }
+.fleet-transit, .fleet-lexus-nx { --tile-x: 100%; }
+.fleet-juke, .fleet-corolla-estate, .fleet-lexus-nx { --tile-y: 100%; }
+.website-offer-image {
+  max-inline-size: 22rem;
+  padding: .65rem;
+  margin: 0;
+}
+.website-offer-image figcaption { margin-top: .3rem; font-size: .95rem; color: #435b68; }

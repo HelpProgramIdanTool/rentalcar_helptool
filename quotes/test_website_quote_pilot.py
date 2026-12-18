@@ -1,8 +1,10 @@
-from datetime import date
+import json
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 from django.contrib.auth import get_user_model
 from django.core import mail
@@ -13,13 +15,14 @@ from bookings.models import Booking
 from customers.models import Customer
 from partners.models import PortalConfiguration
 from suppliers import test_recurring_prices as starting_data
-from suppliers.models import Supplier, SupplierExtra, SupplierExtraRate, VehicleGroup, VehicleRate, WebsiteVehicleCategory, WebsiteVehicleGroup
-from .models import Quote, QuoteOption
+from suppliers.models import Supplier, SupplierExtra, SupplierExtraRate, VehicleGroup, VehicleModel, VehicleRate, WebsiteVehicleCategory, WebsiteVehicleGroup
+from .models import CustomerBookingSettings, Quote, QuoteOption, WebsiteQuoteSubmission
 
 
 class WebsiteQuotePilotTests(TestCase):
     def setUp(self):
         self.enterContext(patch('quotes.website_quote_pilot.timezone.localdate', return_value=date(2026, 12, 18)))
+        self.enterContext(patch('quotes.website_quote_pilot.timezone.now', return_value=datetime(2026, 12, 18, tzinfo=timezone.utc)))
         starting_data.RecurringQuoteTests.setUp(self)
         self.user = get_user_model().objects.create_user(username='pilot-operator', is_staff=True)
         self.client.force_login(self.user)
@@ -42,6 +45,7 @@ class WebsiteQuotePilotTests(TestCase):
         self.group.deposit_amount = 500
         self.group.save()
         self.membership = WebsiteVehicleGroup.objects.create(category=self.category, vehicle_group=self.group)
+        VehicleModel.objects.create(vehicle_group=self.group, brand='Nissan', model='Qashqai')
         self.add_extra('CROSS_BORDER', 50)
         self.add_extra('AIRPORT_FEE', 25, mandatory=True)
 
@@ -91,8 +95,13 @@ class WebsiteQuotePilotTests(TestCase):
         self.assertContains(response, '<html lang="he" dir="rtl">')
         self.assertContains(response, 'TEST רכב בינוני')
         self.assertContains(response, 'value="2027-04-19"')
-        for shape in ('compact', 'sedan', 'estate', 'suv', 'minivan', 'minibus'):
-            self.assertContains(response, f'shape-{shape}')
+        for photo in ('yaris', 'corolla', 'octavia-estate', 'qashqai', 'xc60', 'proace', 'd-max', 'transit'):
+            self.assertContains(response, f'fleet-{photo}')
+        self.assertContains(response, 'תמונה להמחשה')
+        self.assertContains(response, 'בלי אותיות קטנות')
+        self.assertContains(response, 'value="special-m-passenger"')
+        self.assertContains(response, 'value="special-n-cargo"')
+        self.assertContains(response, 'data-stepper', count=4)
         self.assertNotContains(response, '1075.00 PLN')
 
     def test_missing_cross_border_or_required_price_hides_that_option(self):
@@ -108,25 +117,119 @@ class WebsiteQuotePilotTests(TestCase):
                 rate.save(update_fields=['is_active'])
 
     def test_hybrid_capacity_transmission_and_visibility_use_the_approved_group(self):
-        response = self.client.post(self.url, {**self.data, 'hybrid_only': 'on'})
+        hybrid = {**self.data, 'categories': ['hybrid-midsize-suv']}
+        response = self.client.post(self.url, hybrid)
         self.assertEqual(response.context['results'], [])
         self.group.fuel_type_note = 'Hybrid'
         self.group.save(update_fields=['fuel_type_note'])
-        response = self.client.post(self.url, {**self.data, 'hybrid_only': 'on'})
+        response = self.client.post(self.url, hybrid)
         self.assertEqual(len(response.context['results']), 1)
+        self.assertContains(response, 'רכבים היברידיים')
+        self.assertNotContains(response, 'name="hybrid_only"')
+        self.assertEqual(self.client.post(self.url, self.data).context['results'], [])
 
         self.membership.seats = 2
         self.membership.save(update_fields=['seats'])
-        self.assertEqual(self.client.post(self.url, self.data).context['results'], [])
+        self.assertEqual(self.client.post(self.url, hybrid).context['results'], [])
         self.membership.seats = 5
         self.membership.transmission = 'MANUAL'
         self.membership.save(update_fields=['seats', 'transmission'])
-        self.assertEqual(self.client.post(self.url, self.data).context['results'], [])
-        manual = {**self.data, 'transmission': 'MANUAL'}
+        self.assertEqual(self.client.post(self.url, hybrid).context['results'], [])
+        manual = {**hybrid, 'transmission': 'MANUAL'}
         self.assertEqual(len(self.client.post(self.url, manual).context['results']), 1)
         self.membership.hidden = True
         self.membership.save(update_fields=['hidden'])
         self.assertEqual(self.client.post(self.url, manual).context['results'], [])
+
+    def test_kaizen_fleet_overrides_apply_only_to_the_named_supplier(self):
+        from importlib import import_module
+        from django.apps import apps
+        from django.db import connection
+
+        kaizen, _ = Supplier.objects.get_or_create(supplier_name='Kaizen Rent', defaults={'supplier_code': 'TEST-K'})
+        for code in ('CLAH', 'CFAH', 'IFMR', 'IFAR', 'IFAH', 'PFAH'):
+            group = VehicleGroup.objects.create(supplier=kaizen, group_code=code, group_name=code)
+            WebsiteVehicleGroup.objects.create(category=self.category, vehicle_group=group)
+        large = VehicleGroup.objects.create(supplier=kaizen, group_code='FFAR', group_name='Test mixed fleet', fuel_type_note='Hybrid')
+        large_membership = WebsiteVehicleGroup.objects.create(
+            category=WebsiteVehicleCategory.objects.get(code='large-suv'), vehicle_group=large,
+        )
+        other = VehicleGroup.objects.create(supplier=self.supplier, group_code='IFAR', group_name='Other IFAR')
+        membership = WebsiteVehicleGroup.objects.create(category=self.category, vehicle_group=other)
+        migration = import_module('suppliers.migrations.0072_website_group_fleet_details')
+        migration.configure_website_fleet(apps, connection.schema_editor())
+        records = {row.vehicle_group.group_code: (row.category.code, row.is_hybrid, row.transmission, row.featured_model)
+                   for row in WebsiteVehicleGroup.objects.filter(vehicle_group__supplier=kaizen)
+                   .exclude(pk=large_membership.pk).select_related('category','vehicle_group')}
+        self.assertEqual(records, {
+            'CLAH': ('family-car', True, 'AUTOMATIC', 'Toyota Corolla'),
+            'CFAH': ('small-suv', True, 'AUTOMATIC', 'Toyota Yaris Cross'),
+            'IFMR': ('midsize-suv', False, 'MANUAL', 'Nissan Qashqai'),
+            'IFAR': ('midsize-suv', False, 'AUTOMATIC', 'Nissan Qashqai'),
+            'IFAH': ('midsize-suv', True, 'AUTOMATIC', 'Toyota C-HR'),
+            'PFAH': ('premium-suv', True, 'AUTOMATIC', 'Lexus NX'),
+        })
+        membership.refresh_from_db()
+        self.assertIsNone(membership.is_hybrid)
+        large_membership.refresh_from_db()
+        self.assertFalse(large_membership.is_hybrid)
+
+    def selection(self, action='offer'):
+        response = self.client.post(f'{self.url}?lang=en', {**self.data, 'luggage': 2})
+        return {'selection': response.context['selection_token'], 'action': action,
+                'selected_options': [str(self.group.pk)], 'customer_name': 'Test Renter',
+                'customer_email': 'renter@example.com'}
+
+    def test_selection_creates_one_offer_and_preserves_example_and_price(self):
+        before = Quote.objects.count()
+        form = self.selection()
+        first = self.client.post(f'{self.url}?lang=en', form)
+        second = self.client.post(f'{self.url}?lang=en', form)
+        self.assertEqual(first.status_code, 302)
+        self.assertEqual(first.url, second.url)
+        self.assertEqual(Quote.objects.count(), before + 1)
+        quote = WebsiteQuoteSubmission.objects.get().quote
+        option, = quote.options.all()
+        self.assertEqual(option.total_price_gross, Decimal(1075))
+        self.assertEqual(option.calculation_snapshot['website_presentation']['photo']['name'], 'Nissan Qashqai')
+        self.assertIn('Number of suitcases', quote.customer_notes)
+        preview = self.client.get(first.url)
+        self.assertContains(preview, 'fleet-qashqai')
+        self.assertContains(preview, 'Illustration only')
+        self.assertFalse(mail.outbox)
+
+    def test_new_price_is_shown_before_any_quote_is_created(self):
+        form = self.selection()
+        VehicleRate.objects.filter(vehicle_group=self.group).update(daily_rate_gross=120)
+        response = self.client.post(f'{self.url}?lang=en', form)
+        self.assertContains(response, 'price or deposit has changed')
+        self.assertContains(response, '1275.00 PLN')
+        self.assertFalse(WebsiteQuoteSubmission.objects.exists())
+
+    def test_selection_signature_is_bound_to_the_employee(self):
+        form = self.selection()
+        self.client.force_login(get_user_model().objects.create_user(username='other-pilot-staff', is_staff=True))
+        response = self.client.post(f'{self.url}?lang=en', form)
+        self.assertContains(response, 'calculation has expired')
+        self.assertFalse(WebsiteQuoteSubmission.objects.exists())
+
+    def test_continue_to_booking_uses_existing_form_without_sending_request(self):
+        cfg = CustomerBookingSettings.objects.first()
+        cfg.enabled, cfg.owner_email, cfg.public_base_url = True, 'owner@example.com', 'https://testserver'
+        cfg.wording = json.loads(Path(__file__).with_name('customer_booking_copy.json').read_text(encoding='utf-8'))
+        cfg.save(update_fields=['enabled', 'owner_email', 'public_base_url', 'wording'])
+        before = Booking.all_objects.count()
+        response = self.client.post(f'{self.url}?lang=en', self.selection('book'))
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(urlsplit(response.url).path.startswith('/customer-booking/'))
+        self.assertEqual(self.client.get(urlsplit(response.url).path).status_code, 200)
+        self.assertEqual(Booking.all_objects.count(), before)
+        self.assertFalse(mail.outbox)
+
+    def test_pickup_without_an_online_tariff_has_an_explanation(self):
+        response = self.client.post(f'{self.url}?lang=en', {**self.data, 'categories': ['special-pickup']})
+        self.assertContains(response, 'needs a price and availability check')
+        self.assertEqual(response.context['results'], [])
 
     def test_driver_exception_and_earlier_return_cannot_show_a_price(self):
         response = self.client.post(f'{self.url}?lang=en', {**self.data, 'driver_profile': 'review'})

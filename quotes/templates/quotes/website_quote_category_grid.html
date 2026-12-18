@@ -1,0 +1,13 @@
+<div class="category-grid">
+  {% for card in cards %}
+  <label class="category-card">
+    {% include 'quotes/website_vehicle_photo.html' with photo=card.photo photo_example=copy.model_example %}
+    <span class="category-content">
+      <span class="category-name">{{ card.label }}{% if card.hybrid %} <span class="hybrid-label">{{ copy.hybrid }}</span>{% endif %}</span>
+      {% if card.photo %}<span class="model-example">{% if card.photo.name %}<bdi>{{ card.photo.name }}</bdi>{% endif %}<span>{{ copy.model_example }}</span></span>{% endif %}
+      {% if card.request_only %}<span class="request-only">{{ copy.request_only }}</span>{% endif %}
+    </span>
+    <input type="checkbox" name="{{ form.categories.html_name }}" value="{{ card.code }}"{% if card.checked %} checked{% endif %}>
+  </label>
+  {% endfor %}
+</div>

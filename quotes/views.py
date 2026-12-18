@@ -35,6 +35,7 @@ from .localization import (
 from .airport_pickup import airport_service_messages
 from .services import find_or_create_customer
 from .price_validation import quote_price_issues
+from .offer_options import save_calculated_option
 from .services import (
     calculate_quote_options,
     ensure_quote_document_blocks,
@@ -372,52 +373,7 @@ def calculate_quote(request, quote_number):
         with transaction.atomic():
             quote.options.update(is_included=False)
             for order, option in enumerate(selected, start=1):
-                lines = [{
-                    "extra_id": line["extra"].pk if line.get("extra") else None,
-                    "rate_id": line["rate"].pk if line.get("rate") else None,
-                    "quantity": str(line.get("quantity", "1")),
-                    "name": line["name"],
-                    "price": str(line.get("price", "")),
-                    "warning": line.get("warning", ""),
-                } for line in option["extra_lines"]]
-                QuoteOption.objects.update_or_create(
-                    quote=quote, vehicle_group=option["group"],
-                    defaults={
-                        "supplier": option["supplier"],
-                        "comparison_class": option["comparison"],
-                        "supplier_name_snapshot": option["supplier"].supplier_name,
-                        "vehicle_group_name_snapshot": option["group"].group_name,
-                        "vehicle_models_snapshot": option["models"],
-                        "total_price_gross": option["total"] + option["adjustment_amount"],
-                        "manual_adjustment_label": option["manual_label"],
-                        "manual_adjustment_amount": option["adjustment_amount"],
-                        "currency": option["currency"],
-                        "deposit_amount": option["deposit_amount"],
-                        "deposit_currency": option["deposit_currency"],
-                        "calculation_snapshot": {
-                            "vehicle_rate_id": option["vehicle_rate"].pk,
-                            "daily_rate": str(option["daily_rate"]), "days": option["days"],
-                            "base": str(option["base"]), "extras_total": str(option["extras_total"]),
-                            "subagent_adjustment": str(option["subagent_adjustment"]),
-                            "subagent_pricing_method": option["subagent_pricing_method"],
-                            "price_audience": option["price_audience"],
-                            "season": option["season"], "day_range": option["day_range"], "lines": lines,
-                            "manual_adjustment_label": option["manual_label"],
-                            "manual_adjustment_amount": str(option["adjustment_amount"]),
-                            "hebrew_vehicle_class": option["hebrew_vehicle_class"],
-                            "body_type_label": option["body_type_label"],
-                            "fuel_type_label": option["fuel_type_label"],
-                            "transmission_label": option["transmission_label"],
-                            "luggage_info": option["luggage_info"],
-                            "included_items": option["included_items"],
-                            "excluded_items": option["excluded_items"],
-                            "rental_country": option.get('rental_country','PL'),
-                            "prepayment_notice": option.get('prepayment_notice',{}),
-                            "route_warnings": option.get('route_warnings',[]),
-                        },
-                        "display_order": order, "is_included": True,
-                    },
-                )
+                save_calculated_option(quote, option, order)
         return redirect("quotes:email_editor", quote_number=quote.quote_number)
     return render(
         request,
@@ -695,6 +651,9 @@ def _quote_preview_context(quote, *, is_email=False):
         "rental_country_caption": country.localized_names.get(quote.language+'_label', '') if country else '',
         "pickup_location": pickup_location, "return_location": return_location,
         "is_email": is_email,
+        "website_offer_photos": not is_email and any(
+            option.calculation_snapshot.get('website_presentation', {}).get('photo') for option in options
+        ),
         "price_guarantee": presentation.get("price_guarantee", "").replace("{days}", str(quote.validity_days)),
         "is_english": is_english,
         "is_russian": is_russian, "is_polish": is_polish, "is_localized": is_russian or is_polish, "is_ltr": is_english or is_russian or is_polish,

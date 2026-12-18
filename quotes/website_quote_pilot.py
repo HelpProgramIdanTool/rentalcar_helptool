@@ -5,24 +5,32 @@ from functools import lru_cache
 from pathlib import Path
 
 from django import forms
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
+from django.core import signing
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import FileResponse, Http404
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
-from suppliers.models import OfferCity, Supplier, VehicleGroup, WebsiteVehicleCategory
-from suppliers.website_categories import CATALOGUE_MARKER, HYBRID_CHOICE, website_group_choices
+from suppliers.models import OfferCity, Supplier, VehicleGroup
+from .airport_pickup import airport_service_messages
+from .company_comparison import offer_company_comparison
+from .customer_booking import prepare_offer
 from .email_tools import seat_guides_for_suppliers
 from .forms import FirstInquiryForm
 from .inquiry_import import suitable_group
 from .localization import presentation_for, translate_text
 from .location_catalog import city_choices
-from .models import CustomerBookingSettings
+from .models import CustomerBookingSettings, QuoteOption
 from .price_preview import complete_preview_price, quote_for_price_preview
-from .services import calculate_quote_options
+from .services import calculate_quote_options, ensure_quote_document_blocks
+from .website_quote_checkout import (
+    QuoteSelectionForm, open_selection, selection_token, still_current, store_website_offer,
+)
+from .website_vehicle_catalogue import catalogue
 
 
 EXAMPLE = {
@@ -34,17 +42,8 @@ EXAMPLE = {
     'transmission': 'AUTOMATIC', 'cross_border_requested': True,
     'categories': ['midsize-suv'],
 }
-
-# These are illustrations for finding a category, not descriptions of the
-# specific model the rental company assigns at pickup.
-SHAPES = {
-    'small-car': 'compact', 'family-car': 'sedan',
-    'family-estate': 'estate', 'large-estate': 'estate',
-    'executive-saloon': 'sedan', 'premium-saloon': 'sedan',
-    'small-suv': 'suv', 'midsize-suv': 'suv', 'large-suv': 'suv', 'premium-suv': 'suv',
-    'seven-seat-minivan': 'minivan', 'seven-seat-suv': 'suv', 'nine-seat-minibus': 'minibus',
-}
-
+SUV_TYPES = {'small-suv', 'midsize-suv', 'large-suv', 'premium-suv'}
+MULTISEAT_TYPES = {'seven-seat-minivan', 'seven-seat-suv', 'nine-seat-minibus'}
 
 @lru_cache(maxsize=1)
 def pilot_copy():
@@ -57,9 +56,9 @@ class WebsiteQuotePilotForm(forms.Form):
     driver_profile = forms.ChoiceField()
     transmission = forms.ChoiceField(required=False)
     cross_border_requested = forms.BooleanField(required=False)
+    luggage = forms.IntegerField(required=False, min_value=0, max_value=20, initial=0)
     child_seat_quantity = forms.IntegerField(required=False, min_value=0, max_value=8, initial=0)
     snow_chains = forms.BooleanField(required=False)
-    hybrid_only = forms.BooleanField(required=False)
     categories = forms.MultipleChoiceField(widget=forms.CheckboxSelectMultiple)
 
     def __init__(self, *args, wording, categories, hebrew, **kwargs):
@@ -86,9 +85,7 @@ class WebsiteQuotePilotForm(forms.Form):
             )
         self.fields['driver_profile'].choices = list(wording['driver_profiles'].items())
         self.fields['transmission'].choices = list(wording['transmissions'].items())
-        self.fields['categories'].choices = [
-            (item.code, item.name_he if hebrew else item.name_en) for item in categories
-        ]
+        self.fields['categories'].choices = [(item['code'], item['label']) for item in categories]
         self.wording = wording
         for name, field in self.fields.items():
             field.label = wording['fields'][name]
@@ -102,7 +99,7 @@ class WebsiteQuotePilotForm(forms.Form):
         people = data.get('passengers')
         if people is not None and (data.get('driver_count') or 0) > people:
             self.add_error('driver_count', self.wording['errors']['too_many_drivers'])
-        if people is not None and (data.get('child_seat_quantity') or 0) >= people:
+        if people is not None and (data.get('child_seat_quantity') or 0) > max(people - (data.get('driver_count') or 1), 0):
             self.add_error('child_seat_quantity', self.wording['errors']['too_many_seats'])
         if data.get('pickup_date') and data['pickup_date'] < timezone.localdate():
             self.add_error('pickup_date', self.wording['errors']['past'])
@@ -132,15 +129,7 @@ class WebsiteQuotePilotForm(forms.Form):
         return FirstInquiryForm(fields, pricing_only=True)
 
 
-def priced_options(quote, data, suppliers, categories, wording, *, hebrew):
-    codes = [CATALOGUE_MARKER, *data['categories']]
-    if data['hybrid_only']:
-        codes.append(HYBRID_CHOICE)
-    choices = website_group_choices({'category_codes': codes}, {})
-    groups = VehicleGroup.objects.filter(
-        pk__in=choices, supplier__in=suppliers, is_active=True, show_in_offers=True,
-    ).select_related('supplier')
-    category_by_id = {item.pk: item for item in categories}
+def priced_options(quote, data, choices, wording):
     presentation = presentation_for(quote.language)
     requirements = {
         'passengers': data['passengers'],
@@ -148,8 +137,11 @@ def priced_options(quote, data, suppliers, categories, wording, *, hebrew):
         'manual': data['transmission'] == VehicleGroup.Transmission.MANUAL,
     }
     results = []
-    for group in groups:
-        choice = choices[group.pk]
+    requested = set(data['categories'])
+    for choice in choices:
+        if choice.web_kind not in requested or choice.request_only:
+            continue
+        group = choice.vehicle_group
         if not suitable_group(group, requirements, website_choice=choice):
             continue
         supplier = group.supplier
@@ -159,9 +151,16 @@ def priced_options(quote, data, suppliers, categories, wording, *, hebrew):
         option = options[0] if options else None
         if not complete_preview_price(option, cross_border=quote.cross_border_requested):
             continue
-        category = category_by_id[choice.category_id]
-        option['category_name'] = category.name_he if hebrew else category.name_en
-        option['shape'] = SHAPES.get(category.code)
+        if quote.driver_count > supplier.included_driver_count and not any(
+            line['extra'].extra_code == 'ADDITIONAL_DRIVER' for line in option['extra_lines']
+        ):
+            continue
+        option.update(category_name=choice.web_label, category_order=choice.category_id,
+                      photo=choice.photo, hybrid=choice.hybrid)
+        pictured = (choice.photo or {}).get('name', '').casefold()
+        option['other_models'] = ', '.join(
+            name for name in option['models'].split(', ') if name.casefold() != pictured
+        )
         option['seats'] = choice.seats if choice.seats is not None else group.seats
         option['transmission'] = wording['transmissions'].get(choice.transmission or group.transmission, '')
         option['supplier_code'] = supplier.supplier_code
@@ -169,7 +168,21 @@ def priced_options(quote, data, suppliers, categories, wording, *, hebrew):
             code = line['extra'].extra_code
             line['display_name'] = wording['extras'].get(code) or translate_text(line['name'], presentation)
         results.append(option)
-    return sorted(results, key=lambda item: (item['currency'], item['total'], item['category_name']))
+    return sorted(results, key=lambda item: (item['hybrid'], item['category_order'], item['currency'], item['total']))
+
+
+def describe_companies(trip, results):
+    companies = offer_company_comparison((QuoteOption(supplier=row['supplier']) for row in results), trip.language)
+    by_name = {}
+    if companies:
+        for firm in companies['companies']:
+            by_name[firm['name']] = [row for key, row in zip(companies['keys'], firm['rows'])
+                                    if key in ('age', 'fuel') and row['value'] != companies['unknown']]
+    handover = airport_service_messages(trip, {row['supplier'].pk for row in results}, trip.language)
+    for row in results:
+        row['company_facts'] = by_name.get(row['supplier'].supplier_name, [])
+        row['handover'] = handover.get(row['supplier'].pk, '').splitlines()
+    return companies
 
 
 def _pilot_only(request):
@@ -182,17 +195,29 @@ def _pilot_only(request):
 @require_http_methods(['GET', 'POST'])
 def website_quote_pilot(request):
     _pilot_only(request)
-    hebrew = request.GET.get('lang') != 'en'
-    lang = 'he' if hebrew else 'en'
+    post = request.POST if request.method == 'POST' else None
+    action = post.get('action') if post is not None else None
+    selecting = action in ('offer', 'book')
+    payload = None
+    if selecting:
+        try:
+            payload = open_selection(post.get('selection', ''), request.user)
+        except signing.BadSignature:
+            pass
+    lang = payload['lang'] if payload else ('en' if request.GET.get('lang') == 'en' else 'he')
+    hebrew = lang == 'he'
     wording = pilot_copy()[lang]
-    categories = list(WebsiteVehicleCategory.objects.order_by('pk'))
+    regular, hybrids, special, memberships = catalogue(hebrew, wording)
     initial = EXAMPLE if request.GET.get('example') == 'krakow' else None
+    incoming = payload['trip'] if payload else None if selecting else post
     form = WebsiteQuotePilotForm(
-        request.POST if request.method == 'POST' else None, initial=initial,
-        wording=wording, categories=categories, hebrew=hebrew,
+        incoming, initial=initial, wording=wording, categories=[*regular, *hybrids, *special], hebrew=hebrew,
     )
-    results, days, notice, trip = [], None, '', None
+    manual = {card['code'] for card in special if card.get('request_only')}
+    manual_selected = False
+    results, days, notice, trip = [], None, wording['selection_expired'] if selecting and not payload else '', None
     if form.is_bound and form.is_valid():
+        manual_selected = bool(manual.intersection(form.cleaned_data['categories']))
         if form.cleaned_data['driver_profile'] != 'standard':
             notice = wording['driver_review']
         else:
@@ -202,11 +227,39 @@ def website_quote_pilot(request):
                 if pricing.is_valid():
                     trip = quote_for_price_preview(pricing.cleaned_data, language='Hebrew' if hebrew else 'English')
                     days = trip.rental_days
-                    results = priced_options(trip, form.cleaned_data, suppliers, categories, wording, hebrew=hebrew)
+                    if trip.pickup_datetime > timezone.now():
+                        results = priced_options(trip, form.cleaned_data, memberships, wording)
                 else:
                     notice = wording['route_review']
             if not results and not notice:
-                notice = wording['no_prices']
+                notice = wording['special_help'] if manual_selected else wording['no_prices']
+    selection = QuoteSelectionForm(post if payload else None, wording=wording, results=results)
+    token = ''
+    comparison = None
+    if results:
+        token = post['selection'] if payload else selection_token(request.user, lang, form.cleaned_data, results)
+        comparison = describe_companies(trip, results)
+    if payload and results and selection.is_valid():
+        ids = set(selection.cleaned_data['selected_options'])
+        chosen = [option for option in results if str(option['group'].pk) in ids]
+        if not still_current(payload, chosen):
+            notice = wording['price_changed']
+            token = selection_token(request.user, lang, form.cleaned_data, results)
+        elif action == 'book' and len(chosen) != 1:
+            notice = wording['one_for_booking']
+        else:
+            try:
+                saved = store_website_offer(payload, request.user, trip, selection.cleaned_data, chosen, wording)
+            except ValidationError as error:
+                notice = error.messages[0]
+            else:
+                if action == 'book':
+                    ensure_quote_document_blocks(saved)
+                    option, = saved.options.filter(is_included=True)
+                    if prepare_offer(saved, [option]):
+                        return redirect(option.customer_booking_url)
+                    messages.info(request, wording['booking_via_offer'])
+                return redirect('quotes:quote_preview', quote_number=saved.quote_number)
     if results and trip.extra_requests.get('CHILD_SEAT'):
         selected = {(option['supplier_code'], option['supplier'].supplier_name) for option in results}
         guides = {item['code']: item for item in seat_guides_for_suppliers(sorted(selected)) if item['path'].is_file()}
@@ -214,18 +267,31 @@ def website_quote_pilot(request):
             option['seat_guide'] = guides.get(option['supplier_code'])
     owner_email = CustomerBookingSettings.objects.values_list('owner_email', flat=True).first()
     selected_codes = set(form['categories'].value() or [])
+    selected_options = set(selection['selected_options'].value() or [])
+    for card in [*regular, *hybrids, *special]:
+        card['checked'] = card['code'] in selected_codes
+    for row in results:
+        row['checked'] = str(row['group'].pk) in selected_options
+    category_sections = [
+        {'title': wording['car_types'], 'grid': 'three',
+         'cards': [card for card in regular if card['code'] not in SUV_TYPES | MULTISEAT_TYPES]},
+        {'title': wording['suv_types'], 'grid': 'four',
+         'cards': [card for card in regular if card['code'] in SUV_TYPES]},
+        {'title': wording['multiseat_types'], 'grid': 'three',
+         'cards': [card for card in regular if card['code'] in MULTISEAT_TYPES]},
+    ]
     response = render(request, 'quotes/website_quote_pilot.html', {
         'lang': lang, 'direction': 'rtl' if hebrew else 'ltr', 'copy': wording,
         'form': form, 'results': results, 'days': days, 'notice': notice, 'trip': trip,
+        'comparison': comparison, 'selection': selection, 'selection_token': token, 'manual_selected': manual_selected,
         'owner_email': owner_email, 'example': bool(initial),
         'handover_fields': [
             (wording[side], [form[f'{side}_{part}'] for part in ('city', 'service', 'date', 'time')])
             for side in ('pickup', 'return')
         ],
-        'journey_fields': [form[name] for name in ('passengers', 'driver_count', 'transmission', 'driver_profile')],
-        'category_cards': [
-            (code, label, SHAPES.get(code), code in selected_codes) for code, label in form.fields['categories'].choices
-        ],
+        'journey_fields': [form[name] for name in ('passengers', 'driver_count', 'luggage', 'child_seat_quantity', 'transmission', 'driver_profile')],
+        'number_fields': {'passengers', 'driver_count', 'luggage', 'child_seat_quantity'},
+        'category_sections': category_sections, 'hybrid_cards': hybrids, 'special_cards': special,
     })
     response['X-Robots-Tag'] = 'noindex, nofollow'
     return response

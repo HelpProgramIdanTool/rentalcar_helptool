@@ -369,6 +369,9 @@ class WebsiteVehicleGroup(models.Model):
     hidden = models.BooleanField(default=False)
     seats = models.PositiveSmallIntegerField(null=True, blank=True)
     transmission = models.CharField(max_length=12, choices=VehicleGroup.Transmission.choices, blank=True)
+    is_hybrid = models.BooleanField(null=True, blank=True)
+    featured_model = models.CharField(max_length=100, blank=True)
+    website_variant = models.SlugField(max_length=40, blank=True)
 
     def __str__(self):
         return str(self.vehicle_group)

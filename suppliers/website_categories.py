@@ -10,6 +10,10 @@ from .models import WebsiteVehicleCategory, WebsiteVehicleGroup
 CATALOGUE_MARKER = 'website-v1'
 HYBRID_CHOICE = 'hybrid-only'
 CHOICE_SUFFIX = re.compile(r'\s*\[car-category:([a-z0-9-]{1,40})\]$', re.IGNORECASE)
+HYBRID_GROUPS = Q(is_hybrid=True) | (
+    Q(is_hybrid__isnull=True)
+    & (Q(vehicle_group__fuel_type_note__iexact='היברידי') | Q(vehicle_group__fuel_type_note__iexact='hybrid'))
+)
 
 
 def split_choices(items):
@@ -49,7 +53,5 @@ def website_group_choices(requirements, legacy_map):
         legacy_ids = {pk for name in previous_choices for pk in (legacy_map or {}).get(name, ())}
         groups = groups.filter(Q(category__code__in=requested) | Q(vehicle_group_id__in=legacy_ids))
     if hybrid_only:
-        groups = groups.filter(
-            Q(vehicle_group__fuel_type_note__iexact='היברידי') | Q(vehicle_group__fuel_type_note__iexact='hybrid'),
-        )
+        groups = groups.filter(HYBRID_GROUPS)
     return {membership.vehicle_group_id: membership for membership in groups}

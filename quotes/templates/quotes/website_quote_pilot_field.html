@@ -9,6 +9,12 @@
     </details>
     {% endif %}
   </div>
-  {% if not checkbox %}{{ field }}{% endif %}
+  {% if field.name in number_fields %}
+  <div class="stepper" data-stepper>
+    <button type="button" data-step="-1" aria-label="{{ copy.decrease }} · {{ field.label }}" aria-controls="{{ field.id_for_label }}" hidden>−</button>
+    {{ field }}
+    <button type="button" data-step="1" aria-label="{{ copy.increase }} · {{ field.label }}" aria-controls="{{ field.id_for_label }}" hidden>+</button>
+  </div>
+  {% elif not checkbox %}{{ field }}{% endif %}
   {{ field.errors }}
 </div>

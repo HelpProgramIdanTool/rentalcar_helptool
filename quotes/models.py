@@ -143,6 +143,9 @@ class QuoteOption(models.Model):
 
     @property
     def customer_vehicle_name(self):
+        website_title = self.calculation_snapshot.get('website_presentation', {}).get('title')
+        if website_title:
+            return website_title
         group = self.vehicle_group
         if self.quote.language == 'Hebrew':
             return group.customer_name_he or self.calculation_snapshot.get('hebrew_vehicle_class') or self.vehicle_group_name_snapshot
@@ -161,6 +164,13 @@ class QuoteOption(models.Model):
 
     def __str__(self):
         return f"{self.quote.quote_number} - {self.supplier_name_snapshot} - {self.customer_vehicle_name}"
+
+
+class WebsiteQuoteSubmission(models.Model):
+    """Connect a price calculation to the single offer made from it."""
+
+    id = models.UUIDField(primary_key=True, editable=False)
+    quote = models.OneToOneField(Quote, on_delete=models.CASCADE, null=True, blank=True)
 
 
 class QuoteTemplate(models.Model):

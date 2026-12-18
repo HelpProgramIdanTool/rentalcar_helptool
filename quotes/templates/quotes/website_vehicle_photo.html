@@ -1,0 +1,5 @@
+{% if photo %}
+<span class="vehicle-photo" role="img" aria-label="{{ photo_example }}{% if photo.name %} — {{ photo.name }}{% endif %}">
+  <span class="fleet-cell fleet-{{ photo.key }}" aria-hidden="true"></span>
+</span>
+{% endif %}
