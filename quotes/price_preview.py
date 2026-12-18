@@ -12,6 +12,28 @@ from .models import Quote
 from .services import calculate_quote_options
 
 
+def quote_for_price_preview(data, *, language=''):
+    quote = Quote(**{key: data[key] for key in (
+        'pickup_datetime', 'return_datetime', 'pickup_city', 'return_city',
+        'pickup_service', 'return_service', 'pickup_address', 'return_address',
+        'driver_count', 'driver_requirements', 'cross_border_requested', 'sub_agent', 'rental_country', 'local_rental_branch',
+    )}, language=language)
+    quote.rental_days = calculate_rental_days(quote.pickup_datetime, quote.return_datetime)
+    quote.extra_requests = {code: data['child_seat_quantity'] if code == 'CHILD_SEAT'
+                           else data['young_driver_quantity'] if code == 'YOUNG_DRIVER' else 1
+                           for code in data['extra_choices']}
+    return quote
+
+
+def complete_preview_price(option, *, cross_border):
+    if not option or not option['available'] or option['unavailable_requests']:
+        return False
+    lines = option['extra_lines']
+    if any(line.get('warning') for line in lines):
+        return False
+    return not cross_border or any(line['extra'].extra_code == 'CROSS_BORDER' for line in lines)
+
+
 @login_required
 @require_POST
 @never_cache
@@ -20,15 +42,7 @@ def preview_prices(request):
     if not form.is_valid():
         return JsonResponse({'prices': {}, 'errors': form.errors.get_json_data()}, status=400)
     data = form.cleaned_data
-    quote = Quote(**{key: data[key] for key in (
-        'pickup_datetime', 'return_datetime', 'pickup_city', 'return_city',
-        'pickup_service', 'return_service', 'pickup_address', 'return_address',
-        'driver_count', 'driver_requirements', 'cross_border_requested', 'sub_agent', 'rental_country', 'local_rental_branch',
-    )})
-    quote.rental_days = calculate_rental_days(quote.pickup_datetime, quote.return_datetime)
-    quote.extra_requests = {code: data['child_seat_quantity'] if code == 'CHILD_SEAT'
-                           else data['young_driver_quantity'] if code == 'YOUNG_DRIVER' else 1
-                           for code in data['extra_choices']}
+    quote = quote_for_price_preview(data)
     groups = VehicleGroup.objects.filter(supplier__in=data['suppliers'],
         supplier__status=Supplier.Status.ACTIVE, is_active=True, show_in_offers=True).select_related('supplier')
     prices = {}
@@ -39,10 +53,7 @@ def preview_prices(request):
             continue
         options = calculate_quote_options(quote, vehicle_group=group)
         option = options[0] if options else None
-        complete = bool(option and option['available'] and not option['unavailable_requests']
-                        and not any(line.get('warning') for line in option['extra_lines']))
-        if complete and quote.cross_border_requested:
-            complete = any(line['extra'].extra_code == 'CROSS_BORDER' for line in option['extra_lines'])
+        complete = complete_preview_price(option, cross_border=quote.cross_border_requested)
         prices[str(group.pk)] = ({'available': True, 'total': str(option['total']), 'currency': option['currency']}
             if complete else {'available': False, 'not_offered': bool(option and option.get('driver_ineligible')), 'reason': (option.get('reason') if option else '')
                              or 'Нет полного расчёта для выбранных дат, услуг или режима сабагента.'})

@@ -67,12 +67,19 @@ def seat_guides(quote):
         seats = 0
     if seats < 1:
         return []
+    suppliers = quote.options.filter(is_included=True).order_by('supplier__supplier_code').values_list(
+        'supplier__supplier_code', 'supplier__supplier_name',
+    )
+    return seat_guides_for_suppliers(suppliers)
+
+
+def seat_guides_for_suppliers(suppliers):
     from partners.models import PortalConfiguration
     config = PortalConfiguration.objects.first()
     guides = (config.content or {}).get('child_seat_guides', {}) if config else {}
     by_name = {''.join(key.casefold().split()): value for key, value in guides.items()}
     result, seen = [], set()
-    for code, name in quote.options.filter(is_included=True).order_by('supplier__supplier_code').values_list('supplier__supplier_code', 'supplier__supplier_name'):
+    for code, name in suppliers:
         if code in seen:
             continue
         seen.add(code)

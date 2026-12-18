@@ -1,0 +1,14 @@
+<div class="field{% if checkbox %} checkbox-field{% endif %}">
+  <div class="field-heading">
+    {% if checkbox %}{{ field }}{% endif %}
+    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+    {% if field.help_text %}
+    <details class="field-help">
+      <summary aria-label="{{ copy.help }} · {{ field.label }}">?</summary>
+      <p id="hint-{{ field.name }}">{{ field.help_text }}</p>
+    </details>
+    {% endif %}
+  </div>
+  {% if not checkbox %}{{ field }}{% endif %}
+  {{ field.errors }}
+</div>

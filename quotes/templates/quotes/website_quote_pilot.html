@@ -1,0 +1,183 @@
+{% load static %}
+<!doctype html>
+<html lang="{{ lang }}" dir="{{ direction }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{{ copy.title }}</title>
+  <link rel="stylesheet" href="{% static 'quotes/website_quote_pilot.css' %}">
+  <script src="{% static 'quotes/website_quote_pilot.js' %}" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="frame masthead-inner">
+      <strong class="wordmark" dir="ltr">Poland Rent a Car</strong>
+      <nav class="languages" aria-label="Languages" dir="ltr">
+        <a href="?lang=en{% if example %}&amp;example=krakow{% endif %}" lang="en" aria-label="English"{% if lang == 'en' %} aria-current="page"{% endif %}>EN</a>
+        <a href="?lang=he{% if example %}&amp;example=krakow{% endif %}" lang="he" aria-label="עברית"{% if lang == 'he' %} aria-current="page"{% endif %}>HE</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="frame">
+    <div class="intro">
+      <p class="pilot-label">{{ copy.pilot }}</p>
+      <h1>{{ copy.title }}</h1>
+      <p>{{ copy.intro }}</p>
+      <div class="intro-actions">
+        <a href="?lang={{ lang }}&amp;example=krakow#rental-form">{{ copy.example }}</a>
+        <a href="#ask-idan" class="personal-link">
+          <img src="{% static 'partners/idan-portrait.jpg' %}" alt="" width="34" height="34">
+          {{ copy.ask_idan_short }}
+        </a>
+      </div>
+    </div>
+
+    <form method="post" action="?lang={{ lang }}#results" id="rental-form">
+      {% csrf_token %}
+      <section class="form-section" aria-labelledby="journey-title">
+        <div class="section-title">
+          <h2 id="journey-title">{{ copy.journey }}</h2>
+          <p>{{ copy.time_zone }}</p>
+        </div>
+        <div class="handover-grid">
+          {% for title, fields in handover_fields %}
+          <fieldset class="handover">
+            <legend>{{ title }}</legend>
+            <div class="field-grid">
+              {% for field in fields %}
+              {% include 'quotes/website_quote_pilot_field.html' %}
+              {% endfor %}
+            </div>
+          </fieldset>
+          {% endfor %}
+        </div>
+      </section>
+
+      <div class="journey-grid">
+        <section class="form-section" aria-labelledby="travellers-title">
+          <h2 id="travellers-title">{{ copy.travellers }}</h2>
+          <div class="field-grid">
+            {% for field in journey_fields %}
+            {% include 'quotes/website_quote_pilot_field.html' %}
+            {% endfor %}
+          </div>
+        </section>
+        <section class="form-section" aria-labelledby="extras-title">
+          <h2 id="extras-title">{{ copy.extras_title }}</h2>
+          {% include 'quotes/website_quote_pilot_field.html' with field=form.cross_border_requested checkbox=True %}
+          {% include 'quotes/website_quote_pilot_field.html' with field=form.child_seat_quantity %}
+          {% include 'quotes/website_quote_pilot_field.html' with field=form.snow_chains checkbox=True %}
+        </section>
+      </div>
+
+      <section class="form-section vehicles" aria-labelledby="vehicles-title">
+        <div class="section-title">
+          <h2 id="vehicles-title">{{ copy.vehicles }}</h2>
+          <p>{{ copy.vehicles_intro }}</p>
+        </div>
+        <fieldset class="category-group">
+          <legend class="sr-only">{{ form.categories.label }}</legend>
+          {{ form.categories.errors }}
+          <div class="category-grid">
+            {% for code, label, shape, checked in category_cards %}
+            <label class="category-card">
+              <input type="checkbox" name="{{ form.categories.html_name }}" value="{{ code }}"{% if checked %} checked{% endif %}>
+              {% if shape %}
+              <span class="vehicle-art shape-{{ shape }}" aria-hidden="true"><span></span></span>
+              {% endif %}
+              <span class="category-name">{{ label }}</span>
+            </label>
+            {% endfor %}
+          </div>
+        </fieldset>
+        <div class="luggage-note">{{ copy.luggage_tip }}</div>
+        {% include 'quotes/website_quote_pilot_field.html' with field=form.hybrid_only checkbox=True %}
+      </section>
+
+      <div class="calculate">
+        <button type="submit">{{ copy.show_prices }} <span aria-hidden="true">{% if lang == 'he' %}&#8592;{% else %}&#8594;{% endif %}</span></button>
+      </div>
+    </form>
+
+    {% if form.is_bound %}
+    <section id="results" class="results" aria-labelledby="results-title">
+      <p id="recalculate" class="notice" role="status" hidden>{{ copy.recalculate }}</p>
+      <div id="calculated-prices">
+        {% if form.errors or notice %}
+        <div class="notice">
+          <h2 id="results-title">{{ copy.empty_heading }}</h2>
+          {% if form.errors %}
+          <a href="#rental-form">{{ copy.form_review }}</a>
+          {% else %}
+          <p>{{ notice }}</p>
+          {% endif %}
+        </div>
+        {% elif results %}
+        <div class="section-title result-summary">
+          <h2 id="results-title">{{ copy.results_title }}</h2>
+          <p class="trip-line">
+            <strong><bdi>{{ days }}</bdi> {% if days == 1 %}{{ copy.day_unit }}{% else %}{{ copy.days_unit }}{% endif %}</strong>
+            <span><bdi>{{ trip.pickup_city }}</bdi> <bdi dir="ltr">{{ trip.pickup_datetime|date:"d/m/Y H:i" }}</bdi></span>
+            <span><bdi>{{ trip.return_city }}</bdi> <bdi dir="ltr">{{ trip.return_datetime|date:"d/m/Y H:i" }}</bdi></span>
+          </p>
+          <p>{{ copy.availability }} {{ copy.availability_model }}</p>
+        </div>
+        <div class="result-grid">
+          {% for option in results %}
+          <article class="result">
+            <div class="result-header">
+              <div class="result-heading">
+                <div>
+                  <bdi class="supplier">{{ option.supplier.supplier_name }}</bdi>
+                  <h3>{{ option.category_name }}</h3>
+                </div>
+                {% if option.shape %}<span class="vehicle-art shape-{{ option.shape }}" aria-hidden="true"><span></span></span>{% endif %}
+              </div>
+              {% if option.models %}<p class="example-models"><bdi>{{ option.models }}</bdi></p>{% endif %}
+              {% if option.seats or option.transmission %}
+              <p class="vehicle-specs">
+                {% if option.seats %}<span><bdi>{{ option.seats }}</bdi> {{ copy.seats }}</span>{% endif %}
+                {% if option.transmission %}<span>{{ option.transmission }}</span>{% endif %}
+              </p>
+              {% endif %}
+            </div>
+            <dl class="total-and-deposit">
+              <div><dt>{{ copy.total }}</dt><dd class="total"><bdi dir="ltr">{{ option.total|floatformat:"2u" }} {{ option.currency }}</bdi></dd></div>
+              <div><dt>{{ copy.deposit }}</dt><dd>{% if option.deposit_amount is not None %}<bdi dir="ltr">{{ option.deposit_amount|floatformat:"2u" }} {{ option.deposit_currency }}</bdi>{% else %}{{ copy.deposit_pending }}{% endif %}</dd></div>
+            </dl>
+            <details class="breakdown" open>
+              <summary>{{ copy.breakdown }}</summary>
+              <dl class="rates">
+                <div><dt>{{ copy.rental }}</dt><dd><bdi dir="ltr">{{ option.base|floatformat:"2u" }} {{ option.currency }}</bdi></dd></div>
+                {% for line in option.extra_lines %}
+                <div>
+                  <dt>{{ line.display_name }} {% if line.quantity > 1 %}<bdi dir="ltr">× {{ line.quantity|floatformat:"-2u" }}</bdi>{% endif %}</dt>
+                  <dd><bdi dir="ltr">{{ line.price|floatformat:"2u" }} {{ option.currency }}</bdi></dd>
+                </div>
+                {% endfor %}
+              </dl>
+            </details>
+            {% if option.seat_guide %}
+            <a class="guide-link" href="{% url 'quotes:website_quote_pilot_seat_guide' option.seat_guide.code %}">{{ copy.seat_guide }}</a>
+            {% endif %}
+          </article>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+    </section>
+    {% endif %}
+
+    <aside id="ask-idan" class="contact">
+      <img src="{% static 'partners/idan-portrait.jpg' %}" alt="{{ copy.portrait_alt }}" width="88" height="88" loading="lazy">
+      <div>
+        <h2>{{ copy.personal_title }}</h2>
+        <p>{{ copy.personal_text }}</p>
+        {% if owner_email %}<a href="mailto:{{ owner_email }}">{{ copy.ask_idan }}</a>{% endif %}
+      </div>
+    </aside>
+  </main>
+</body>
+</html>
