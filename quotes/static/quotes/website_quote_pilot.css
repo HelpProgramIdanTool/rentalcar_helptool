@@ -155,22 +155,6 @@ form { display: grid; gap: .85rem; }
 .price-drivers legend, .price-driver legend { padding-inline: .35rem; color: var(--accent-dark); font-weight: 700; }
 .price-drivers p, .price-driver { font-size: 1.125rem; }
 input[type=checkbox] { flex: none; inline-size: 1.2rem; block-size: 1.2rem; margin: 0; accent-color: var(--accent); }
-.stepper { display: flex; direction: ltr; }
-.stepper input { flex: 1; text-align: center; }
-.stepper:has(button:not([hidden])) input { appearance: textfield; border-radius: 0; border-inline: 0; }
-.stepper:has(button:not([hidden])) input::-webkit-inner-spin-button { appearance: none; }
-.stepper button {
-  flex: none;
-  inline-size: 2.75rem;
-  border: 1px solid #8299a4;
-  border-radius: .5rem 0 0 .5rem;
-  background: #edf4f2;
-  color: var(--accent-dark);
-  font: 700 1.35rem/1 var(--text-font);
-  cursor: pointer;
-}
-.stepper button:last-child { border-radius: 0 .5rem .5rem 0; }
-.stepper button:disabled { color: #5e6f77; background: #f1f3f4; cursor: default; }
 .field-help { flex: none; margin-inline-start: auto; font-size: 1.125rem; }
 .field-help > summary {
   display: grid;
@@ -417,10 +401,8 @@ input[type=checkbox] { flex: none; inline-size: 1.2rem; block-size: 1.2rem; marg
   color: var(--ink);
   font: 1.125rem/1.35 var(--text-font);
 }
-.booking-fields #id_driver_count { inline-size: min(100%, 16rem); }
 .booking-fields .checkbox-row { display: flex; align-items: flex-start; gap: .5rem; font-size: 1.125rem; margin-block: .35rem; }
 .booking-fields .checkbox-row input { margin-block-start: .2rem; }
-.booking-language { color: var(--accent-dark); text-decoration: underline; text-underline-offset: .16em; }
 .child-seats h2 { font-size: 1.3rem; }
 .contact { display: flex; align-items: flex-start; gap: .9rem; margin-block: 1.2rem 2rem; background: #f8fbf9; }
 .contact > div { min-inline-size: 0; }

@@ -372,6 +372,9 @@ class WebsiteQuotePilotTests(TestCase):
         choose = {key: form[key] for key in ('selection', 'selected_options')}
         response = self.client.post(f'{self.url}?lang=en', {**choose, 'action': 'choose'})
         self.assertContains(response, 'Booking details')
+        self.assertContains(response, 'data-stepper', count=1)
+        self.assertContains(response, 'type="number" name="driver_count"')
+        self.assertNotContains(response, '<select name="driver_count"')
         self.assertContains(response, '<strong class="booking-language">in English</strong>')
         self.assertContains(response, 'I don’t have a flight number')
         self.assertContains(response, 'Send the request to Idan for review')

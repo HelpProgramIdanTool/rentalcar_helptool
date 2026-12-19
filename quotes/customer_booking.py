@@ -126,6 +126,17 @@ class DetailsForm(forms.Form):
         self.fields['driver_count'] = forms.TypedChoiceField(label=labels['driver_count'], coerce=int,
             choices=[(i, i) for i in range(1, maximum + 1)], initial=quote.driver_count,
             widget=forms.Select(attrs={'data-driver-count': ''}))
+        if not operator_review:
+            from .website_quote_pilot import pilot_copy
+            hebrew = getattr(quote, 'language', '') == 'Hebrew'
+            self.counter_copy = website_copy or pilot_copy()['he' if hebrew else 'en']
+            language_hint = 'באנגלית' if hebrew else 'in English'
+            self.label_suffix = ''
+            # Keep the same server-side choice limits as the operator's select.
+            self.fields['driver_count'].widget = forms.NumberInput(attrs={
+                'data-driver-count': '', 'min': 1, 'max': maximum, 'inputmode': 'numeric',
+                'aria-describedby': 'driver-count-hint',
+            })
         try:
             count = int(self.data.get('driver_count', quote.driver_count)) if self.is_bound else quote.driver_count
         except (ValueError, TypeError):
@@ -189,18 +200,17 @@ class DetailsForm(forms.Form):
             for key, field in self.fields.items():
                 field.required = key in ('email', 'driver_1_name', 'driver_count')
         for key, field in self.fields.items():
-            if website_copy:
-                marker = 'באנגלית' if quote.language == 'Hebrew' else 'in English'
-                before, word, after = field.label.partition(marker)
-                if word:
-                    field.label = format_html('{}<strong class="booking-language">{}</strong>{}', before, word, after)
+            if not operator_review and language_hint in field.label:
+                title = field.label.replace(f'({language_hint})', '').replace(f' {language_hint}', '').rstrip(' ,')
+                field.label = format_html('{} <strong class="booking-language">{}</strong>', title, language_hint)
             if key.startswith('child_seat_'):
                 continue  # These fields share one group requirement, not four separate requirements.
             conditional = key.endswith(('_age', '_license_months')) or key == 'flight' and allow_no_flight
             required = field.required or key.endswith('_name')
             marker = labels.get('field_conditional' if conditional else 'field_required' if required else 'field_optional', '')
             if marker and key != 'no_flight':
-                field.label = format_html('{} ({})', field.label, marker)
+                field.label = format_html('{} ({})' if operator_review else
+                                          '{} <span class="booking-requirement">{}</span>', field.label, marker)
             if key == 'address':
                 field.help_text = labels.get('home_address_hint', '')
             elif key in ('pickup_address', 'return_address'):

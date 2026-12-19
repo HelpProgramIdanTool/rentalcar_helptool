@@ -2,7 +2,7 @@
 <html lang="{% if rtl %}he{% else %}en{% endif %}" dir="{% if rtl %}rtl{% else %}ltr{% endif %}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="same-origin">
-<script src="{% static 'quotes/customer_booking.js' %}?v=20261208-4" defer></script>
+<script src="{% static 'quotes/customer_booking.js' %}?v=20261219-1" defer></script>
 <title>{{ labels.title }}</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#163247;background:#f4f7fa;font:1.25rem/1.6 Arial,sans-serif}
@@ -14,12 +14,13 @@ input[type=checkbox]{width:24px;height:24px;vertical-align:middle}button,.help{d
 .errorlist,.notice{color:#8a1f1f;background:#fff2f2;padding:16px;border-radius:6px}a{color:#08667a;overflow-wrap:anywhere}button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #087c85;outline-offset:3px}bdi{unicode-bidi:isolate}p{overflow-wrap:anywhere}
 .field-hint{color:#40576a;font-size:1rem;margin:6px 0 16px}.price-details{margin-block:16px;padding:12px;background:#f4f7fa;border-radius:8px}.price-details p{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.price-details bdi{white-space:nowrap}label{overflow-wrap:anywhere}
 .website-booking{max-width:1180px;overflow-wrap:anywhere}.back-to-website-offers{display:inline-flex;gap:.45rem;align-items:center;min-height:44px;font-weight:bold}.booking-actions{display:flex;flex-wrap:wrap;gap:8px 12px}.booking-actions button{margin:0}.website-inclusions{margin-block:12px}.website-inclusions summary{font-weight:bold;cursor:pointer}
-.booking-language{color:#075443;text-decoration:underline;text-underline-offset:.18em}
 .website-inclusions .vip-benefits span{display:block;color:#40576a}
 .payment-notice{margin-block:12px;padding:12px 16px;border-inline-start:4px solid #b68329;border-radius:8px;background:#fff7e2;color:#633b12}
 .payment-notice p{margin-block:4px 0}
 @media(min-width:761px){.website-booking{padding-inline:28px}}
-</style></head>
+</style>
+<link rel="stylesheet" href="{% static 'quotes/customer_booking_fields.css' %}">
+</head>
 <body><main{% if website %} class="website-booking"{% endif %}>
 {% if website.back_url %}<a class="back-to-website-offers" href="{{ website.back_url }}"><span aria-hidden="true">{% if rtl %}&#8594;{% else %}&#8592;{% endif %}</span>{{ website.copy.back_to_options }}</a>{% endif %}
 <h1>{{ labels.title }}</h1><p><bdi>{{ quote.quote_number }}</bdi></p>

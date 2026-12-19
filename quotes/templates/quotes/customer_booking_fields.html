@@ -12,8 +12,13 @@
   </div>
   {% endfor %}
 </div>
-{{ form.driver_count.label_tag }}{{ form.driver_count.errors }}{{ form.driver_count }}
-<p class="field-hint">{{ form.driver_count_hint|default:labels.driver_count_hint }}</p>
+<div class="booking-count">
+  {{ form.driver_count.label_tag }}{{ form.driver_count.errors }}
+  {% if form.operator_review %}{{ form.driver_count }}{% else %}
+    {% include 'quotes/quantity_stepper.html' with field=form.driver_count copy=form.counter_copy only %}
+  {% endif %}
+  <p class="field-hint" id="driver-count-hint">{{ form.driver_count_hint|default:labels.driver_count_hint }}</p>
+</div>
 {% for driver in form.driver_groups %}
   <fieldset class="driver-card" data-customer-driver="{{ driver.index }}" {% if not driver.active %}hidden{% endif %}>
     {{ driver.name.label_tag }}{{ driver.name.errors }}{{ driver.name }}
@@ -33,7 +38,11 @@
         <legend>{{ labels.seat }} {{ seat.index }}</legend>
         {% if seat.error %}<p class="errorlist" role="alert">{{ seat.error }}</p>{% endif %}
         {% if seat.legacy_age is not None %}{{ seat.legacy_age }}{{ seat.legacy_age.errors }}<p>{{ seat.legacy_age.label }}: {{ seat.legacy_age.value }}</p>{% endif %}
-        {% for field in seat.fields %}{{ field.label_tag }}{{ field.errors }}{{ field }}{% endfor %}
+        <div class="seat-fields">
+          {% for field in seat.fields %}
+          <div class="seat-field">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
+          {% endfor %}
+        </div>
       </fieldset>
     {% endfor %}
   </section>

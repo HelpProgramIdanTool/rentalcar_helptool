@@ -19,6 +19,32 @@ from .customer_booking import prepare_offer, secret, baseline, DetailsForm, vali
 
 
 class ProfileValidationTests(SimpleTestCase):
+    def test_driver_stepper_limits_and_seat_labels_in_both_languages(self):
+        from types import SimpleNamespace
+        from django.template.loader import render_to_string
+        wording = json.loads(Path('quotes/customer_booking_copy.json').read_text(encoding='utf-8'))
+        for language, marker in [('Hebrew', 'באנגלית'), ('English', 'in English')]:
+            labels = wording[language]
+            quote = SimpleNamespace(
+                language=language, customer=SimpleNamespace(first_name='', last_name='', phone_1='', address=''),
+                pickup_address='', return_address='', pickup_service='ADDRESS', return_service='CITY_BRANCH',
+                driver_count=1, driver_requirements={}, extra_requests={'CHILD_SEAT': 1})
+            form = DetailsForm(quote=quote, labels=labels, driver_limit=2)
+            html = render_to_string('quotes/customer_booking_fields.html', {'form': form, 'labels': labels})
+            self.assertIn('type="number" name="driver_count"', html)
+            self.assertIn('data-step="-1"', html)
+            self.assertIn('data-step="1"', html)
+            self.assertIn('class="seat-fields"', html)
+            self.assertEqual(html.count('class="seat-field"'), 4)
+            self.assertIn(f'<strong class="booking-language">{marker}</strong>', html)
+            self.assertNotIn('(<strong', html)
+            self.assertNotIn(', <strong', html)
+            self.assertNotIn('(<span class="booking-requirement"', html)
+            self.assertIn('max="2"', str(form['driver_count']))
+            for value in ('0', '3', '1.5'):
+                data = DetailsForm({'driver_count': value}, quote=quote, labels=labels, driver_limit=2)
+                self.assertIn('driver_count', data.errors)
+
     def test_booking_contacts_accept_common_phone_formats_and_an_optional_home_address(self):
         from types import SimpleNamespace
 

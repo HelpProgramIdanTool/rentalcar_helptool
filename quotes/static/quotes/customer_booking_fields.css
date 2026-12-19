@@ -1,0 +1,83 @@
+.stepper { display: flex; min-inline-size: 0; }
+.stepper input {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.stepper:has(button:not([hidden])) input[type=number] {
+  appearance: textfield;
+  border-radius: 0;
+  border-inline: 0;
+}
+.stepper input::-webkit-inner-spin-button { appearance: none; }
+.stepper button {
+  flex: 0 0 2.85rem;
+  min-block-size: 2.85rem;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #8299a4;
+  border-radius: .5rem 0 0 .5rem;
+  background: #e5f3ed;
+  color: #075443;
+  font: 700 1.4rem/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+.stepper button:last-child { border-radius: 0 .5rem .5rem 0; }
+.stepper button:hover:enabled { background: #cde9df; }
+.stepper button:disabled { color: #5e6f77; background: #f1f3f4; cursor: default; }
+.stepper :focus-visible { z-index: 1; }
+.booking-count .stepper { inline-size: min(100%, 12rem); margin-block: .4rem; }
+.booking-count .stepper input[data-driver-count] {
+  margin: 0;
+  padding: .35rem;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+.booking-language, .booking-requirement {
+  display: inline-block;
+  max-inline-size: 100%;
+  vertical-align: middle;
+  padding: .08rem .4rem;
+  border-radius: .35rem;
+  font: 600 1rem/1.35 var(--text-font, Arial, sans-serif);
+  color: #40576a;
+  background: #edf2f6;
+}
+.booking-language { color: #075443; background: #d9f3e8; font-weight: 700; }
+.child-seats { min-inline-size: 0; container-type: inline-size; }
+#seat-details-hint { margin-block: .4rem .7rem; font-size: 1.125rem; line-height: 1.45; color: #40576a; }
+#seat-details-hint strong { font-weight: 400; }
+.child-seats .driver-card { min-inline-size: 0; }
+.child-seats legend { padding-inline: .5rem; color: #075443; font-weight: 700; }
+.seat-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .75rem 1rem;
+}
+.seat-field {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 3;
+  gap: .3rem;
+  min-inline-size: 0;
+}
+.seat-fields .seat-field label[for] {
+  align-self: end;
+  margin: 0;
+  font-size: 1.125rem;
+  line-height: 1.35;
+}
+.seat-fields .seat-field input[data-seat-detail] {
+  direction: ltr;
+  margin: 0;
+  padding: .45rem .6rem;
+  min-block-size: 2.8rem;
+  font-size: 1.125rem;
+}
+@container (min-width: 18rem) {
+  .seat-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (min-width: 46rem) {
+  .seat-fields { grid-template-columns: 1.25fr 1fr 1fr 1.5fr; }
+}
