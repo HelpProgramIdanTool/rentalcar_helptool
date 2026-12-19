@@ -47,15 +47,22 @@ $request = [
     'dropoff_time' => '14:00', 'rental_days' => '7',
     'car_group' => ['Hybrid family car [car-category:hybrid-family-car]', '[car-category:website-v1]'],
     'notes' => "Extra luggage\nDriver requirements JSON: {\"exception\":true}",
-    'child_seats' => 'כן', 'child_seat_count' => '2', 'snow_chains' => 'לא',
+    'child_seats' => 'כן', 'child_seat_count' => '2', 'snow_chains' => 'צריך המלצה',
     'email' => 'test+offer@example.invalid', 'phone' => '+1 (202) 555-0104',
     'passengers' => '5', 'luggage' => '0',
+    'transmission' => 'אוטומטית בלבד', 'abroad' => 'עדיין לא בטוח', 'abroad_countries' => 'סלובקיה',
+    'priorities' => ['מחיר נמוך', 'צריך המלצה על תוספות'],
 ];
 $body = Rental_Request_Email::summary(static fn($field) => $request[$field] ?? '', 'https://example.test/request', true);
-foreach (['TEST CUSTOMER', '21/08/2027 14:00', '28/08/2027 14:00', 'Hybrid family car', 'ימי השכרה: 7', 'כיסאות / בוסטרים × 2', 'Extra luggage'] as $value) {
+foreach ([
+    'TEST CUSTOMER', '21/08/2027 14:00', '28/08/2027 14:00', 'Hybrid family car', 'ימי השכרה: 7',
+    "כיסאות / בוסטרים: כן\nמספר כיסאות / בוסטרים: 2", 'Extra luggage',
+    'תיבת הילוכים: אוטומטית בלבד', "יציאה מחוץ לפולין: עדיין לא בטוח\nמדינות: סלובקיה",
+    'שרשראות שלג: צריך המלצה', 'המלצה על תוספות: כן', 'מה חשוב ללקוח: מחיר נמוך',
+] as $value) {
     check(str_contains($body, $value), 'Required email value: ' . $value);
 }
-foreach (['car-category:', 'Driver requirements JSON', 'שרשראות שלג'] as $value) {
+foreach (['car-category:', 'Driver requirements JSON', 'שרשראות שלג: כן'] as $value) {
     check(!str_contains($body, $value), 'Unwanted email value: ' . $value);
 }
 foreach ([true, false] as $include_location_notes) {

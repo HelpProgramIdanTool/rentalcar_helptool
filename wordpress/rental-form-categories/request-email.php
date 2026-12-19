@@ -55,12 +55,14 @@ final class Rental_Request_Email {
             'קבלת הרכב: ' . $route('pickup') . "\n" . 'החזרת הרכב: ' . $route('dropoff'),
             'ימי השכרה: ' . $get('rental_days'),
         ];
-        $quantities = [];
+        $vehicle_details = [];
         foreach (['passengers' => 'מספר נוסעים כולל הנהג', 'luggage' => 'מספר מזוודות משוער'] as $field => $label) {
             $value = trim((string) $get($field));
-            if ($value !== '') $quantities[] = $label . ': ' . $value;
+            if ($value !== '') $vehicle_details[] = $label . ': ' . $value;
         }
-        if ($quantities) $blocks[] = implode("\n", $quantities);
+        $transmission = trim((string) $get('transmission'));
+        if ($transmission !== '') $vehicle_details[] = 'תיבת הילוכים: ' . $transmission;
+        if ($vehicle_details) $blocks[] = implode("\n", $vehicle_details);
         $groups = [];
         foreach ((array) $get('car_group') as $group) {
             if (preg_match('/\[car-category:(?:website-v1|hybrid-only)\]\s*$/i', $group)) continue;
@@ -70,19 +72,26 @@ final class Rental_Request_Email {
         if ($groups) $blocks[] = 'קבוצות רכב: ' . implode(' · ', array_unique($groups));
 
         $extras = [];
-        if ($get('child_seats') === 'כן') {
-            $extras[] = 'כיסאות / בוסטרים' . ($get('child_seat_count') ? ' × ' . $get('child_seat_count') : '');
+        $seats = $get('child_seats');
+        if ($seats !== '') $extras[] = 'כיסאות / בוסטרים: ' . $seats;
+        if ($seats === 'כן' && $get('child_seat_count') !== '') {
+            $extras[] = 'מספר כיסאות / בוסטרים: ' . $get('child_seat_count');
         }
-        if ($get('snow_chains') === 'כן') $extras[] = 'שרשראות שלג';
-        if (str_contains($get('snow_chains'), 'צריך המלצה')) $extras[] = 'שרשראות שלג — בקשה להמלצה';
-        if ($get('gps') === 'כן') $extras[] = 'GPS';
-        if ($get('abroad') === 'כן') {
-            $extras[] = 'יציאה מחוץ לפולין' . ($get('abroad_countries') ? ' — ' . $get('abroad_countries') : '');
+        $abroad = $get('abroad');
+        if ($abroad !== '') $extras[] = 'יציאה מחוץ לפולין: ' . $abroad;
+        if ($abroad !== 'לא' && $get('abroad_countries') !== '') {
+            $extras[] = 'מדינות: ' . $get('abroad_countries');
         }
-        if ($extras) $blocks[] = 'תוספות: ' . implode(' · ', $extras);
+        $chains = $get('snow_chains');
+        if ($chains !== '') $extras[] = 'שרשראות שלג: ' . $chains;
+        if ($get('gps') === 'כן') $extras[] = 'GPS: כן';
+        $priorities = array_filter((array) $get('priorities'));
+        $advice = 'צריך המלצה על תוספות';
+        if (in_array($advice, $priorities, true)) $extras[] = 'המלצה על תוספות: כן';
+        if ($extras) $blocks[] = "תוספות:\n" . implode("\n", $extras);
 
         $notes = trim(preg_replace('/^Driver requirements JSON:[^\r\n]*\R?/m', '', $get('notes')));
-        $priorities = implode(', ', array_filter((array) $get('priorities')));
+        $priorities = implode(', ', array_diff($priorities, [$advice]));
         if ($priorities && $priorities !== 'לא צוין') $blocks[] = 'מה חשוב ללקוח: ' . $priorities;
         if ($include_location_notes && trim($get('location_notes'))) {
             $blocks[] = "הערות לקבלה ולהחזרה:\n" . trim($get('location_notes'));

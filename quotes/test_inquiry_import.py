@@ -104,6 +104,26 @@ class ParserTests(SimpleTestCase):
         self.assertEqual(data['driver_requirements'], {})
         self.assertTrue(any('цепям для снега' in warning for warning in warnings))
 
+    def test_compact_request_distinguishes_uncertain_choices_from_selected_extras(self):
+        extras = (
+            'תוספות:\nכיסאות / בוסטרים: לא\nמספר כיסאות / בוסטרים: 2\n'
+            'יציאה מחוץ לפולין: עדיין לא בטוח\nמדינות: סלובקיה · צ׳כיה\n'
+            'שרשראות שלג: צריך המלצה\nהמלצה על תוספות: כן'
+        )
+        raw = COMPACT_SAMPLE.replace('ימי השכרה: 12', 'ימי השכרה: 12\nתיבת הילוכים: לא משנה')
+        raw = raw.replace('תוספות: כיסאות / בוסטרים × 3 · יציאה מחוץ לפולין — סלובקיה', extras)
+        data, requirements, warnings = parse_inquiry(raw)
+        self.assertEqual(data['extra_choices'], [])
+        self.assertEqual(data['child_seat_quantity'], '')
+        self.assertFalse(data['cross_border_requested'])
+        self.assertFalse(requirements['automatic'])
+        self.assertFalse(requirements['manual'])
+        self.assertIn('Коробка передач: любая', data['internal_notes'])
+        self.assertIn('Страны выезда: סלובקיה · צ׳כיה', data['internal_notes'])
+        self.assertTrue(any('пока не решил' in warning for warning in warnings))
+        self.assertTrue(any('рекомендацию по цепям' in warning for warning in warnings))
+        self.assertTrue(any('совета по дополнительным услугам' in warning for warning in warnings))
+
     def test_website_request_without_gps_is_valid_and_does_not_add_navigation(self):
         data,requirements,warnings=parse_inquiry(SAMPLE.replace('GPS: לא\n',''))
         self.assertNotIn('NAVIGATION',data['extra_choices'])
@@ -526,6 +546,27 @@ class WebsiteCategoryImportTests(TestCase):
         self.assertIn('Пассажиров, включая водителя: 8', result['fields']['internal_notes'])
         self.assertIn('Чемоданов: 0', result['fields']['internal_notes'])
         self.assertEqual(result['fields']['child_seat_quantity'], '3')
+
+    def test_operator_imports_gearbox_and_selected_extras_from_both_forms(self):
+        automatic = self.group('WEB-9-AUTO', 'nine-seat-minibus', seats=9)
+        manual = self.group('WEB-9-MANUAL', 'nine-seat-minibus', seats=9, transmission='MANUAL')
+        updated = COMPACT_SAMPLE.replace(
+            'תוספות: כיסאות / בוסטרים × 3 · יציאה מחוץ לפולין — סלובקיה',
+            'תוספות:\nכיסאות / בוסטרים: כן\nמספר כיסאות / בוסטרים: 3\n'
+            'יציאה מחוץ לפולין: כן\nמדינות: סלובקיה\nשרשראות שלג: כן\nGPS: כן',
+        )
+        for gearbox, group in [('אוטומטית בלבד', automatic), ('אוטומטית', automatic), ('ידני', manual)]:
+            with self.subTest(gearbox=gearbox):
+                text = updated.replace('ימי השכרה: 12', f'ימי השכרה: 12\n\nמספר נוסעים כולל הנהג: 8\nתיבת הילוכים: {gearbox}')
+                response = self.client.post(reverse('quotes:import_inquiry'), {'text': text})
+                self.assertEqual(response.status_code, 200)
+                result = response.json()
+                self.assertEqual(result['fields']['vehicle_groups'], [group.pk])
+                self.assertEqual(result['fields']['extra_choices'], ['CHILD_SEAT', 'SNOW_CHAINS', 'NAVIGATION'])
+                self.assertEqual(result['fields']['child_seat_quantity'], '3')
+                self.assertTrue(result['fields']['cross_border_requested'])
+                self.assertIn('Страны выезда: סלובקיה', result['fields']['internal_notes'])
+                self.assertFalse(any('Проверьте коробку передач' in warning for warning in result['warnings']))
 
     def test_short_email_resolves_english_labels_and_leaves_unknown_groups_unselected(self):
         small = self.group('WEB-PREM-S', 'premium-suv', website_variant='premium-small-suv', is_hybrid=False)

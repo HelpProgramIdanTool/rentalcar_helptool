@@ -257,6 +257,59 @@ def _read_route(sections, city_names, data, warnings, *, compact=False):
         data[f"{side}_time"] = sections.get((side, "שעה"), "")
 
 
+def _transmission_preference(value):
+    value = value.strip().casefold()
+    automatic = "אוטומט" in value or "automatic" in value
+    manual = "ידני" in value or "manual" in value
+    if (automatic and manual) or value in {"לא משנה", "either", "any", "no preference"}:
+        return "any"
+    if automatic:
+        return "automatic"
+    if manual:
+        return "manual"
+    return None
+
+
+def _read_compact_extras(fields, data, notes, warnings):
+    # Older compact emails put all selected extras on one line.
+    for extra in fields.get("תוספות", "").split("·"):
+        label = extra.strip()
+        seat = re.fullmatch(r"כיסאות / בוסטרים(?:\s*×\s*(\d+))?", label)
+        if seat:
+            fields.setdefault("כיסאות / בוסטרים", "כן")
+            fields.setdefault("מספר כיסאות / בוסטרים", seat[1] or "")
+        elif label in {"GPS", "שרשראות שלג"}:
+            fields.setdefault(label, "כן")
+        elif label == "שרשראות שלג — בקשה להמלצה":
+            fields.setdefault("שרשראות שלג", "צריך המלצה")
+        else:
+            kind, _, countries = label.partition(" — ")
+            if kind == "יציאה מחוץ לפולין":
+                fields.setdefault("יציאה מחוץ לפולין", "כן")
+                fields.setdefault("מדינות", countries)
+
+    for label, code in (("כיסאות / בוסטרים", "CHILD_SEAT"), ("שרשראות שלג", "SNOW_CHAINS"), ("GPS", "NAVIGATION")):
+        if fields.get(label) == "כן":
+            data["extra_choices"].append(code)
+    if "CHILD_SEAT" in data["extra_choices"]:
+        quantity = fields.get("מספר כיסאות / בוסטרים", "")
+        if re.fullmatch(r"[1-9]", quantity):
+            data["child_seat_quantity"] = quantity
+        else:
+            warnings.append("Уточните количество детских кресел.")
+    if "צריך המלצה" in fields.get("שרשראות שלג", ""):
+        warnings.append("Клиент просит рекомендацию по цепям для снега. Уточните у поставщика перед ответом.")
+    if fields.get("המלצה על תוספות") == "כן":
+        warnings.append("Клиент просит совета по дополнительным услугам.")
+    abroad = fields.get("יציאה מחוץ לפולין", "")
+    data["cross_border_requested"] = abroad == "כן"
+    if abroad and abroad not in {"כן", "לא"}:
+        warnings.append("Клиент пока не решил, будет ли выезжать за пределы Польши. Уточните перед расчётом.")
+    countries = fields.get("מדינות", "")
+    if countries and abroad != "לא":
+        notes.append(f"Страны выезда: {countries}")
+
+
 def _parse_compact_inquiry(lines, raw, city_names):
     fields = {}
     for line in lines:
@@ -269,18 +322,23 @@ def _parse_compact_inquiry(lines, raw, city_names):
 
     warnings = [
         "Проверьте язык клиента, число водителей, их возраст и стаж по полной заявке.",
-        "Проверьте коробку передач по полной заявке.",
     ]
     passenger_text = fields.get("מספר נוסעים כולל הנהג", "")
     luggage_text = fields.get("מספר מזוודות משוער", "")
     passengers = int(passenger_text) if re.fullmatch(r"[1-9]", passenger_text) else None
     bags = int(luggage_text) if re.fullmatch(r"[0-9]{1,9}", luggage_text) else None
-    quantities = []
+    details = []
     for label, amount in (("Пассажиров, включая водителя", passengers), ("Чемоданов", bags)):
         if amount is not None:
-            quantities.append(f"{label}: {amount}")
+            details.append(f"{label}: {amount}")
         else:
             warnings.append(f"Проверьте количество по полной заявке. {label} — в письме не указано.")
+    transmission = _transmission_preference(fields.get("תיבת הילוכים", ""))
+    if transmission is None:
+        warnings.append("Проверьте коробку передач по полной заявке.")
+    else:
+        gearbox = {"automatic": "автоматическая", "manual": "механическая", "any": "любая"}
+        details.append(f"Коробка передач: {gearbox[transmission]}")
     name = fields.get("שם ושם משפחה", "")
     email = fields.get("דוא״ל", fields.get('דוא"ל', ""))
     if not email:
@@ -306,23 +364,11 @@ def _parse_compact_inquiry(lines, raw, city_names):
         })
     _read_route(sections, city_names, data, warnings, compact=True)
 
-    for extra in fields.get("תוספות", "").split("·"):
-        label = extra.strip()
-        seat = re.fullmatch(r"כיסאות / בוסטרים(?:\s*×\s*(\d+))?", label)
-        if seat:
-            data["extra_choices"].append("CHILD_SEAT")
-            data["child_seat_quantity"] = seat[1] or ""
-            if not seat[1]:
-                warnings.append("Уточните количество детских кресел.")
-        elif label in {"GPS", "שרשראות שלג"}:
-            data["extra_choices"].append("NAVIGATION" if label == "GPS" else "SNOW_CHAINS")
-        elif label == "שרשראות שלג — בקשה להמלצה":
-            warnings.append("Клиент просит рекомендацию по цепям для снега. Уточните у поставщика перед ответом.")
-        elif label.partition(" — ")[0] == "יציאה מחוץ לפולין":
-            data["cross_border_requested"] = True
-    data["internal_notes"] = "\n".join(quantities + warnings)
+    _read_compact_extras(fields, data, details, warnings)
+    data["internal_notes"] = "\n".join(details + warnings)
     requirements = {
-        "compact": True, "passengers": passengers, "bags": bags, "automatic": False, "manual": False,
+        "compact": True, "passengers": passengers, "bags": bags,
+        "automatic": transmission == "automatic", "manual": transmission == "manual",
         "categories": [name.strip() for name in fields.get("קבוצות רכב", "").split("·") if name.strip()],
     }
     return data, requirements, warnings
@@ -376,12 +422,10 @@ def _parse_inquiry(raw, city_names=None):
     passengers = fields.get("מספר נוסעים כולל הנהג", "")
     bags = fields.get("מספר מזוודות משוער", "")
     categories, category_codes, previous_categories = split_choices(re.findall(r"^\s*-\s*(.+)$", text, re.M))
-    transmission = fields.get("תיבת הילוכים", "").casefold()
-    automatic = 'אוטומט' in transmission or 'automatic' in transmission
-    manual = 'ידני' in transmission or 'manual' in transmission
+    transmission = _transmission_preference(fields.get("תיבת הילוכים", ""))
     requirements = {"passengers": int(passengers) if passengers.isdigit() else None,
                     "bags": int(bags) if bags.isdigit() else None,
-                    "automatic": automatic and not manual, "manual": manual and not automatic,
+                    "automatic": transmission == "automatic", "manual": transmission == "manual",
                     "categories": categories}
     if category_codes:
         requirements['category_codes'] = category_codes
