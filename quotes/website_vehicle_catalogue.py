@@ -64,7 +64,8 @@ MODEL_WORD_ALIASES = {'hyuindai': 'hyundai', 'tuscon': 'tucson', 'traill': 'trai
 
 def _words(value):
     plain = unicodedata.normalize('NFKD', value).encode('ascii', 'ignore').decode()
-    return ' '.join(MODEL_WORD_ALIASES.get(word, word) for word in re.findall(r'[a-z0-9]+', plain.lower()))
+    name = ' '.join(MODEL_WORD_ALIASES.get(word, word) for word in re.findall(r'[a-z0-9]+', plain.lower()))
+    return re.sub(r'^(?:toyota )?c ?hr\b', 'toyota c hr', name)
 
 
 def model_photo(name, body_type=''):
@@ -170,6 +171,9 @@ def catalogue(hebrew, wording):
             card['photo'] = category_example(card['code'], named=True)
         card['examples'] = card_model_examples(card.get('supplier_models', {}),
             wording['category_examples'].get(card['code'], []))
+        if card['code'] == 'small-suv' and len(card['examples']) < 3:
+            representative = category_example(card['code'], named=True)
+            card['examples'] = unique_models([*card['examples'], representative['name']])
         if not card['examples'] and card['photo'] and card['photo']['name']:
             card['examples'] = [card['photo']['name']]
     return list(regular.values()), list(hybrids.values()), list(special.values()), memberships

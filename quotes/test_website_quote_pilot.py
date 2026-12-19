@@ -19,7 +19,7 @@ from suppliers import test_recurring_prices as starting_data
 from suppliers.models import CityServiceRule, OfferCity, Supplier, SupplierExtra, SupplierExtraRate, VehicleGroup, VehicleModel, VehicleRate, WebsiteVehicleCategory, WebsiteVehicleGroup
 from .customer_booking import secret
 from .models import CustomerBookingLink, CustomerBookingSettings, Quote, QuoteOption, WebsiteQuoteSubmission
-from .website_vehicle_catalogue import card_model_examples, display_model
+from .website_vehicle_catalogue import card_model_examples, display_model, model_photo
 
 
 class WebsiteModelNamesTests(SimpleTestCase):
@@ -29,6 +29,12 @@ class WebsiteModelNamesTests(SimpleTestCase):
             2: [display_model('Hyundai i30'), 'Renault Megane'],
         }, [])
         self.assertEqual(examples, ['Hyundai i30', 'Toyota Corolla', 'Renault Megane'])
+
+    def test_toyota_chr_spellings_use_the_same_name_and_photo(self):
+        for spelling in ('Toyota C-HR', 'TOYOTA CHR', 'Toyota C‑HR', 'C HR'):
+            with self.subTest(spelling=spelling):
+                self.assertEqual(display_model(spelling), 'Toyota C-HR')
+                self.assertEqual(model_photo(spelling)['key'], 'chr')
 
 
 class WebsiteQuotePilotTests(TestCase):
@@ -69,6 +75,21 @@ class WebsiteQuotePilotTests(TestCase):
             extra=extra, amount_gross=amount, calculation_type='FIXED', valid_from=date(2026, 1, 1),
         )
         return extra
+
+    def test_small_suv_card_replaces_duplicate_chr_with_distinct_example(self):
+        self.membership.category = WebsiteVehicleCategory.objects.get(code='small-suv')
+        self.membership.save(update_fields=['category'])
+        self.group.models.update(brand='Toyota', model='C-HR')
+        VehicleModel.objects.create(vehicle_group=self.group, brand='Toyota', model='Yaris Cross', display_order=1)
+        VehicleModel.objects.create(vehicle_group=self.group, brand='TOYOTA', model='CHR', display_order=2)
+
+        for language in ('he', 'en'):
+            with self.subTest(language=language):
+                response = self.client.get(f'{self.url}?lang={language}')
+                cards = [card for section in response.context['category_sections'] for card in section['cards']]
+                small_suv = next(card for card in cards if card['code'] == 'small-suv')
+                self.assertEqual(small_suv['examples'], ['Toyota C-HR', 'Toyota Yaris Cross', 'Nissan Juke'])
+                self.assertEqual(small_suv['photo']['key'], 'chr')
 
     def test_requires_an_employee_login_and_is_not_cacheable(self):
         self.client.logout()
