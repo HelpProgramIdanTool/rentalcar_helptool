@@ -1,0 +1,7 @@
+<ul class="vip-benefits" role="list">
+  {% for benefit in benefits %}
+  <li>
+    <strong>{{ benefit.title }}</strong>{% if benefit.detail %}<span>{{ benefit.detail }}</span>{% endif %}
+  </li>
+  {% endfor %}
+</ul>

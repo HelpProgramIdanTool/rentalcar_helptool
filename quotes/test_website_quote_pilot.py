@@ -15,9 +15,9 @@ from django.utils.html import escape
 
 from bookings.models import Booking, SupplierEmailDelivery
 from customers.models import Customer
-from partners.models import PortalConfiguration
 from suppliers import test_recurring_prices as starting_data
-from suppliers.models import OfferCity, Supplier, SupplierExtra, SupplierExtraRate, VehicleGroup, VehicleModel, VehicleRate, WebsiteVehicleCategory, WebsiteVehicleGroup
+from suppliers.models import CityServiceRule, OfferCity, Supplier, SupplierExtra, SupplierExtraRate, VehicleGroup, VehicleModel, VehicleRate, WebsiteVehicleCategory, WebsiteVehicleGroup
+from .customer_booking import secret
 from .models import CustomerBookingLink, CustomerBookingSettings, Quote, QuoteOption, WebsiteQuoteSubmission
 from .website_vehicle_catalogue import card_model_examples, display_model
 
@@ -275,6 +275,48 @@ class WebsiteQuotePilotTests(TestCase):
         self.assertIn('/customer-booking/', message.alternatives[0].content)
         self.assertIn('1075.00 PLN', message.body)
 
+    def test_comparison_explains_both_actions_before_the_options(self):
+        for language in ('he', 'en'):
+            with self.subTest(language=language):
+                response = self.client.post(f'{self.url}?lang={language}', self.data)
+                copy = response.context['copy']
+                self.assertContains(response, copy['offers_next_email'])
+                self.assertContains(response, copy['offers_next_booking'])
+                self.assertLess(response.content.index(b'class="offers-next"'),
+                                response.content.index(b'class="result-grid"'))
+
+    def test_advance_payment_follows_pickup_and_is_kept_with_the_emailed_offer(self):
+        self.configure_booking()
+        foreign = OfferCity.objects.create(name='Test Pickup', label='Test Pickup',
+                                          country='Czechia', cross_border_required=True)
+        CityServiceRule.objects.create(city=foreign, supplier=self.supplier)
+        form_page = self.client.get(f'{self.url}?lang=en')
+        self.assertIn(foreign.name, form_page.context['form'].prepaid_pickup_cities)
+        self.assertNotIn('Kraków', form_page.context['form'].prepaid_pickup_cities)
+        for route in ({}, {'return_city': foreign.name}):
+            domestic = self.client.post(f'{self.url}?lang=en', {**self.data, **route})
+            self.assertTrue(domestic.context['results'])
+            self.assertNotContains(domestic, domestic.context['copy']['prepayment_text'])
+        foreign_pickup = self.client.post(f'{self.url}?lang=en', {**self.data, 'pickup_city': foreign.name})
+        notice = foreign_pickup.context['copy']['prepayment_text']
+        self.assertContains(foreign_pickup, notice)
+        choice = {'selection': foreign_pickup.context['selection_token'], 'selected_options': [str(self.group.pk)]}
+        booking = self.client.post(f'{self.url}?lang=en', {**choice, 'action': 'choose'})
+        self.assertContains(booking, notice)
+        self.assertFalse(WebsiteQuoteSubmission.objects.exists())
+        email = self.client.post(f'{self.url}?lang=en', {
+            **choice, 'action': 'offer', 'customer_name': 'Test Renter', 'customer_email': 'renter@example.com',
+        })
+        self.assertEqual(email.status_code, 302)
+        saved = WebsiteQuoteSubmission.objects.get().quote.options.get()
+        self.assertEqual(saved.calculation_snapshot['prepayment_notice'], {'English': notice})
+        message, = mail.outbox
+        self.assertIn(notice, message.body)
+        self.assertIn(escape(notice), message.alternatives[0].content)
+        link = CustomerBookingLink.objects.get(quote=saved.quote, revoked=False)
+        booking_url = reverse('quotes:customer_booking', args=[secret(link), saved.pk])
+        self.assertContains(self.client.get(booking_url), notice)
+
     def test_uncertain_email_delivery_is_not_sent_a_second_time(self):
         self.configure_booking()
         form = self.selection()
@@ -318,7 +360,7 @@ class WebsiteQuotePilotTests(TestCase):
         response = self.client.post(f'{self.url}?lang=en', {**choose, 'action': 'results'})
         self.assertContains(response, '19-04-2027 08:00')
         self.assertContains(response, 'Back to trip details and vehicle groups')
-        self.assertContains(response, 'To receive a quote by email')
+        self.assertContains(response, response.context['copy']['offers_next_email'])
         self.assertNotContains(response, 'Price breakdown')
         edited = self.client.post(self.url, {'selection': response.context['selection_token'], 'action': 'edit'})
         self.assertContains(edited, 'value="19-04-2027"')
@@ -431,22 +473,23 @@ class WebsiteQuotePilotTests(TestCase):
         self.assertEqual(self.client.post(self.url, self.data).context['results'], [])
 
     def test_child_seat_guide_uses_the_selected_company_and_is_staff_only(self):
+        self.configure_booking()
         self.add_extra('CHILD_SEAT', 15)
-        config = PortalConfiguration.objects.first()
-        config.content['child_seat_guides'][self.supplier.supplier_code] = [
-            'Test Repeat', 'private:test-seat.pdf', 'child-seats.pdf',
-        ]
-        config.save(update_fields=['content'])
+        self.supplier.supplier_name = 'CarFree'
+        self.supplier.save(update_fields=['supplier_name'])
         pdf = b'%PDF-1.4\n'
         with TemporaryDirectory() as temp_dir, self.settings(MEDIA_ROOT=temp_dir):
             folder = Path(temp_dir, 'customer-guides')
             folder.mkdir()
-            (folder / 'test-seat.pdf').write_bytes(pdf)
+            (folder / 'Car_Free_Child_Seat.pdf').write_bytes(pdf)
             guide_url = reverse('quotes:website_quote_pilot_seat_guide', args=[self.supplier.supplier_code])
             self.assertNotContains(self.client.post(self.url, self.data), guide_url)
             response = self.client.post(self.url, {**self.data, 'child_seat_quantity': 1})
             self.assertContains(response, guide_url)
             self.assertContains(response, '1090.00 PLN')
+            checkout = self.client.post(self.url, {'action': 'choose',
+                'selection': response.context['selection_token'], 'selected_options': [str(self.group.pk)]})
+            self.assertContains(checkout, guide_url)
             guide = self.client.get(guide_url)
             self.assertEqual(guide.headers['Content-Type'], 'application/pdf')
             self.assertEqual(b''.join(guide.streaming_content), pdf)

@@ -211,6 +211,50 @@ class EmailEditorTests(TestCase):
             self.assertEqual(response.status_code,302)
             self.assertEqual((Path(folder)/'customer-guides/MM_Cars_Rental_Rules_Child_Seat.pdf').read_bytes(),pdf.getvalue())
 
+    def test_car_free_guide_attaches_only_after_upload_to_offers_with_seats(self):
+        from io import BytesIO
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from pypdf import PdfWriter
+
+        car_free = self.add_option('TEST-CAR-FREE')
+        car_free.supplier.supplier_name = 'Car Free'
+        car_free.supplier.save(update_fields=['supplier_name'])
+        self.quote.extra_requests = {'CHILD_SEAT': 1}
+        self.quote.save(update_fields=['extra_requests'])
+        upload_url = reverse('quotes:quote_guide', args=[self.quote.quote_number, 'TEST-CAR-FREE'])
+        send_url = reverse('quotes:send_quote', args=[self.quote.quote_number])
+        filename = 'Car-Free-child-seats.pdf'
+
+        self.assertEqual(self.client.post(upload_url).status_code, 403)
+        self.user.is_staff = True
+        self.user.save(update_fields=['is_staff'])
+        self.assertContains(self.client.get(self.url), upload_url)
+        self.assertEqual(self.client.get(upload_url).status_code, 404)
+        self.client.post(send_url)
+        self.assertEqual([attachment.filename for attachment in mail.outbox[-1].attachments],
+                         ['Kaizen-child-seats.pdf'])
+
+        pdf = BytesIO()
+        writer = PdfWriter()
+        writer.add_blank_page(width=100, height=100)
+        writer.write(pdf)
+        upload = SimpleUploadedFile('guide.pdf', pdf.getvalue(), content_type='application/pdf')
+        self.assertRedirects(self.client.post(upload_url, {'guide': upload}), self.url)
+        download = self.client.get(upload_url)
+        self.assertEqual(b''.join(download.streaming_content), pdf.getvalue())
+
+        self.client.post(send_url)
+        attachments = {attachment.filename: attachment for attachment in mail.outbox[-1].attachments}
+        self.assertEqual(set(attachments), {'Kaizen-child-seats.pdf', filename})
+        self.assertEqual(attachments[filename].mimetype, 'application/pdf')
+        self.assertEqual(attachments[filename].content, pdf.getvalue())
+
+        car_free.is_included = False
+        car_free.save(update_fields=['is_included'])
+        self.assertNotIn(filename, [guide['filename'] for guide in seat_guides(self.quote)])
+        self.quote.extra_requests = {}
+        self.assertEqual(seat_guides(self.quote), [])
+
     def test_email_attachments_and_sent_history_survive_draft_edits(self):
         self.quote.extra_requests = {"CHILD_SEAT": 1}
         self.quote.save()

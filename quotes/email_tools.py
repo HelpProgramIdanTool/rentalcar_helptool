@@ -60,7 +60,7 @@ def ensure_required_blocks(quote):
             block.save()
 
 
-def seat_guides(quote):
+def seat_guides(quote, *, include_pending=False):
     try:
         seats = int(quote.extra_requests.get("CHILD_SEAT", 0))
     except (ValueError, TypeError):
@@ -70,20 +70,27 @@ def seat_guides(quote):
     suppliers = quote.options.filter(is_included=True).order_by('supplier__supplier_code').values_list(
         'supplier__supplier_code', 'supplier__supplier_name',
     )
-    return seat_guides_for_suppliers(suppliers)
+    return seat_guides_for_suppliers(suppliers, include_pending=include_pending)
 
 
-def seat_guides_for_suppliers(suppliers):
+def seat_guides_for_suppliers(suppliers, *, include_pending=False):
     from partners.models import PortalConfiguration
     config = PortalConfiguration.objects.first()
-    guides = (config.content or {}).get('child_seat_guides', {}) if config else {}
+    content = (config.content or {}) if config else {}
+    guides = content.get('child_seat_guides', {})
     by_name = {''.join(key.casefold().split()): value for key, value in guides.items()}
+    uploadable = content.get('child_seat_guides_when_uploaded', {})
+    uploadable_by_name = {''.join(key.casefold().split()): value for key, value in uploadable.items()}
     result, seen = [], set()
     for code, name in suppliers:
         if code in seen:
             continue
         seen.add(code)
-        guide = guides.get(code) or by_name.get(''.join(name.casefold().split()))
+        name_key = ''.join(name.casefold().split())
+        guide = guides.get(code) or by_name.get(name_key)
+        attach_when_uploaded = not guide
+        if attach_when_uploaded:
+            guide = uploadable.get(code) or uploadable_by_name.get(name_key)
         if not guide:
             continue
         label, source, filename = guide
@@ -92,8 +99,11 @@ def seat_guides_for_suppliers(suppliers):
         if Path(source).name != source or Path(filename).name != filename:
             raise ValueError('Child-seat guide configuration must contain filenames only.')
         root = Path(settings.MEDIA_ROOT) if private else Path(settings.BASE_DIR) / 'assets'
-        result.append(dict(code=code, supplier=label, filename=filename, private=private,
-            path=root / 'customer-guides' / source))
+        path = root / 'customer-guides' / source
+        pending = attach_when_uploaded and not path.is_file()
+        if not pending or include_pending:
+            result.append(dict(code=code, supplier=label, filename=filename, private=private,
+                path=path, pending=pending))
     return result
 
 

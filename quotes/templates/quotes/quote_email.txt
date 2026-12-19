@@ -28,9 +28,10 @@
 {% endif %}
 {% for badge in option.supplier_badges %}{{ badge }}
 {% endfor %}{{ option.vehicle_models_snapshot }}
-{% if option.supplier_conditions %}{{ option.supplier_conditions }}{% if option.prepayment_notice %}
+{% if option.supplier_conditions %}{{ option.supplier_conditions }}
+{% endif %}{% if option.prepayment_notice %}
 {{ option.prepayment_notice }}
-{% endif %}{% endif %}
+{% endif %}
 {% if option.airport_service_message %}{{ option.airport_service_message }}
 {% endif %}
 {% if option.calculation_snapshot.body_type_label or option.calculation_snapshot.transmission_label %}{{ option.calculation_snapshot.body_type_label }}{% if option.calculation_snapshot.body_type_label and option.calculation_snapshot.transmission_label %} · {% endif %}{{ option.calculation_snapshot.transmission_label }}

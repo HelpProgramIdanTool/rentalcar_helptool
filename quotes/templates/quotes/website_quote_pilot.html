@@ -41,9 +41,11 @@
       <section class="vip" aria-labelledby="vip-title">
         <h2 id="vip-title">{{ copy.vip_title }}</h2>
         <p>{{ copy.vip_description }}</p>
-        <ul>
-          {% for benefit in copy.vip_benefits %}<li>{{ benefit }}</li>{% endfor %}
-        </ul>
+        {% include 'quotes/website_quote_vip_benefits.html' with benefits=copy.vip_benefits only %}
+        <div class="vip-policies">
+          <div><h3>{{ copy.vip_payment_title }}</h3><p>{{ copy.vip_payment_text }}</p></div>
+          <div><h3>{{ copy.vip_cancel_title }}</h3><p>{{ copy.vip_cancel_text }}</p></div>
+        </div>
       </section>
     </div>
 
@@ -63,6 +65,10 @@
             </div>
           </fieldset>
           {% endfor %}
+        </div>
+        {{ form.prepaid_pickup_cities|json_script:"prepaid-pickup-cities" }}
+        <div class="pickup-payment" data-pickup-payment aria-live="polite"{% if form.pickup_city.value not in form.prepaid_pickup_cities %} hidden{% endif %}>
+          {% include 'quotes/website_quote_prepayment.html' with heading=copy.prepayment_title notice_text=copy.prepayment_text only %}
         </div>
       </section>
 
@@ -198,10 +204,7 @@
                 {% endif %}
               </details>
               {% if option.seat_guide %}
-              <div class="guide-link">
-                <a href="{% url 'quotes:website_quote_pilot_seat_guide' option.seat_guide.code %}">{{ copy.seat_guide }}</a>
-                <p>{{ copy.seat_guide_pick }}</p>
-              </div>
+              {% include 'quotes/website_quote_seat_guide.html' with guide=option.seat_guide copy=copy only %}
               {% endif %}
             </article>
             {% endfor %}

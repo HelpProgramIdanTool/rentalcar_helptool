@@ -21,9 +21,10 @@ from django.views.decorators.http import require_GET, require_http_methods
 from config.driver_eligibility import assess_supplier_drivers, conditional_driver_details
 from config.driver_fees import YOUNG_DRIVER_CODES
 from customers.models import Customer
-from suppliers.models import OfferCity, Supplier, VehicleGroup
+from suppliers.models import OfferCity, RentalCountry, Supplier, VehicleGroup
 from .airport_pickup import airport_service_messages
 from .company_comparison import offer_company_comparison
+from .country_rules import country_code, location_country, location_country_name, route_flags
 from .customer_booking import DetailsForm, config as booking_settings
 from .email_tools import seat_guides_for_suppliers
 from .forms import FirstInquiryForm
@@ -97,7 +98,13 @@ class WebsiteQuotePilotForm(forms.Form):
                 else:
                     data['categories'] = updated
         super().__init__(data, **kwargs)
-        cities = city_choices(FirstInquiryForm.CITY_CHOICES, list(OfferCity.objects.all()))
+        configured_cities = list(OfferCity.objects.all())
+        countries = list(RentalCountry.objects.all())
+        self.prepaid_pickup_cities = [
+            city.name for city in configured_cities if city.is_active
+            and route_flags('PL', country_code(city.country, countries=countries) or city.country, '')['prepayment']
+        ]
+        cities = city_choices(FirstInquiryForm.CITY_CHOICES, configured_cities)
         cities = [('', wording['choose_city'])] + [
             (value, english_city_name(value)) for value, _ in cities if value and value != 'OTHER'
         ]
@@ -305,7 +312,9 @@ def trip_details(trip, data, wording):
         label = wording['return_address_service'] if side == 'return' and service == 'ADDRESS' else wording['services'][service]
         stops.append({'label': wording[side], 'city': english_city_name(data[f'{side}_city']),
                       'datetime': getattr(trip, f'{side}_datetime'), 'service': label})
-    return {'stops': stops, 'requested': requested, 'excluded': excluded}
+    pickup_country = location_country(trip.pickup_city) or location_country_name(trip.pickup_city)
+    prepayment = wording['prepayment_text'] if route_flags('PL', pickup_country, '')['prepayment'] else ''
+    return {'stops': stops, 'requested': requested, 'excluded': excluded, 'prepayment': prepayment}
 
 
 @never_cache
@@ -369,9 +378,14 @@ def website_quote_pilot(request):
     booking_choice = None
     booking_form = None
     booking_labels = {}
+    details = None
     if results:
         token = token_source['selection'] if feedback else selection_token(request.user, lang, form.cleaned_data, results)
         comparison = describe_companies(trip, results)
+        details = trip_details(trip, form.cleaned_data, wording)
+        if details['prepayment']:
+            for option in results:
+                option['prepayment_notice'] = {trip.language: details['prepayment']}
     if feedback and results and selection.is_valid():
         ids = set(selection.cleaned_data['selected_options'])
         chosen = [option for option in results if str(option['group'].pk) in ids]
@@ -436,7 +450,6 @@ def website_quote_pilot(request):
         {'title': wording['premium_title'], 'cards': [card for card in regular if card['code'] in PREMIUM_TYPES]},
         {'title': wording['special_title'], 'cards': special, 'style': 'specials'},
     ]
-    details = trip_details(trip, form.cleaned_data, wording) if results else None
     special_mailto = ''
     if owner_email and manual_selected:
         data = form.cleaned_data

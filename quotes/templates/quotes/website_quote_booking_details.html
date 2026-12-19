@@ -22,13 +22,13 @@
         <div><dt>{{ copy.deposit }}</dt><dd>{% if booking_choice.deposit_amount is not None %}<bdi>{{ booking_choice.deposit_amount|floatformat:"2u" }} {{ booking_choice.deposit_currency }}</bdi>{% else %}{{ copy.deposit_pending }}{% endif %}</dd></div>
       </dl>
     </section>
+    {% if trip_summary.prepayment %}
+    {% include 'quotes/website_quote_prepayment.html' with heading=copy.prepayment_title notice_text=trip_summary.prepayment only %}
+    {% endif %}
 
     <p class="field-hint">{{ labels.required_fields_hint }}</p>
     {% if booking_choice.seat_guide %}
-    <div class="booking-seat-guide">
-      <a href="{% url 'quotes:website_quote_pilot_seat_guide' booking_choice.seat_guide.code %}" target="_blank" rel="noopener">{{ copy.seat_guide }}</a>
-      <p>{{ copy.seat_guide_pick }}</p>
-    </div>
+    {% include 'quotes/website_quote_seat_guide.html' with guide=booking_choice.seat_guide copy=copy only %}
     {% endif %}
     {{ form.non_field_errors }}
     <div class="booking-fields">

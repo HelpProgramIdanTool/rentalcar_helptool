@@ -6,6 +6,13 @@ function calendarDate(value) {
 }
 
 if (rentalForm) {
+  const pickupCity = rentalForm.elements.pickup_city;
+  const pickupPayment = rentalForm.querySelector('[data-pickup-payment]');
+  const prepaidCities = new Set(JSON.parse(document.getElementById('prepaid-pickup-cities').textContent));
+  const syncPayment = () => { pickupPayment.hidden = !prepaidCities.has(pickupCity.value); };
+  pickupCity.addEventListener('change', syncPayment);
+  syncPayment();
+
   const returnCalendar = rentalForm.querySelector('[data-rental-calendar="return_date"]');
   const today = returnCalendar.min;
   for (const calendar of rentalForm.querySelectorAll('[data-rental-calendar]')) {

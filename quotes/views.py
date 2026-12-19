@@ -461,10 +461,12 @@ def email_editor(request, quote_number):
                 return redirect("quotes:quote_preview", quote_number=quote.quote_number)
             messages.success(request, "Черновик письма сохранён.")
             return redirect("quotes:email_editor", quote_number=quote.quote_number)
-    guides = seat_guides(quote)
+    configured_guides = seat_guides(quote, include_pending=True)
+    guides = [guide for guide in configured_guides if not guide['pending']]
     return render(request, "quotes/email_editor.html", {
         "quote": quote, "subject_form": subject_form, "blocks": blocks, "options": options,
         "guides": guides, "child_seat_text": child_seat_text(quote, guides),
+        "guide_uploads": [guide for guide in configured_guides if guide['private']],
         "deliveries": quote.email_deliveries.defer("html", "attachments"), "active_menu": "quotes",
     })
 
@@ -472,7 +474,7 @@ def email_editor(request, quote_number):
 @login_required
 def quote_guide(request, quote_number, code):
     quote = get_object_or_404(Quote, quote_number=quote_number)
-    for guide in seat_guides(quote):
+    for guide in seat_guides(quote, include_pending=request.method == 'POST'):
         if guide['code'] == code and request.method == 'POST':
             from bookings.statistics import can_view_statistics
             from django.core.exceptions import PermissionDenied

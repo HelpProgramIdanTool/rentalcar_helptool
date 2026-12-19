@@ -15,6 +15,9 @@ input[type=checkbox]{width:24px;height:24px;vertical-align:middle}button,.help{d
 .field-hint{color:#40576a;font-size:1rem;margin:6px 0 16px}.price-details{margin-block:16px;padding:12px;background:#f4f7fa;border-radius:8px}.price-details p{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.price-details bdi{white-space:nowrap}label{overflow-wrap:anywhere}
 .website-booking{max-width:1180px;overflow-wrap:anywhere}.back-to-website-offers{display:inline-flex;gap:.45rem;align-items:center;min-height:44px;font-weight:bold}.booking-actions{display:flex;flex-wrap:wrap;gap:8px 12px}.booking-actions button{margin:0}.website-inclusions{margin-block:12px}.website-inclusions summary{font-weight:bold;cursor:pointer}
 .booking-language{color:#075443;text-decoration:underline;text-underline-offset:.18em}
+.website-inclusions .vip-benefits span{display:block;color:#40576a}
+.payment-notice{margin-block:12px;padding:12px 16px;border-inline-start:4px solid #b68329;border-radius:8px;background:#fff7e2;color:#633b12}
+.payment-notice p{margin-block:4px 0}
 @media(min-width:761px){.website-booking{padding-inline:28px}}
 </style></head>
 <body><main{% if website %} class="website-booking"{% endif %}>
@@ -44,9 +47,10 @@ input[type=checkbox]{width:24px;height:24px;vertical-align:middle}button,.help{d
 <p><strong>{{ website.copy.trip_duration }}</strong> · {{ quote.rental_days }} {% if quote.rental_days == 1 %}{{ website.copy.day_unit }}{% else %}{{ website.copy.days_unit }}{% endif %}</p>
 <details class="website-inclusions">
   <summary>{{ website.copy.included }}</summary>
-  <ul>{% for benefit in website.copy.vip_benefits %}<li>{{ benefit }}</li>{% endfor %}
-    {% for row in price_rows %}{% if not forloop.first %}<li>{{ row.label }}</li>{% endif %}{% endfor %}
-  </ul>
+  {% include 'quotes/website_quote_vip_benefits.html' with benefits=website.copy.vip_benefits only %}
+  {% if price_rows|length > 1 %}
+  <ul>{% for row in price_rows|slice:"1:" %}<li>{{ row.label }}</li>{% endfor %}</ul>
+  {% endif %}
 </details>
 {% else %}
 <p>{{ labels.pickup }}: <bdi dir="ltr">{{ quote.pickup_datetime|date:'d.m.Y H:i' }}</bdi> · {{ quote.pickup_city }} · <strong>{{ pickup_service_label }}</strong> {{ pickup_address_display }}</p>
@@ -55,6 +59,9 @@ input[type=checkbox]{width:24px;height:24px;vertical-align:middle}button,.help{d
 {% endif %}
 <p><strong>{{ labels.total }}: <bdi>{{ option.total_price_gross }} {{ option.currency }}</bdi></strong></p>
 <p>{{ labels.deposit }}: <bdi>{{ option.deposit_amount }} {{ option.deposit_currency }}</bdi></p>
+{% if website.overview.prepayment %}
+{% include 'quotes/website_quote_prepayment.html' with heading=website.copy.prepayment_title notice_text=website.overview.prepayment only %}
+{% endif %}
 <p>{% if quote.cross_border_requested %}{{ labels.cross_border_as_quoted }}{% else %}{{ labels.cross_border_not_requested }}{% endif %}</p>
 {% if option.customer_comment %}<p>{{ option.customer_comment|linebreaksbr }}</p>{% endif %}
 </section>
