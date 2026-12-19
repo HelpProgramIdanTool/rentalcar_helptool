@@ -30,6 +30,14 @@
 .fleet-proace-city-van, .fleet-corolla-estate { --tile-x: 50%; }
 .fleet-transit, .fleet-lexus-nx { --tile-x: 100%; }
 .fleet-juke, .fleet-corolla-estate, .fleet-lexus-nx { --tile-y: 100%; }
+.fleet-proace {
+  inset: 0;
+  block-size: 100%;
+  transform: none;
+  background: url('rental-minibus.webp') center / cover no-repeat;
+}
+.fleet-xc40, .fleet-q7 { background-image: url('rental-premium-suvs.webp'); background-size: 200% 100%; }
+.fleet-q7 { --tile-x: 100%; }
 .website-offer-image {
   max-inline-size: 22rem;
   padding: .65rem;

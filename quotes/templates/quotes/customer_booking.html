@@ -13,8 +13,12 @@ input[type=checkbox]{width:24px;height:24px;vertical-align:middle}button,.help{d
 .driver-card{border:1px solid #d5e0e9;border-radius:8px;margin:20px 0;padding:16px;min-width:0}.checkbox-row{display:flex;align-items:flex-start;gap:12px;font-weight:normal}.checkbox-row input{flex:0 0 24px;margin-top:4px}[hidden]{display:none!important}
 .errorlist,.notice{color:#8a1f1f;background:#fff2f2;padding:16px;border-radius:6px}a{color:#08667a;overflow-wrap:anywhere}button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #087c85;outline-offset:3px}bdi{unicode-bidi:isolate}p{overflow-wrap:anywhere}
 .field-hint{color:#40576a;font-size:1rem;margin:6px 0 16px}.price-details{margin-block:16px;padding:12px;background:#f4f7fa;border-radius:8px}.price-details p{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.price-details bdi{white-space:nowrap}label{overflow-wrap:anywhere}
+.website-booking{max-width:1180px;overflow-wrap:anywhere}.back-to-website-offers{display:inline-flex;gap:.45rem;align-items:center;min-height:44px;font-weight:bold}.booking-actions{display:flex;flex-wrap:wrap;gap:8px 12px}.booking-actions button{margin:0}.website-inclusions{margin-block:12px}.website-inclusions summary{font-weight:bold;cursor:pointer}
+@media(min-width:761px){.website-booking{padding-inline:28px}}
 </style></head>
-<body><main><h1>{{ labels.title }}</h1><p><bdi>{{ quote.quote_number }}</bdi></p>
+<body><main{% if website %} class="website-booking"{% endif %}>
+{% if website.back_url %}<a class="back-to-website-offers" href="{{ website.back_url }}"><span aria-hidden="true">{% if rtl %}&#8594;{% else %}&#8592;{% endif %}</span>{{ website.copy.back_to_options }}</a>{% endif %}
+<h1>{{ labels.title }}</h1><p><bdi>{{ quote.quote_number }}</bdi></p>
 {% if contact_mode %}
 <section class="card" id="manual-contact"><h2>{{ labels.manual }}</h2>
 {% if status == 'manual_saved' %}<p>{{ labels.manual_saved }}</p>{% endif %}
@@ -32,11 +36,22 @@ input[type=checkbox]{width:24px;height:24px;vertical-align:middle}button,.help{d
 {% elif status == 'sent' or status == 'pending' %}
 <section class="card"><p>{% if status == 'sent' %}{{ labels.sent }}{% else %}{{ labels.pending }}{% endif %}</p>{% if booking %}<p><bdi>{{ booking.booking_number }}</bdi></p>{% endif %}</section>
 {% else %}
-<section class="card"><h2>{{ option.supplier_name_snapshot }} · {{ option.customer_vehicle_name }}</h2>
+<section class="card"><h2><bdi>{{ option.supplier_name_snapshot }}</bdi> · {% if website %}{{ website.title }}{% else %}{{ option.customer_vehicle_name }}{% endif %}</h2>
 <p>{{ option.vehicle_models_snapshot }}</p>
+{% if website %}
+{% for stop in website.overview.stops %}<p><strong>{{ stop.label }}</strong> · <bdi dir="ltr">{{ stop.city }}</bdi> · {{ stop.service }} · <bdi dir="ltr">{{ stop.datetime|date:'d-m-Y H:i' }}</bdi>{% if forloop.first %} {{ pickup_address_display }}{% else %} {{ return_address_display }}{% endif %}</p>{% endfor %}
+<p><strong>{{ website.copy.trip_duration }}</strong> · {{ quote.rental_days }} {% if quote.rental_days == 1 %}{{ website.copy.day_unit }}{% else %}{{ website.copy.days_unit }}{% endif %}</p>
+<details class="website-inclusions">
+  <summary>{{ website.copy.included }}</summary>
+  <ul>{% for benefit in website.copy.vip_benefits %}<li>{{ benefit }}</li>{% endfor %}
+    {% for row in price_rows %}{% if not forloop.first %}<li>{{ row.label }}</li>{% endif %}{% endfor %}
+  </ul>
+</details>
+{% else %}
 <p>{{ labels.pickup }}: <bdi dir="ltr">{{ quote.pickup_datetime|date:'d.m.Y H:i' }}</bdi> · {{ quote.pickup_city }} · <strong>{{ pickup_service_label }}</strong> {{ pickup_address_display }}</p>
 <p>{{ labels.return }}: <bdi dir="ltr">{{ quote.return_datetime|date:'d.m.Y H:i' }}</bdi> · {{ quote.return_city }} · <strong>{{ return_service_label }}</strong> {{ return_address_display }}</p>
 <div class="price-details"><h2>{{ labels.price_breakdown }}</h2>{% for row in price_rows %}<p><span>{{ row.label }}</span><bdi dir="ltr">{{ row.amount }} {{ option.currency }}</bdi></p>{% empty %}<p>{{ labels.price_breakdown_unavailable }}</p>{% endfor %}</div>
+{% endif %}
 <p><strong>{{ labels.total }}: <bdi>{{ option.total_price_gross }} {{ option.currency }}</bdi></strong></p>
 <p>{{ labels.deposit }}: <bdi>{{ option.deposit_amount }} {{ option.deposit_currency }}</bdi></p>
 <p>{% if quote.cross_border_requested %}{{ labels.cross_border_as_quoted }}{% else %}{{ labels.cross_border_not_requested }}{% endif %}</p>
@@ -53,8 +68,10 @@ input[type=checkbox]{width:24px;height:24px;vertical-align:middle}button,.help{d
 {% include 'quotes/customer_booking_fields.html' %}
 <label class="checkbox-row">{{ form.consent }}<span>{{ form.consent.label }}</span></label>{{ form.consent.errors }}
 {{ form.review_message.label_tag }}{{ form.review_message.errors }}{{ form.review_message }}
-<button type="submit">{{ labels.send }}</button>
-<button type="submit" class="secondary" name="action" value="review" formnovalidate>{{ labels.owner_review_button }}</button>
+<div{% if website %} class="booking-actions"{% endif %}>
+<button type="submit">{{ website.copy.send_supplier|default:labels.send }}</button>
+<button type="submit" class="secondary" name="action" value="review" formnovalidate>{{ website.copy.send_review|default:labels.owner_review_button }}</button>
+</div>
 </form>{% endif %}{% endif %}
 {% if status == 'blocked' %}<form method="post" class="card">{% csrf_token %}{{ form.review_message.label_tag }}{{ form.review_message }}<button type="submit" name="action" value="review" formnovalidate>{{ labels.owner_review_button }}</button><p><a href="{{ manual }}">{{ labels.manual }}</a></p></form>{% endif %}
 {% endif %}

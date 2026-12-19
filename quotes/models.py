@@ -171,6 +171,7 @@ class WebsiteQuoteSubmission(models.Model):
 
     id = models.UUIDField(primary_key=True, editable=False)
     quote = models.OneToOneField(Quote, on_delete=models.CASCADE, null=True, blank=True)
+    email_state = models.CharField(max_length=10, blank=True)
 
 
 class QuoteTemplate(models.Model):

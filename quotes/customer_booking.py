@@ -58,7 +58,7 @@ def prepare_offer(quote, options, *, presentation=None):
             or base.username or base.password or base.path not in ('', '/')):
         return None
     with transaction.atomic():
-        Quote.objects.select_for_update().get(pk=quote.pk)
+        quote = Quote.objects.select_for_update().get(pk=quote.pk)
         link = CustomerBookingLink.objects.filter(quote=quote).order_by('-created_at').first()
         if link and (link.revoked or link.booking_id):
             return None
@@ -552,6 +552,7 @@ def customer_booking(request, token, option_id):
         status = 'invalid'
     mailto = 'mailto:' + cfg.owner_email + '?' + urlencode({'subject': quote.quote_number})
     manual = request.path + '?mode=email#manual-contact'
+    website = website_booking_display(request, option)
     response = render(request, 'quotes/customer_booking.html', {'labels': labels, 'form': form,
         'quote': quote, 'option': option, 'status': status, 'manual': manual,
         'blocked_reason': blocked_reason, 'price_rows': saved_price_rows(option, labels, presentation=presentation_for(quote.language)),
@@ -561,11 +562,32 @@ def customer_booking(request, token, option_id):
         'return_service_label': labels.get('locations', {}).get(quote.return_service, quote.return_service),
         'pickup_address_display': display_handover_address(quote.pickup_address, labels),
         'return_address_display': display_handover_address(quote.return_address, labels),
+        'website': website,
         'rtl': quote.language == 'Hebrew', 'booking': link.booking if link.booking_id else None})
     response['X-Robots-Tag'] = 'noindex, nofollow, noarchive'
     response['Referrer-Policy'] = 'same-origin'
     response['Content-Security-Policy'] = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
     return response
+
+
+def website_booking_display(request, option):
+    presentation = option.calculation_snapshot.get('website_presentation')
+    if not presentation:
+        return None
+    from .website_quote_checkout import RETURN_SESSION_KEY
+    from .website_quote_pilot import pilot_copy, trip_details
+
+    quote = option.quote
+    lang = 'he' if quote.language == 'Hebrew' else 'en'
+    wording = pilot_copy()[lang]
+    data = {field: getattr(quote, field) for field in ('pickup_city', 'return_city', 'pickup_service', 'return_service')}
+    if quote.pickup_service not in wording['services'] or quote.return_service not in wording['services']:
+        return None
+    overview = trip_details(quote, data, wording)
+    back_url = ''
+    if request.user.is_staff and str(quote.pk) in request.session.get(RETURN_SESSION_KEY, {}):
+        back_url = f'{reverse("quotes:website_quote_pilot")}?resume={quote.pk}#results'
+    return {'copy': wording, 'title': presentation['title'], 'overview': overview, 'back_url': back_url}
 
 
 def display_handover_address(value, labels):

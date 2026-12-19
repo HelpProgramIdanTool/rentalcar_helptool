@@ -2,6 +2,7 @@ import json
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
+from smtplib import SMTPException
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from urllib.parse import urlsplit
@@ -16,7 +17,7 @@ from bookings.models import Booking
 from customers.models import Customer
 from partners.models import PortalConfiguration
 from suppliers import test_recurring_prices as starting_data
-from suppliers.models import Supplier, SupplierExtra, SupplierExtraRate, VehicleGroup, VehicleModel, VehicleRate, WebsiteVehicleCategory, WebsiteVehicleGroup
+from suppliers.models import OfferCity, Supplier, SupplierExtra, SupplierExtraRate, VehicleGroup, VehicleModel, VehicleRate, WebsiteVehicleCategory, WebsiteVehicleGroup
 from .models import CustomerBookingSettings, Quote, QuoteOption, WebsiteQuoteSubmission
 
 
@@ -95,11 +96,11 @@ class WebsiteQuotePilotTests(TestCase):
         response = self.client.get(f'{self.url}?lang=he&example=krakow')
         self.assertContains(response, '<html lang="he" dir="rtl">')
         self.assertContains(response, 'TEST רכב בינוני')
-        self.assertContains(response, 'value="2027-04-19"')
-        for photo in ('yaris', 'corolla', 'octavia-estate', 'qashqai', 'xc60', 'proace', 'd-max', 'transit'):
+        self.assertContains(response, 'value="19-04-2027"')
+        for photo in ('yaris', 'corolla', 'octavia-estate', 'qashqai', 'xc40', 'xc60', 'q7', 'lexus-nx', 'proace', 'd-max', 'transit'):
             self.assertContains(response, f'fleet-{photo}')
         self.assertContains(response, 'תמונה להמחשה')
-        self.assertContains(response, 'בלי אותיות קטנות')
+        self.assertContains(response, 'בלי תוספות נסתרות')
         self.assertContains(response, 'value="special-m-passenger"')
         self.assertContains(response, 'value="special-n-cargo"')
         self.assertContains(response, 'data-stepper', count=4)
@@ -113,6 +114,41 @@ class WebsiteQuotePilotTests(TestCase):
                 before_choices, _ = html.split('<label class="category-card">', 1)
                 for key in ('vehicles_intro', 'vehicle_images_notice', 'vehicle_models_notice', 'vehicle_group_notice'):
                     self.assertIn(escape(response.context['copy'][key]), before_choices)
+
+    def test_calendar_and_half_hour_choices_keep_the_existing_city_keys(self):
+        OfferCity.objects.update_or_create(name='Warszawa', defaults={'label': 'Варшава', 'country': 'Poland'})
+        for language in ('he', 'en'):
+            with self.subTest(language=language):
+                response = self.client.get(f'{self.url}?lang={language}&example=krakow')
+                form = response.context['form']
+                self.assertEqual(dict(form.fields['pickup_city'].choices)['Warszawa'], 'Warsaw')
+                self.assertNotContains(response, 'Варшава')
+                self.assertContains(response, 'placeholder="DD-MM-YYYY"', count=2)
+                self.assertEqual(len(form.fields['return_time'].choices), 49)
+                self.assertContains(response, '<option value="23:30">23:30</option>', count=2)
+        response = self.client.post(self.url, {**self.data, 'pickup_time': '08:15'})
+        self.assertIn('pickup_time', response.context['form'].errors)
+        self.assertFalse(response.context['results'])
+
+    def test_premium_sizes_keep_the_previous_supplier_mapping_and_hybrids_first(self):
+        from importlib import import_module
+        from django.apps import apps
+        from django.db import connection
+
+        one = Supplier.objects.create(supplier_name='One Rent', supplier_code='TEST-ONE')
+        premium = WebsiteVehicleCategory.objects.get(code='premium-suv')
+        for code in ('RGAR', 'PFBD', 'LFBD'):
+            group = VehicleGroup.objects.create(supplier=one, group_code=code, group_name=code)
+            WebsiteVehicleGroup.objects.create(category=premium, vehicle_group=group)
+        import_module('suppliers.migrations.0073_website_premium_suv_sizes').set_premium_sizes(apps, connection.schema_editor())
+        self.assertEqual(dict(WebsiteVehicleGroup.objects.filter(category=premium).values_list(
+            'vehicle_group__group_code', 'website_variant',
+        )), {'RGAR': 'premium-small-suv', 'PFBD': 'premium-midsize-suv', 'LFBD': 'premium-large-suv'})
+        response = self.client.get(f'{self.url}?lang=en')
+        html = response.content.decode()
+        self.assertLess(html.index('value="hybrid-premium-suv"'), html.index('value="premium-small-suv"'))
+        for name in ('Škoda Kodiaq', 'Nissan X-Trail', 'Hyundai Tucson'):
+            self.assertContains(response, f'<bdi>{name}</bdi>', html=True)
 
     def test_missing_cross_border_or_required_price_hides_that_option(self):
         for code in ('CROSS_BORDER', 'AIRPORT_FEE'):
@@ -134,7 +170,7 @@ class WebsiteQuotePilotTests(TestCase):
         self.group.save(update_fields=['fuel_type_note'])
         response = self.client.post(self.url, hybrid)
         self.assertEqual(len(response.context['results']), 1)
-        self.assertContains(response, 'רכבים היברידיים')
+        self.assertContains(response, 'היברידי')
         self.assertNotContains(response, 'name="hybrid_only"')
         self.assertEqual(self.client.post(self.url, self.data).context['results'], [])
 
@@ -190,7 +226,14 @@ class WebsiteQuotePilotTests(TestCase):
                 'selected_options': [str(self.group.pk)], 'customer_name': 'Test Renter',
                 'customer_email': 'renter@example.com'}
 
-    def test_selection_creates_one_offer_and_preserves_example_and_price(self):
+    def configure_booking(self):
+        cfg = CustomerBookingSettings.objects.first()
+        cfg.enabled, cfg.owner_email, cfg.public_base_url = True, 'owner@example.com', 'https://testserver'
+        cfg.wording = json.loads(Path(__file__).with_name('customer_booking_copy.json').read_text(encoding='utf-8'))
+        cfg.save(update_fields=['enabled', 'owner_email', 'public_base_url', 'wording'])
+
+    def test_selection_emails_one_offer_with_booking_link_and_the_saved_price(self):
+        self.configure_booking()
         before = Quote.objects.count()
         form = self.selection()
         first = self.client.post(f'{self.url}?lang=en', form)
@@ -203,10 +246,26 @@ class WebsiteQuotePilotTests(TestCase):
         self.assertEqual(option.total_price_gross, Decimal(1075))
         self.assertEqual(option.calculation_snapshot['website_presentation']['photo']['name'], 'Nissan Qashqai')
         self.assertIn('Number of suitcases', quote.customer_notes)
-        preview = self.client.get(first.url)
+        self.assertContains(self.client.get(first.url), 'Your quote is on its way')
+        preview = self.client.get(reverse('quotes:quote_preview', args=[quote.quote_number]))
         self.assertContains(preview, 'fleet-qashqai')
         self.assertContains(preview, 'Illustration only')
-        self.assertFalse(mail.outbox)
+        message, = mail.outbox
+        self.assertEqual(message.to, ['renter@example.com'])
+        self.assertIn('/customer-booking/', message.alternatives[0].content)
+        self.assertIn('1075.00 PLN', message.body)
+
+    def test_uncertain_email_delivery_is_not_sent_a_second_time(self):
+        self.configure_booking()
+        form = self.selection()
+        with patch('django.core.mail.EmailMultiAlternatives.send', side_effect=SMTPException('test timeout')) as send:
+            for attempt in range(2):
+                response = self.client.post(f'{self.url}?lang=en', form)
+                self.assertContains(response, response.context['copy']['offer_email_pending'])
+            self.assertEqual(send.call_count, 1)
+        submission = WebsiteQuoteSubmission.objects.get()
+        self.assertEqual(submission.email_state, 'SENDING')
+        self.assertFalse(submission.quote.email_deliveries.exists())
 
     def test_new_price_is_shown_before_any_quote_is_created(self):
         form = self.selection()
@@ -224,15 +283,31 @@ class WebsiteQuotePilotTests(TestCase):
         self.assertFalse(WebsiteQuoteSubmission.objects.exists())
 
     def test_continue_to_booking_uses_existing_form_without_sending_request(self):
-        cfg = CustomerBookingSettings.objects.first()
-        cfg.enabled, cfg.owner_email, cfg.public_base_url = True, 'owner@example.com', 'https://testserver'
-        cfg.wording = json.loads(Path(__file__).with_name('customer_booking_copy.json').read_text(encoding='utf-8'))
-        cfg.save(update_fields=['enabled', 'owner_email', 'public_base_url', 'wording'])
+        self.configure_booking()
         before = Booking.all_objects.count()
-        response = self.client.post(f'{self.url}?lang=en', self.selection('book'))
+        form = self.selection('book')
+        choose = {key: form[key] for key in ('selection', 'selected_options')}
+        response = self.client.post(f'{self.url}?lang=en', {**choose, 'action': 'choose'})
+        self.assertContains(response, 'Name and email for your booking')
+        self.assertFalse(WebsiteQuoteSubmission.objects.exists())
+        response = self.client.post(f'{self.url}?lang=en', {**choose, 'action': 'results'})
+        self.assertContains(response, '19-04-2027 08:00')
+        self.assertContains(response, 'Back to trip details and vehicle groups')
+        self.assertNotContains(response, 'Price breakdown')
+        edited = self.client.post(self.url, {'selection': response.context['selection_token'], 'action': 'edit'})
+        self.assertContains(edited, 'value="19-04-2027"')
+        self.assertIn('midsize-suv', edited.context['form']['categories'].value())
+        response = self.client.post(f'{self.url}?lang=en', form)
         self.assertEqual(response.status_code, 302)
         self.assertTrue(urlsplit(response.url).path.startswith('/customer-booking/'))
-        self.assertEqual(self.client.get(urlsplit(response.url).path).status_code, 200)
+        booking_form = self.client.get(urlsplit(response.url).path)
+        self.assertContains(booking_form, 'Send the request to Idan for review')
+        self.assertContains(booking_form, 'Send the request to the rental company')
+        self.assertContains(booking_form, 'Back to your offers')
+        quote = WebsiteQuoteSubmission.objects.get().quote
+        returned = self.client.get(f'{self.url}?resume={quote.pk}')
+        self.assertEqual(returned.context['days'], 10)
+        self.assertTrue(returned.context['results'][0]['checked'])
         self.assertEqual(Booking.all_objects.count(), before)
         self.assertFalse(mail.outbox)
 

@@ -687,25 +687,8 @@ def send_quote(request, quote_number):
         )
         return redirect("quotes:quote_preview", quote_number=quote.quote_number)
 
-    # Separate deliveries into new conversations so Gmail does not trim the
-    # repeated offer sections as quoted text from a previous delivery.
-    delivery_version = uuid4().hex[:12]
-    subject = f"{offer_subject(quote)} | Version {delivery_version}"
-    context = _quote_preview_context(quote, is_email=True)
-    html = render_to_string("quotes/quote_preview.html", context)
-    plain_text = render_to_string("quotes/quote_email.txt", context)
-    message = EmailMultiAlternatives(
-        subject=subject,
-        body=plain_text,
-        to=[email],
-        alternatives=[(html, "text/html")],
-    )
-    attachments = []
     try:
-        for guide in seat_guides(quote):
-            content = guide["path"].read_bytes()
-            message.attach(guide["filename"], content, "application/pdf")
-            attachments.append({"filename": guide["filename"], "sha256": hashlib.sha256(content).hexdigest(), "data": base64.b64encode(content).decode("ascii")})
+        message, html, attachments = build_quote_email(quote, email, _quote_preview_context(quote, is_email=True))
     except OSError:
         messages.error(request, "Письмо не отправлено: не найден файл с пояснениями о креслах.")
         return redirect("quotes:email_editor", quote_number=quote.quote_number)
@@ -716,13 +699,36 @@ def send_quote(request, quote_number):
         from config.work_mail import WorkMailBlocked
         messages.error(request, str(error) if isinstance(error, WorkMailBlocked) else "Не удалось отправить письмо. Черновик сохранён. Проверьте подключение к почте.")
         return redirect("quotes:email_editor", quote_number=quote.quote_number)
-    QuoteEmailDelivery.objects.create(
-        quote=quote, sent_by_user=request.user, recipient=email,
-        subject=subject, html=html, attachments=attachments,
-    )
+    record_quote_email(quote, request.user, email, message.subject, html, attachments)
+    messages.success(request, f"Оферта отправлена клиенту на {email}.")
+    return redirect("quotes:quote_preview", quote_number=quote.quote_number)
 
+
+def build_quote_email(quote, email, context):
+    # A unique subject keeps Gmail from hiding repeated offer sections.
+    subject = f"{offer_subject(quote)} | Version {uuid4().hex[:12]}"
+    html = render_to_string("quotes/quote_preview.html", context)
+    message = EmailMultiAlternatives(
+        subject=subject,
+        body=render_to_string("quotes/quote_email.txt", context),
+        to=[email],
+        alternatives=[(html, "text/html")],
+    )
+    attachments = []
+    for guide in seat_guides(quote):
+        content = guide["path"].read_bytes()
+        message.attach(guide["filename"], content, "application/pdf")
+        attachments.append({"filename": guide["filename"], "sha256": hashlib.sha256(content).hexdigest(),
+                            "data": base64.b64encode(content).decode("ascii")})
+    return message, html, attachments
+
+
+def record_quote_email(quote, user, email, subject, html, attachments):
+    QuoteEmailDelivery.objects.create(
+        quote=quote, sent_by_user=user, recipient=email, subject=subject, html=html, attachments=attachments,
+    )
     quote.status = Quote.Status.SENT
-    quote.sent_by_user = request.user
+    quote.sent_by_user = user
     quote.sent_at = timezone.now()
     if quote.valid_until is None:
         from datetime import timedelta
@@ -734,8 +740,6 @@ def send_quote(request, quote_number):
         "status", "sent_by_user", "sent_at", "sent_to_email", "sent_subject",
         "sent_html_snapshot", "updated_at", "valid_until",
     ))
-    messages.success(request, f"Оферта отправлена клиенту на {email}.")
-    return redirect("quotes:quote_preview", quote_number=quote.quote_number)
 
 
 @login_required

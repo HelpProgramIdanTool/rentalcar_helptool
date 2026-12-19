@@ -1,16 +1,30 @@
 const rentalForm = document.querySelector('#rental-form');
-const pickupDate = rentalForm.querySelector('#id_pickup_date');
-const returnDate = rentalForm.querySelector('#id_return_date');
-const firstPickupDay = returnDate.min;
 
-function restrictReturnDate() {
-  returnDate.min = pickupDate.value || firstPickupDay;
+function calendarDate(value) {
+  const date = value.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  return date ? `${date[3]}-${date[2]}-${date[1]}` : '';
 }
 
-restrictReturnDate();
-pickupDate.addEventListener('change', restrictReturnDate);
+if (rentalForm) {
+  const returnCalendar = rentalForm.querySelector('[data-rental-calendar="return_date"]');
+  const today = returnCalendar.min;
+  for (const calendar of rentalForm.querySelectorAll('[data-rental-calendar]')) {
+    const text = rentalForm.elements[calendar.dataset.rentalCalendar];
+    const syncCalendar = () => {
+      calendar.value = calendarDate(text.value);
+      if (text.name === 'pickup_date') returnCalendar.min = calendar.value || today;
+    };
+    calendar.hidden = false;
+    text.addEventListener('input', syncCalendar);
+    calendar.addEventListener('change', () => {
+      text.value = calendar.value.split('-').reverse().join('-');
+      syncCalendar();
+    });
+    syncCalendar();
+  }
+}
 
-for (const stepper of rentalForm.querySelectorAll('[data-stepper]')) {
+for (const stepper of document.querySelectorAll('#rental-form [data-stepper]')) {
   const input = stepper.querySelector('input');
   const buttons = [...stepper.querySelectorAll('button')];
   const update = () => {
@@ -27,13 +41,4 @@ for (const stepper of rentalForm.querySelectorAll('[data-stepper]')) {
   }
   input.addEventListener('input', update);
   update();
-}
-
-const calculated = document.querySelector('#calculated-prices');
-const recalculate = document.querySelector('#recalculate');
-if (calculated && recalculate) {
-  rentalForm.addEventListener('input', () => {
-    calculated.hidden = true;
-    recalculate.hidden = false;
-  });
 }

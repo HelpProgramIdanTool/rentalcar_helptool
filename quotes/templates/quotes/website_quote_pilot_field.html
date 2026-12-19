@@ -15,6 +15,11 @@
     {{ field }}
     <button type="button" data-step="1" aria-label="{{ copy.increase }} · {{ field.label }}" aria-controls="{{ field.id_for_label }}" hidden>+</button>
   </div>
+  {% elif field.name in date_fields %}
+  <div class="date-control">
+    {{ field }}
+    <input type="date" data-rental-calendar="{{ field.name }}" min="{{ today }}" aria-label="{{ copy.calendar }} · {{ field.label }}" hidden>
+  </div>
   {% elif not checkbox %}{{ field }}{% endif %}
   {{ field.errors }}
 </div>

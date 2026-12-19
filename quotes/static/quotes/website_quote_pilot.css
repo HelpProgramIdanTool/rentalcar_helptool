@@ -58,6 +58,7 @@ a { color: var(--accent-dark); text-underline-offset: .18em; }
 .intro :focus-visible { outline-color: #b6e0d1; }
 .pilot-label { font-size: 1.125rem; font-weight: 700; }
 .intro p + h1, .intro h1 + p, .vip h2 + p { margin-block-start: .45rem; }
+.partner-names { margin-block-start: .35rem; font-size: 1.125rem; font-weight: 700; color: #e6f4f1; }
 .intro-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem 1rem; margin-block-start: .8rem; }
 .intro-actions a { display: inline-flex; align-items: center; gap: .45rem; min-block-size: 2.75rem; font-size: 1.125rem; }
 .personal-link { font-weight: 700; }
@@ -102,7 +103,7 @@ form { display: grid; gap: .85rem; }
 .field { min-inline-size: 0; align-self: end; }
 .field-heading { position: relative; display: flex; align-items: center; gap: .4rem; margin-block-end: .35rem; }
 .field label { font-size: 1.125rem; line-height: 1.35; font-weight: 700; }
-.field > input, .field > select, .stepper input {
+.field > input, .field > select, .stepper input, .date-control input {
   display: block;
   inline-size: 100%;
   min-inline-size: 0;
@@ -115,6 +116,17 @@ form { display: grid; gap: .85rem; }
   font: 1.125rem/1.35 Arial, sans-serif;
 }
 .field > input:is([type=date], [type=time], [type=number]) { direction: ltr; text-align: start; }
+.date-control { display: grid; grid-template-columns: minmax(0, 1fr) 2.85rem; gap: .4rem; }
+.date-control:has([hidden]) { grid-template-columns: minmax(0, 1fr); }
+.date-control input[type=date] {
+  padding: .4rem;
+  color: transparent;
+  direction: ltr;
+  background: #eaf5f0;
+  cursor: pointer;
+}
+.date-control input[type=date]::-webkit-datetime-edit { display: none; }
+.date-control input[type=date]::-webkit-calendar-picker-indicator { inline-size: 100%; block-size: 1.55rem; margin: 0; padding: 0; cursor: pointer; }
 .field:has(.errorlist) :is(input, select) { border-color: var(--danger); }
 .trip-extras { display: flex; flex-wrap: wrap; gap: .15rem 1.5rem; border-block-start: 1px solid #dbe5e8; margin-block-start: .8rem; padding-block-start: .4rem; }
 .checkbox-field .field-heading { min-block-size: 2.75rem; margin: 0; }
@@ -199,7 +211,7 @@ input[type=checkbox] { flex: none; inline-size: 1.2rem; block-size: 1.2rem; marg
 .category-card:not(:has(.vehicle-photo)) .category-content, .result-vehicle:not(:has(.vehicle-photo)) > div { grid-column: 1 / -1; }
 .category-name { font-size: 1.125rem; line-height: 1.25; font-weight: 750; overflow-wrap: anywhere; }
 .model-example, .request-only { color: var(--muted); font-size: 1rem; line-height: 1.35; }
-.category-content .model-example { display: flex; flex-wrap: wrap; column-gap: .4rem; }
+.category-examples { font-size: 1.0625rem; line-height: 1.35; color: var(--muted); }
 .request-only { color: var(--accent-dark); font-weight: 700; }
 .hybrids, .specials {
   margin-block-start: 1.35rem;
@@ -230,16 +242,39 @@ input[type=checkbox] { flex: none; inline-size: 1.2rem; block-size: 1.2rem; marg
 .primary:hover { background: var(--accent-dark); }
 .secondary { background: #fff; color: var(--accent-dark); }
 .secondary:hover { background: var(--mint); }
-.trip-editor { margin-block: .65rem 1rem; }
-.trip-editor summary { color: var(--accent-dark); cursor: pointer; font-weight: 700; }
-.trip-editor[open] > summary { margin-block-end: .6rem; }
 .results { margin-block-start: 1.3rem; scroll-margin-block-start: .85rem; }
-.result-summary { margin-block: .75rem .95rem; }
+.result-summary { display: grid; gap: .8rem; margin-block: .55rem .95rem; }
+.results h1 { font-size: clamp(1.7rem, 3.2vw, 2.35rem); }
+.back-navigation { display: flex; margin-block-end: .4rem; }
+.back-control {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: .4rem;
+  min-block-size: 2.75rem;
+  padding: .2rem .55rem;
+  border: 0;
+  border-radius: .4rem;
+  color: var(--accent-dark);
+  background: transparent;
+  font: 700 1.125rem/1.35 Arial, sans-serif;
+  text-align: start;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: .15em;
+}
+.back-control:hover { background: var(--mint); }
+.trip-overview, .trip-inclusions { display: grid; gap: .65rem; }
+.trip-overview { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.trip-overview > div, .trip-inclusions > * { min-inline-size: 0; padding: .65rem .8rem; border-radius: .6rem; background: #eff5f5; }
+.trip-overview dt, .trip-inclusions summary, .offer-inclusions summary { font-weight: 750; color: var(--accent-dark); }
+.trip-inclusions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.trip-inclusions h2, .trip-inclusions summary { font-size: 1.125rem; }
+.trip-inclusions summary, .offer-inclusions summary { cursor: pointer; }
+.trip-inclusions ul, .offer-inclusions ul { margin-block: .25rem .4rem; padding-inline-start: 1.2rem; }
+.trip-inclusions { font-size: 1.125rem; }
 .comparison-link { display: inline-block; margin-block-start: .35rem; }
-.trip-line, .vehicle-specs { display: flex; flex-wrap: wrap; gap: .2rem .75rem; }
-.trip-line { font-variant-numeric: tabular-nums; }
-.trip-line > span { min-inline-size: 0; }
-.trip-line strong { color: var(--accent-dark); }
+.vehicle-specs { display: flex; flex-wrap: wrap; gap: .2rem .75rem; }
 .notice { padding: .8rem .9rem; border: 1px solid #d8b7a3; border-radius: .7rem; background: #fff5ed; color: #682c17; }
 .notice a { color: #682c17; }
 .notice h2 { margin-block-end: .35rem; }
@@ -261,7 +296,6 @@ input[type=checkbox] { flex: none; inline-size: 1.2rem; block-size: 1.2rem; marg
 .hybrid-label { display: inline-block; color: var(--accent-dark); font-size: 1rem; background: var(--mint); border-radius: .3rem; padding: .15rem .4rem; }
 .select-option { display: flex; align-items: center; min-block-size: 2.75rem; gap: .4rem; cursor: pointer; font-size: 1.125rem; font-weight: 700; }
 .result-vehicle { grid-area: vehicle; display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: .65rem; align-items: center; }
-.pictured-model { display: block; color: var(--ink); font-weight: 700; }
 .example-models, .vehicle-specs, .firm-details { margin-block-start: .35rem; color: var(--muted); font-size: 1.125rem; }
 .firm-details { grid-area: facts; display: grid; align-content: start; gap: .25rem; padding-inline-start: .75rem; border-inline-start: 1px solid #dce5e8; }
 .total-and-deposit {
@@ -278,13 +312,17 @@ input[type=checkbox] { flex: none; inline-size: 1.2rem; block-size: 1.2rem; marg
 .total-and-deposit dt { color: var(--muted); }
 .total-and-deposit dd { font-weight: 700; overflow-wrap: anywhere; }
 .total-and-deposit .total { color: var(--accent-dark); font-size: 1.55rem; }
-.breakdown { grid-area: breakdown; min-inline-size: 0; }
-.breakdown summary { font-weight: 700; cursor: pointer; }
-.rates { margin-block-start: .3rem; }
-.rates > div { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(45%); gap: .45rem; padding-block: .3rem; border-block-end: 1px solid #dce5e8; }
-.rates dd { font-weight: 700; text-align: end; }
+.offer-inclusions { grid-area: breakdown; min-inline-size: 0; font-size: 1.125rem; }
+.offer-inclusions p { margin-block-start: .35rem; }
 .guide-link { grid-area: guide; display: inline-block; margin-block-start: .35rem; }
 .checkout { border-top: 3px solid var(--accent); }
+.checkout-paths { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; align-items: start; }
+.checkout-path { display: grid; align-content: start; gap: .6rem; min-inline-size: 0; padding: .9rem; border: 1px solid var(--border); border-radius: .7rem; }
+.checkout-path button { justify-self: start; }
+.booking-path { background: #eff7f3; }
+.checkout-path p, .stage-card > p { color: var(--muted); }
+.stage-card { margin-block-start: 1.2rem; }
+.stage-card h1 { margin-block: .4rem; }
 .contact { display: flex; align-items: flex-start; gap: .9rem; margin-block: 1.2rem 2rem; background: #f8fbf9; }
 .contact > div { min-inline-size: 0; }
 .contact img { flex: none; inline-size: clamp(3.2rem, 12vw, 5.5rem); block-size: auto; aspect-ratio: 1; object-fit: cover; border-radius: 50%; }
@@ -298,14 +336,13 @@ input[type=checkbox] { flex: none; inline-size: 1.2rem; block-size: 1.2rem; marg
 @media (max-width: 760px) {
   body { font-size: 1.25rem; }
   .frame { padding-inline: 20px; }
-  .welcome, .handover-grid, .category-grid { grid-template-columns: minmax(0, 1fr); }
+  .welcome, .handover-grid, .category-grid, .trip-overview, .trip-inclusions, .checkout-paths { grid-template-columns: minmax(0, 1fr); }
   .handover .field-grid, .traveller-inputs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .result, .result:not(:has(.firm-details)) {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "heading" "vehicle" "facts" "total" "breakdown" "guide";
     gap: .55rem;
   }
-  .result-summary { padding-inline: .35rem; }
   .firm-details { padding: .45rem 0; border-inline-start: 0; border-block: 1px solid #dce5e8; }
   .calculate button { inline-size: 100%; }
 }

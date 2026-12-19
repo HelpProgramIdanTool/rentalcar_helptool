@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from smtplib import SMTPAuthenticationError, SMTPException, SMTPRecipientsRefused, SMTPSenderRefused
 from uuid import uuid4
 
 from django import forms
@@ -10,12 +11,16 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from customers.models import Customer
-from .models import WebsiteQuoteSubmission
+from config.work_mail import WorkMailBlocked
+from .models import Quote, WebsiteQuoteSubmission
 from .offer_options import save_calculated_option
+from .price_validation import quote_price_issues
+from .views import _quote_preview_context, build_quote_email, record_quote_email
 
 
 SELECTION_SALT = 'quotes.website_quote_pilot.selection'
 SELECTION_LIFETIME = 30 * 60
+RETURN_SESSION_KEY = 'website_quote_returns'
 
 
 class QuoteSelectionForm(forms.Form):
@@ -23,7 +28,7 @@ class QuoteSelectionForm(forms.Form):
     customer_email = forms.EmailField(max_length=254)
     selected_options = forms.MultipleChoiceField()
 
-    def __init__(self, *args, wording, results, **kwargs):
+    def __init__(self, *args, wording, results, require_contact=True, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['selected_options'].choices = [(str(row['group'].pk), row['category_name']) for row in results]
         self.fields['customer_name'].widget.attrs['autocomplete'] = 'name'
@@ -31,6 +36,8 @@ class QuoteSelectionForm(forms.Form):
         for name, field in self.fields.items():
             field.label = wording['fields'][name]
             field.error_messages.update(wording['errors'])
+            if not require_contact and name != 'selected_options':
+                field.required = False
 
 
 def _price_stamp(option):
@@ -52,8 +59,8 @@ def selection_token(user, lang, trip_data, results):
     }, salt=SELECTION_SALT, compress=True)
 
 
-def open_selection(token, user):
-    data = signing.loads(token, salt=SELECTION_SALT, max_age=SELECTION_LIFETIME)
+def open_selection(token, user, *, max_age=SELECTION_LIFETIME):
+    data = signing.loads(token, salt=SELECTION_SALT, max_age=max_age)
     if data['user'] != str(user.pk):
         raise signing.BadSignature
     return data
@@ -101,3 +108,49 @@ def store_website_offer(payload, user, trip, recipient, options, wording):
     selection.quote = trip
     selection.save(update_fields=['quote'])
     return trip
+
+
+def send_website_offer(quote, user):
+    with transaction.atomic():
+        submission = WebsiteQuoteSubmission.objects.select_for_update().get(quote=quote)
+        if submission.email_state == 'SENT' or quote.email_deliveries.exists():
+            return 'sent'
+        if submission.email_state == 'SENDING':
+            return 'pending'
+        if quote.status != Quote.Status.DRAFT or quote_price_issues(quote):
+            return 'unavailable'
+        context = _quote_preview_context(quote, is_email=True)
+        if not context['customer_booking'] or not all(
+            getattr(option, 'customer_booking_url', '') for option in context['options']
+        ):
+            return 'unavailable'
+        try:
+            message, html, attachments = build_quote_email(quote, quote.customer.email, context)
+        except OSError:
+            return 'failed'
+        submission.email_state = 'SENDING'
+        submission.save(update_fields=['email_state'])
+
+    try:
+        if message.send(fail_silently=False) != 1:
+            raise SMTPRecipientsRefused({})
+    except (WorkMailBlocked, SMTPAuthenticationError, SMTPRecipientsRefused, SMTPSenderRefused):
+        WebsiteQuoteSubmission.objects.filter(pk=submission.pk).update(email_state='')
+        return 'failed'
+    except (SMTPException, OSError):
+        # A lost SMTP response can mean the email was accepted. Do not retry automatically.
+        return 'pending'
+
+    with transaction.atomic():
+        quote = Quote.objects.select_for_update().get(pk=quote.pk)
+        record_quote_email(quote, user, quote.customer.email, message.subject, html, attachments)
+        WebsiteQuoteSubmission.objects.filter(pk=submission.pk).update(email_state='SENT')
+    return 'sent'
+
+
+def remember_website_return(request, quote, token, selected, *, sent=False):
+    key = str(quote.pk)
+    entries = dict(request.session.get(RETURN_SESSION_KEY, {}))
+    entries.pop(key, None)
+    entries[key] = {'selection': token, 'selected_options': sorted(selected), 'sent': sent}
+    request.session[RETURN_SESSION_KEY] = dict(list(entries.items())[-8:])

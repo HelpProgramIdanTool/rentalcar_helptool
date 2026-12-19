@@ -31,6 +31,8 @@ FLEET_PHOTOS = (
     ('juke', 'Nissan Juke'),
     ('corolla-estate', 'Toyota Corolla Touring Sports Hybrid'),
     ('lexus-nx', 'Lexus NX'),
+    ('xc40', 'Volvo XC40'),
+    ('q7', 'Audi Q7'),
 )
 PHOTO_NAMES = dict(FLEET_PHOTOS)
 CATEGORY_EXAMPLES = {
@@ -38,7 +40,9 @@ CATEGORY_EXAMPLES = {
     'family-estate': 'octavia-estate', 'large-estate': 'superb-estate',
     'executive-saloon': 'camry', 'premium-saloon': 'a6',
     'small-suv': 'juke', 'midsize-suv': 'qashqai', 'large-suv': 'kodiaq',
-    'premium-suv': 'xc60', 'seven-seat-minivan': 'caddy', 'seven-seat-suv': 'xtrail',
+    'premium-suv': 'xc60', 'premium-small-suv': 'xc40',
+    'premium-midsize-suv': 'xc60', 'premium-large-suv': 'q7',
+    'seven-seat-minivan': 'caddy', 'seven-seat-suv': 'xtrail',
     'nine-seat-minibus': 'proace', 'special-vehicles': 'proace-city',
     'special-pickup': 'd-max', 'special-m-passenger': 'proace-city',
     'special-m-cargo': 'proace-city-van', 'special-n-cargo': 'transit',
@@ -46,6 +50,13 @@ CATEGORY_EXAMPLES = {
 HYBRID_EXAMPLES = {
     'small-car': 'yaris', 'small-suv': 'yaris-cross', 'midsize-suv': 'chr',
     'family-car': 'corolla', 'family-estate': 'corolla-estate', 'premium-suv': 'lexus-nx',
+}
+PREMIUM_SUV_SIZES = ('premium-small-suv', 'premium-midsize-suv', 'premium-large-suv')
+PUBLIC_MODEL_NAMES = {
+    'hyuindai tuscon': 'Hyundai Tucson',
+    'nissan x traill': 'Nissan X-Trail',
+    'lexus nx350h': 'Lexus NX 350h',
+    'toyota proace long': 'Toyota Proace Verso Long',
 }
 
 
@@ -64,7 +75,8 @@ def model_photo(name, body_type=''):
             match = match.removesuffix(' combi')
         if key == 'corolla-estate' and body_type == 'ESTATE':
             match = match.removesuffix(' hybrid')
-        if not (normalized == match or normalized.startswith(match + ' ')):
+        if not (normalized == match or normalized.startswith(match + ' ')
+                or key == 'lexus-nx' and re.fullmatch(r'lexus nx ?\d{3}\w*', normalized)):
             continue
         if key == 'corolla' and (body_type in ('ESTATE', 'HATCHBACK') or re.search(
             r'\b(?:wagon|estate|touring|ts|combi|kombi|hatchback|hb|cross)\b', normalized,
@@ -78,12 +90,33 @@ def model_photo(name, body_type=''):
     return None
 
 
+def display_model(name, body_type=''):
+    normalized = _words(name)
+    if normalized in PUBLIC_MODEL_NAMES:
+        return PUBLIC_MODEL_NAMES[normalized]
+    photo = model_photo(name, body_type)
+    return photo['name'] if photo else name.strip()
+
+
+def card_model_examples(supplier_models, priority):
+    by_company = [list(dict.fromkeys(names)) for names in supplier_models.values() if names]
+    names = [*priority, *(models[0] for models in by_company),
+             *(name for models in by_company for name in models[1:])]
+    return list(dict.fromkeys(names))[:3]
+
+
 def catalogue(hebrew, wording):
     categories = list(WebsiteVehicleCategory.objects.order_by('pk'))
     labels = {row.pk: row.name_he if hebrew else row.name_en for row in categories}
     regular = {row.code: {'code': row.code, 'label': labels[row.pk]} for row in categories
-               if row.code != 'special-vehicles'}
+               if row.code not in ('special-vehicles', 'premium-suv')}
     hybrids = {}
+    if any(row.code == 'premium-suv' for row in categories):
+        regular.update({code: {'code': code, 'label': wording['premium_types'][code]}
+                        for code in PREMIUM_SUV_SIZES})
+        hybrids['hybrid-premium-suv'] = {
+            'code': 'hybrid-premium-suv', 'label': wording['premium_types']['hybrid-premium-suv'], 'hybrid': True,
+        }
     special = {key: {'code': key, **copy} for key, copy in wording['special_cards'].items()}
     memberships = list(WebsiteVehicleGroup.objects.filter(
         hidden=False, vehicle_group__is_active=True, vehicle_group__show_in_offers=True,
@@ -98,16 +131,26 @@ def catalogue(hebrew, wording):
             row.web_kind = row.website_variant or category.code
             row.web_label = special.get(row.web_kind, {}).get('label', labels[category.pk])
             group_cards = special
+        elif category.code == 'premium-suv':
+            row.web_kind = 'hybrid-premium-suv' if row.hybrid else (
+                row.website_variant if row.website_variant in PREMIUM_SUV_SIZES else 'premium-midsize-suv')
+            row.web_label = wording['premium_types'][row.web_kind]
+            group_cards = hybrids if row.hybrid else regular
         else:
             row.web_kind = 'hybrid-' + category.code if row.hybrid else category.code
             row.web_label = labels[category.pk]
             group_cards = hybrids if row.hybrid else regular
         group = row.vehicle_group
-        row.photo = next((photo for name in [row.featured_model, *(str(model) for model in group.website_models)]
+        raw_names = list(filter(None, [row.featured_model, *(str(model) for model in group.website_models)]))
+        row.photo = next((photo for name in raw_names
                           if name and (photo := model_photo(name, group.body_type))), None)
+        if row.web_kind == 'nine-seat-minibus' and (not row.photo or row.photo['key'] != 'proace'):
+            row.photo = category_example(row.web_kind, named=False)
+        row.display_models = list(dict.fromkeys(display_model(name, group.body_type) for name in raw_names))
         card = group_cards.setdefault(row.web_kind, {'code': row.web_kind, 'label': row.web_label})
         card['hybrid'] = row.hybrid
         row.request_only = card.get('request_only', False)
+        card.setdefault('supplier_models', {}).setdefault(group.supplier_id, []).extend(row.display_models)
         if row.photo and (not card.get('photo') or row.featured_model and not card.get('confirmed')):
             card.update(photo=row.photo, confirmed=bool(row.featured_model))
         if not row.photo:
@@ -115,6 +158,10 @@ def catalogue(hebrew, wording):
     for card in [*regular.values(), *hybrids.values(), *special.values()]:
         if not card.get('photo'):
             card['photo'] = category_example(card['code'], named=True)
+        card['examples'] = card_model_examples(card.get('supplier_models', {}),
+            wording['category_examples'].get(card['code'], []))
+        if not card['examples'] and card['photo'] and card['photo']['name']:
+            card['examples'] = [card['photo']['name']]
     return list(regular.values()), list(hybrids.values()), list(special.values()), memberships
 
 

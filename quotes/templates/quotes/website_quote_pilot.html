@@ -22,11 +22,13 @@
   </header>
 
   <main class="frame">
+    {% if not results and not offer_sent %}
     <div class="welcome">
       <div class="intro">
         <p class="pilot-label">{{ copy.pilot }}</p>
         <h1>{{ copy.title }}</h1>
         <p>{{ copy.intro }}</p>
+        <p class="partner-names">{% for supplier in partner_names %}<bdi>{{ supplier }}</bdi>{% if not forloop.last %} · {% endif %}{% endfor %}</p>
         <div class="intro-actions">
           <a href="?lang={{ lang }}&amp;example=krakow#rental-form">{{ copy.example }}</a>
           <a href="#ask-idan" class="personal-link">
@@ -44,10 +46,6 @@
       </section>
     </div>
 
-    {% if results %}
-    <details class="trip-editor">
-      <summary>{{ copy.edit_trip }}</summary>
-    {% endif %}
     <form method="post" action="?lang={{ lang }}#results" id="rental-form">
       {% csrf_token %}
       <section class="form-section" aria-labelledby="journey-title">
@@ -91,34 +89,27 @@
         </div>
         {{ form.categories.errors }}
         {% for section in category_sections %}
-        <fieldset class="category-group">
+        <fieldset class="category-group{% if section.style %} {{ section.style }}{% endif %}">
           <legend>{{ section.title }}</legend>
           {% include 'quotes/website_quote_category_grid.html' with cards=section.cards %}
         </fieldset>
         {% endfor %}
-        {% if hybrid_cards %}
-        <fieldset class="category-group hybrids">
-          <legend>{{ copy.hybrid_title }}</legend>
-          {% include 'quotes/website_quote_category_grid.html' with cards=hybrid_cards %}
-        </fieldset>
-        {% endif %}
-        <fieldset class="category-group specials">
-          <legend>{{ copy.special_title }}</legend>
-          {% include 'quotes/website_quote_category_grid.html' with cards=special_cards %}
-        </fieldset>
         <p class="luggage-note">{{ copy.luggage_tip }}</p>
       </section>
       <div class="calculate">
         <button class="primary" type="submit">{{ copy.show_prices }} <span aria-hidden="true">{% if lang == 'he' %}&#8592;{% else %}&#8594;{% endif %}</span></button>
       </div>
     </form>
-    {% if results %}
-    </details>
     {% endif %}
 
-    {% if form.is_bound or notice %}
+    {% if offer_sent %}
+    <section id="results" class="form-section stage-card" aria-labelledby="results-title">
+      <a class="back-control" href="{{ resume_url }}">{% include 'quotes/website_quote_back_arrow.html' %} {{ copy.back_to_options }}</a>
+      <h1 id="results-title">{{ copy.offer_sent_title }}</h1>
+      <p>{{ copy.offer_sent_text }}</p>
+    </section>
+    {% elif show_result_section %}
     <section id="results" class="results" aria-labelledby="results-title">
-      <p id="recalculate" class="notice" role="status" hidden>{{ copy.recalculate }}</p>
       <div id="calculated-prices">
         {% if form.errors or notice %}
         <div class="notice">
@@ -127,21 +118,38 @@
           <a href="#rental-form">{{ copy.form_review }}</a>
           {% elif notice %}
           <p>{{ notice }}</p>
+          {% if not results and special_mailto %}<a href="{{ special_mailto }}">{{ copy.ask_idan }}</a>{% endif %}
           {% endif %}
         </div>
         {% endif %}
-        {% if results %}
-        <div class="section-title result-summary">
-          <h2 id="results-title">{{ copy.results_title }}</h2>
-          <p class="trip-line">
-            <strong><bdi>{{ days }}</bdi> {% if days == 1 %}{{ copy.day_unit }}{% else %}{{ copy.days_unit }}{% endif %}</strong>
-            <span><bdi>{{ trip.pickup_city }}</bdi> <bdi dir="ltr">{{ trip.pickup_datetime|date:"d/m/Y H:i" }}</bdi></span>
-            <span><bdi>{{ trip.return_city }}</bdi> <bdi dir="ltr">{{ trip.return_datetime|date:"d/m/Y H:i" }}</bdi></span>
-          </p>
-          <p>{{ copy.availability }} {{ copy.availability_model }}</p>
-          {% if manual_selected %}<p>{{ copy.special_help }} <a href="#ask-idan">{{ copy.ask_idan_short }}</a></p>{% endif %}
-          {% if comparison %}<a class="comparison-link" href="{{ comparison.url }}">{{ comparison.link_label }}</a>{% endif %}
-        </div>
+        {% if booking_choice %}
+        <section class="form-section stage-card" aria-labelledby="results-title">
+          <form method="post" action="?lang={{ lang }}#results">
+            {% csrf_token %}
+            <input type="hidden" name="selection" value="{{ selection_token }}">
+            <input type="hidden" name="{{ selection.selected_options.html_name }}" value="{{ booking_choice.group.pk }}">
+            <button type="submit" class="back-control" name="action" value="results" formnovalidate>{% include 'quotes/website_quote_back_arrow.html' %} {{ copy.back_to_options }}</button>
+            <div class="section-title">
+              <h1 id="results-title">{{ copy.booking_contact }}</h1>
+              <p><bdi>{{ booking_choice.supplier.supplier_name }}</bdi> · {{ booking_choice.category_name }}</p>
+              <p>{{ copy.booking_contact_help }}</p>
+            </div>
+            <div class="field-grid">
+              {% include 'quotes/website_quote_pilot_field.html' with field=selection.customer_name %}
+              {% include 'quotes/website_quote_pilot_field.html' with field=selection.customer_email %}
+            </div>
+            <div class="checkout-actions">
+              <button type="submit" class="primary" name="action" value="book">{{ copy.booking_details_action }}</button>
+            </div>
+          </form>
+        </section>
+        {% elif results %}
+        <form method="post" class="back-navigation" action="?lang={{ lang }}#rental-form">
+          {% csrf_token %}
+          <input type="hidden" name="selection" value="{{ selection_token }}">
+          <button type="submit" class="back-control" name="action" value="edit">{% include 'quotes/website_quote_back_arrow.html' %} {{ copy.edit_trip }}</button>
+        </form>
+        {% include 'quotes/website_quote_trip_summary.html' %}
         <form method="post" action="?lang={{ lang }}#results" id="quote-selection">
           {% csrf_token %}
           <input type="hidden" name="selection" value="{{ selection_token }}">
@@ -155,7 +163,7 @@
                   <h3>{{ option.category_name }}{% if option.hybrid %} <span class="hybrid-label">{{ copy.hybrid }}</span>{% endif %}</h3>
                 </div>
                 <label class="select-option">
-                  <input type="checkbox" name="{{ selection.selected_options.html_name }}" value="{{ option.group.pk }}"{% if option.checked %} checked{% endif %}>
+                  <input type="checkbox" name="{{ selection.selected_options.html_name }}" value="{{ option.group.pk }}" aria-label="{{ copy.select_option }} · {{ option.supplier.supplier_name }} · {{ option.category_name }}"{% if option.checked %} checked{% endif %}>
                   {{ copy.select_option }}
                 </label>
               </div>
@@ -163,9 +171,11 @@
                 {% include 'quotes/website_vehicle_photo.html' with photo=option.photo photo_example=copy.model_example %}
                 <div>
                   {% if option.photo %}
-                  <p class="model-example">{% if option.photo.name %}<bdi class="pictured-model">{{ option.photo.name }}</bdi>{% endif %}{{ copy.model_example }}</p>
+                  <p class="model-example">{{ copy.model_example }}</p>
                   {% endif %}
-                  {% if option.other_models %}<p class="example-models"><bdi>{{ option.other_models }}</bdi></p>{% endif %}
+                  {% if option.example_models %}
+                  <p class="example-models">{% for model in option.example_models %}<bdi>{{ model }}</bdi>{% if not forloop.last %}, {% endif %}{% endfor %} {{ copy.or_similar }}</p>
+                  {% endif %}
                   {% if option.seats or option.transmission %}
                   <p class="vehicle-specs">
                     {% if option.seats %}<span><bdi>{{ option.seats }}</bdi> {{ copy.seats }}</span>{% endif %}
@@ -184,17 +194,19 @@
                 <div><dt>{{ copy.total }}</dt><dd class="total"><bdi dir="ltr">{{ option.total|floatformat:"2u" }} {{ option.currency }}</bdi></dd></div>
                 <div><dt>{{ copy.deposit }}</dt><dd>{% if option.deposit_amount is not None %}<bdi dir="ltr">{{ option.deposit_amount|floatformat:"2u" }} {{ option.deposit_currency }}</bdi>{% else %}{{ copy.deposit_pending }}{% endif %}</dd></div>
               </dl>
-              <details class="breakdown">
-                <summary>{{ copy.breakdown }}</summary>
-                <dl class="rates">
-                  <div><dt>{{ copy.rental }}</dt><dd><bdi dir="ltr">{{ option.base|floatformat:"2u" }} {{ option.currency }}</bdi></dd></div>
+              <details class="offer-inclusions">
+                <summary>{{ copy.for_this_offer }}</summary>
+                <p><strong>{{ copy.included }}</strong></p>
+                <ul>
+                  <li>{{ copy.vip_included_short }}</li>
                   {% for line in option.extra_lines %}
-                  <div>
-                    <dt>{{ line.display_name }} {% if line.quantity > 1 %}<bdi dir="ltr">× {{ line.quantity|floatformat:"-2u" }}</bdi>{% endif %}</dt>
-                    <dd><bdi dir="ltr">{{ line.price|floatformat:"2u" }} {{ option.currency }}</bdi></dd>
-                  </div>
+                  <li>{{ line.display_name }} {% if line.quantity > 1 %}<bdi dir="ltr">× {{ line.quantity|floatformat:"-2u" }}</bdi>{% endif %}</li>
                   {% endfor %}
-                </dl>
+                </ul>
+                {% if trip_summary.excluded %}
+                <p><strong>{{ copy.not_included }}</strong></p>
+                <ul>{% for extra in trip_summary.excluded %}<li>{{ extra }}</li>{% endfor %}</ul>
+                {% endif %}
               </details>
               {% if option.seat_guide %}
               <a class="guide-link" href="{% url 'quotes:website_quote_pilot_seat_guide' option.seat_guide.code %}">{{ copy.seat_guide }}</a>
@@ -207,15 +219,22 @@
               <h2 id="checkout-title">{{ copy.selection_title }}</h2>
               <p>{{ copy.selection_help }}</p>
             </div>
-            <div class="field-grid">
-              {% include 'quotes/website_quote_pilot_field.html' with field=selection.customer_name %}
-              {% include 'quotes/website_quote_pilot_field.html' with field=selection.customer_email %}
+            <div class="checkout-paths">
+              <div class="checkout-path booking-path">
+                <h3>{{ copy.book_title }}</h3>
+                <p>{{ copy.booking_next }}</p>
+                <button type="submit" class="primary" name="action" value="choose" formnovalidate>{{ copy.book_action }} <span aria-hidden="true">{% if lang == 'he' %}&#8592;{% else %}&#8594;{% endif %}</span></button>
+              </div>
+              <div class="checkout-path">
+                <h3>{{ copy.offer_title }}</h3>
+                <p>{{ copy.offer_help }}</p>
+                <div class="field-grid">
+                  {% include 'quotes/website_quote_pilot_field.html' with field=selection.customer_name %}
+                  {% include 'quotes/website_quote_pilot_field.html' with field=selection.customer_email %}
+                </div>
+                <button type="submit" class="secondary" name="action" value="offer">{{ copy.offer_action }}</button>
+              </div>
             </div>
-            <div class="checkout-actions">
-              <button type="submit" class="secondary" name="action" value="offer">{{ copy.offer_action }}</button>
-              <button type="submit" class="primary" name="action" value="book">{{ copy.book_action }} <span aria-hidden="true">{% if lang == 'he' %}&#8592;{% else %}&#8594;{% endif %}</span></button>
-            </div>
-            <p class="booking-next">{{ copy.booking_next }}</p>
           </section>
         </form>
         {% endif %}
