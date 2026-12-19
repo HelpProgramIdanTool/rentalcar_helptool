@@ -18,9 +18,19 @@ foreach (['he' => 'SUV בינוני', 'en' => 'Midsize SUV'] as $language => $la
     $document = new DOMDocument();
     $document->loadHTML('<?xml encoding="UTF-8">' . $rendered, LIBXML_NOERROR);
     $xpath = new DOMXPath($document);
-    check($xpath->query('//input[@name="car_group[]" and @type="checkbox"]')->length === 18, 'Expected 14 vehicle categories and four hybrid cards.');
+    check($xpath->query('//input[@name="car_group[]" and @type="checkbox"]')->length === 20, 'Expected 16 vehicle categories and four hybrid cards.');
     check($xpath->query('//input[contains(@value, "[car-category:hybrid-only]")]')->length === 0, 'No hybrid-only toggle.');
-    check($xpath->query('//label[contains(@class, "rental-category-card")]/img')->length === 18, 'Each vehicle card has an image.');
+    check($xpath->query('//label[contains(@class, "rental-category-card")]/img')->length === 20, 'Each vehicle card has an image.');
+    foreach (['small', 'midsize', 'large'] as $size) {
+        check($xpath->query('//input[contains(@value, "[car-category:premium-' . $size . '-suv]")]')->length === 1,
+              'Premium SUV sizes are individually selectable.');
+    }
+    check($xpath->query('//input[contains(@value, "[car-category:premium-suv]")]')->length === 0,
+          'The generic premium SUV card is replaced by the size choices.');
+    $bus = $xpath->query('//input[contains(@value, "[car-category:nine-seat-minibus]")]/parent::label')->item(0);
+    check(trim($bus->textContent) === ($language === 'he' ? 'רכב 9 מקומות' : '9-seat vehicle'), 'Only the short title is shown on the minibus card.');
+    check($xpath->query('./following-sibling::details[not(@open)][summary[@aria-label]][p]', $bus)->length === 1,
+          'Minibus details use a closed help control independent of the checkbox.');
     check($xpath->query('//details[@class="rental-category-help"]')->length === 1, 'Selection instructions remain accessible.');
     check($xpath->query('//input[@name="car_group[]" and @type="hidden"]')->item(0)->getAttribute('value') === '[car-category:website-v1]', 'The existing handler must receive the catalogue selection format.');
     check($xpath->query('//input[@name="passengers"]')->item(0)->getAttribute('value') === '5', 'Preserve the other form controls.');

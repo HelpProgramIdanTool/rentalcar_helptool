@@ -2,12 +2,14 @@
 /**
  * Plugin Name: Rental Form Categories
  * Description: Shared vehicle categories for the existing car rental request forms.
- * Version: 1.1.0
+ * Version: 1.2.0
  */
 defined('ABSPATH') || exit;
 require_once __DIR__ . '/request-email.php';
 
 final class Rental_Form_Categories {
+    const VERSION = '1.2.0';
+
     public static function settings($language) {
         $catalogue_path = __DIR__ . '/categories.json';
         if (!is_readable($catalogue_path)) return ['options' => []];
@@ -24,8 +26,9 @@ final class Rental_Form_Categories {
             ];
             if ($code === 'nine-seat-minibus') {
                 $option['detail'] = $english
-                    ? 'A category B licence recognised in Poland is sufficient for a vehicle with a maximum authorised mass of up to 3.5 tonnes.'
-                    : 'רישיון B המוכר בפולין מספיק לרכב שמשקלו הכולל המותר עד 3.5 טון.';
+                    ? 'Minibus with 9 seats including the driver. A category B licence recognised in Poland is sufficient for a vehicle with a maximum authorised mass of up to 3.5 tonnes.'
+                    : 'מיניבוס עם 9 מקומות כולל הנהג. רישיון B המוכר בפולין מספיק לרכב שמשקלו הכולל המותר עד 3.5 טון.';
+                $option['detail_label'] = $english ? 'About 9-seat vehicles' : 'מידע על רכב 9 מקומות';
             }
             $options[] = $option;
         }
@@ -49,8 +52,8 @@ final class Rental_Form_Categories {
                 ? 'en' : 'he';
             $settings = self::settings($language);
             if ($settings['options']) {
-                wp_enqueue_style('rental-form-categories', plugin_dir_url(__FILE__) . 'cards.css', [], '1.1.0');
-                wp_enqueue_script('rental-form-categories', plugin_dir_url(__FILE__) . 'trip-categories.js', ['trip-page'], '1.1.0', true);
+                wp_enqueue_style('rental-form-categories', plugin_dir_url(__FILE__) . 'cards.css', [], self::VERSION);
+                wp_enqueue_script('rental-form-categories', plugin_dir_url(__FILE__) . 'trip-categories.js', ['trip-page'], self::VERSION, true);
                 wp_add_inline_script('rental-form-categories', 'window.RentalFormCategories=' . wp_json_encode($settings, JSON_HEX_TAG) . ';', 'before');
             }
             return $output;
@@ -72,7 +75,7 @@ final class Rental_Form_Categories {
         $settings = self::settings($english ? 'en' : 'he');
         $options = $settings['options'];
         if (!$options) return $output;
-        wp_enqueue_style('rental-form-categories', plugin_dir_url(__FILE__) . 'cards.css', [], '1.1.0');
+        wp_enqueue_style('rental-form-categories', plugin_dir_url(__FILE__) . 'cards.css', [], self::VERSION);
         $grid->setAttribute('class', $grid->getAttribute('class') . ' rental-category-grid');
         $help = $document->createElement('details');
         $help->setAttribute('class', 'rental-category-help');
@@ -89,8 +92,13 @@ final class Rental_Form_Categories {
         $grid->parentNode->insertBefore($caption, $grid);
         $grid->parentNode->insertBefore($help, $grid);
         $selected = [];
+        $selected_codes = [];
         foreach ($xpath->query('.//input[@checked]', $grid) as $choice) {
-            $selected[] = $choice->getAttribute('value');
+            $value = $choice->getAttribute('value');
+            $selected[] = $value;
+            if (preg_match('/\[car-category:([a-z0-9-]+)\]$/D', $value, $match)) {
+                $selected_codes[] = $match[1];
+            }
         }
         while ($grid->firstChild) $grid->removeChild($grid->firstChild);
         $in_hybrids = false;
@@ -108,22 +116,35 @@ final class Rental_Form_Categories {
             $input->setAttribute('type', 'checkbox');
             $input->setAttribute('name', 'car_group[]');
             $input->setAttribute('value', $option['title'] . ' [car-category:' . $option['code'] . ']');
-            if (in_array($input->getAttribute('value'), $selected, true)) $input->setAttribute('checked', 'checked');
+            if (in_array($input->getAttribute('value'), $selected, true) || in_array($option['code'], $selected_codes, true)) {
+                $input->setAttribute('checked', 'checked');
+            }
             $label->appendChild($input);
             $title = $document->createElement('strong');
             $title->appendChild($document->createTextNode($option['title']));
             $label->appendChild($title);
-            if (isset($option['detail'])) {
-                $detail = $document->createElement('span');
-                $detail->appendChild($document->createTextNode($option['detail']));
-                $label->appendChild($detail);
-            }
             $photo = $document->createElement('img');
             foreach (['src' => $option['photo'], 'alt' => '', 'loading' => 'lazy', 'width' => '480', 'height' => '300'] as $name => $value) {
                 $photo->setAttribute($name, $value);
             }
             $label->appendChild($photo);
-            $grid->appendChild($label);
+            if (isset($option['detail'])) {
+                $card = $document->createElement('div');
+                $card->setAttribute('class', 'rental-card-with-help');
+                $card->appendChild($label);
+                $detail = $document->createElement('details');
+                $detail->setAttribute('class', 'rental-card-help');
+                $control = $document->createElement('summary', '?');
+                $control->setAttribute('aria-label', $option['detail_label']);
+                $description = $document->createElement('p');
+                $description->appendChild($document->createTextNode($option['detail']));
+                $detail->appendChild($control);
+                $detail->appendChild($description);
+                $card->appendChild($detail);
+                $grid->appendChild($card);
+            } else {
+                $grid->appendChild($label);
+            }
         }
         $marker = $document->createElement('input');
         $marker->setAttribute('name', 'car_group[]');

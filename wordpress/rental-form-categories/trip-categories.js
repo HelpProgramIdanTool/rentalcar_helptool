@@ -21,7 +21,7 @@
         else previous.add(value);
     }
 
-    function card(title, detail, checked, photoUrl) {
+    function card(title, detail, checked, photoUrl, detailLabel) {
         const label = document.createElement('label');
         label.className = 'choice choice-card rental-category-card';
         const input = document.createElement('input');
@@ -41,10 +41,24 @@
             photo.loading = 'lazy';
             label.append(photo);
         }
-        if (detail) {
+        if (detail && !detailLabel) {
             const note = document.createElement('small');
             note.textContent = detail;
             label.append(note);
+        }
+        if (detailLabel) {
+            const wrapper = document.createElement('div');
+            wrapper.className = 'rental-card-with-help';
+            const help = document.createElement('details');
+            help.className = 'rental-card-help';
+            const control = document.createElement('summary');
+            control.textContent = '?';
+            control.setAttribute('aria-label', detailLabel);
+            const description = document.createElement('p');
+            description.textContent = detail;
+            help.append(control, description);
+            wrapper.append(label, help);
+            return wrapper;
         }
         return label;
     }
@@ -63,7 +77,7 @@
     help.append(summary, instructions);
     grid.before(caption, help);
     for (const option of settings.options.filter(option => !option.code.startsWith('hybrid-'))) {
-        grid.append(card(option.title, option.detail, selected.has(option.title), option.photo));
+        grid.append(card(option.title, option.detail, selected.has(option.title), option.photo, option.detail_label));
     }
     const hybrids = settings.options.filter(option => option.code.startsWith('hybrid-'));
     if (hybrids.length) {

@@ -4,7 +4,7 @@ import unicodedata
 from django.db.models import BooleanField, Case, Prefetch, Value, When
 
 from suppliers.models import Supplier, VehicleModel, WebsiteVehicleCategory, WebsiteVehicleGroup
-from suppliers.website_categories import HYBRID_GROUPS
+from suppliers.website_categories import DEFAULT_PREMIUM_SUV_SIZE, HYBRID_GROUPS, PREMIUM_SUV_SIZES
 
 
 # The catalog image contains these individual models in this order.
@@ -51,7 +51,6 @@ HYBRID_EXAMPLES = {
     'small-car': 'yaris', 'small-suv': 'yaris-cross', 'midsize-suv': 'chr',
     'family-car': 'corolla', 'family-estate': 'corolla-estate', 'premium-suv': 'lexus-nx',
 }
-PREMIUM_SUV_SIZES = ('premium-small-suv', 'premium-midsize-suv', 'premium-large-suv')
 PUBLIC_MODEL_NAMES = {
     'hyundai i30': 'Hyundai i30',
     'hyundai i 30': 'Hyundai i30',
@@ -144,7 +143,7 @@ def catalogue(hebrew, wording):
             group_cards = special
         elif category.code == 'premium-suv':
             row.web_kind = 'hybrid-premium-suv' if row.hybrid else (
-                row.website_variant if row.website_variant in PREMIUM_SUV_SIZES else 'premium-midsize-suv')
+                row.website_variant if row.website_variant in PREMIUM_SUV_SIZES else DEFAULT_PREMIUM_SUV_SIZE)
             row.web_label = wording['premium_types'][row.web_kind]
             group_cards = hybrids if row.hybrid else regular
         else:

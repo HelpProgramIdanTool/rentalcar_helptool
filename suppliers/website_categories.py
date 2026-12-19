@@ -10,6 +10,8 @@ from .models import WebsiteVehicleCategory, WebsiteVehicleGroup
 CATALOGUE_MARKER = 'website-v1'
 HYBRID_CHOICE = 'hybrid-only'
 HYBRID_PREFIX = 'hybrid-'
+PREMIUM_SUV_SIZES = ('premium-small-suv', 'premium-midsize-suv', 'premium-large-suv')
+DEFAULT_PREMIUM_SUV_SIZE = 'premium-midsize-suv'
 CHOICE_SUFFIX = re.compile(r'\s*\[car-category:([a-z0-9-]{1,40})\]$', re.IGNORECASE)
 HYBRID_GROUPS = Q(is_hybrid=True) | (
     Q(is_hybrid__isnull=True)
@@ -54,10 +56,16 @@ def website_group_choices(requirements, legacy_map):
         legacy_ids = {pk for name in previous_choices for pk in (legacy_map or {}).get(name, ())}
         hybrid_categories = {code.removeprefix(HYBRID_PREFIX) for code in requested if code.startswith(HYBRID_PREFIX)}
         regular_categories = {code for code in requested if not code.startswith(HYBRID_PREFIX)}
+        premium_sizes = regular_categories.intersection(PREMIUM_SUV_SIZES)
+        regular_categories.difference_update(PREMIUM_SUV_SIZES)
+        premium_variants = Q(website_variant__in=premium_sizes)
+        if DEFAULT_PREMIUM_SUV_SIZE in premium_sizes:
+            premium_variants |= ~Q(website_variant__in=PREMIUM_SUV_SIZES)
         groups = groups.filter(
             Q(category__code__in=regular_categories)
             | Q(vehicle_group_id__in=legacy_ids)
             | (Q(category__code__in=hybrid_categories) & HYBRID_GROUPS)
+            | (Q(category__code='premium-suv') & premium_variants & ~HYBRID_GROUPS)
         )
     if hybrid_only:
         groups = groups.filter(HYBRID_GROUPS)

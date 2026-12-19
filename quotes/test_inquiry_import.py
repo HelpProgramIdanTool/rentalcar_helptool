@@ -462,6 +462,29 @@ class WebsiteCategoryImportTests(TestCase):
         self.assertEqual(self.select_groups(['Midsize SUV [car-category:midsize-suv]'], english=True)['vehicle_groups'], [])
         self.assertEqual(self.select_groups(['רכב קטן'])['vehicle_groups'], [original.pk])
 
+    def test_premium_suv_sizes_use_the_same_memberships_as_the_public_catalogue(self):
+        small = self.group('WEB-PREM-S', 'premium-suv', website_variant='premium-small-suv', is_hybrid=False)
+        medium = self.group('WEB-PREM-M', 'premium-suv', website_variant='premium-midsize-suv', is_hybrid=False)
+        default = self.group('WEB-PREM-DEFAULT', 'premium-suv', is_hybrid=False)
+        large = self.group('WEB-PREM-L', 'premium-suv', website_variant='premium-large-suv', is_hybrid=False)
+        hybrid = self.group('WEB-PREM-H', 'premium-suv', website_variant='premium-small-suv', is_hybrid=True)
+        expectations = {
+            'premium-small-suv': [small.pk],
+            'premium-midsize-suv': [medium.pk, default.pk],
+            'premium-large-suv': [large.pk],
+            'hybrid-premium-suv': [hybrid.pk],
+            'premium-suv': [small.pk, medium.pk, default.pk, large.pk, hybrid.pk],
+        }
+        for code, ids in expectations.items():
+            with self.subTest(code=code):
+                result = self.select_groups([f'Premium SUV [car-category:{code}]'])
+                self.assertCountEqual(result['vehicle_groups'], ids)
+        mixed = self.select_groups([
+            'Large premium SUV [car-category:premium-large-suv]',
+            'Hybrid premium SUV [car-category:hybrid-premium-suv]',
+        ])
+        self.assertCountEqual(mixed['vehicle_groups'], [large.pk, hybrid.pk])
+
     def test_hybrid_choice_and_special_capacity_follow_catalogue_data(self):
         hybrid = self.group('WEB-HYBRID', 'midsize-suv')
         VehicleGroup.objects.filter(pk=hybrid.pk).update(fuel_type_note='היברידי')

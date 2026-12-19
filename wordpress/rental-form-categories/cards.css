@@ -84,6 +84,55 @@ form .rental-category-card:focus-within {
 .rental-category-help p { margin: .35rem 0 0; }
 .rental-category-caption { margin: .5rem 0 0; }
 
+.rental-card-with-help {
+  display: grid;
+  position: relative;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.rental-card-with-help .rental-category-card strong {
+  padding-inline-end: 2rem;
+}
+
+.rental-card-help {
+  position: absolute;
+  inset: .4rem .55rem auto;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.rental-card-help summary {
+  display: grid;
+  place-items: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  margin-inline-start: auto;
+  margin-inline-end: 1.2rem;
+  border: 1px solid #49738a;
+  border-radius: 50%;
+  background: #f0f5f9;
+  color: #142e42;
+  font-weight: 700;
+  line-height: 1;
+  list-style: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.rental-card-help summary::-webkit-details-marker { display: none; }
+.rental-card-help summary:focus-visible { outline: 2px solid #145b75; }
+.rental-card-help p {
+  margin-block: .35rem 0;
+  padding: .65rem;
+  border: 1px solid #bacbd8;
+  border-radius: .55rem;
+  background: #fff;
+  color: #142e42;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+}
+
 @media (max-width: 760px) {
   form .rental-category-grid {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));

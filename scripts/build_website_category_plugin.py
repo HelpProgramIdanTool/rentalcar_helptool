@@ -13,14 +13,16 @@ from PIL import Image, ImageOps
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / 'wordpress' / 'rental-form-categories'
 CATALOGUE = ROOT / 'suppliers' / 'data' / 'website_vehicle_categories_20261218.json'
+PILOT_LABELS = ROOT / 'quotes' / 'website_quote_pilot_copy.json'
 FLEET_VERSION = '8184e29'
 FLEET = {
     'small-car': 0, 'family-car': 1, 'family-estate': 2, 'large-estate': 11,
     'executive-saloon': 12, 'premium-saloon': 8,
-    'midsize-suv': 3, 'large-suv': 6, 'premium-suv': 7,
+    'midsize-suv': 3, 'large-suv': 6, 'premium-midsize-suv': 7,
     'seven-seat-minivan': 9, 'seven-seat-suv': 13, 'special-vehicles': 14,
     'hybrid-family-car': 1, 'hybrid-small-suv': 4, 'hybrid-midsize-suv': 5,
 }
+PREMIUM_PHOTOS = {'premium-small-suv': 0, 'premium-large-suv': 1}
 HYBRIDS = {
     'hybrid-family-car': ('רכב משפחתי היברידי', 'Hybrid family car'),
     'hybrid-small-suv': ('SUV היברידי קטן', 'Small hybrid SUV'),
@@ -49,7 +51,18 @@ def build(output_directory):
     for filename in ('rental-form-categories.php', 'trip-categories.js', 'request-email.php', 'cards.css'):
         copy2(PLUGIN / filename, output_directory / filename)
     categories = json.loads(CATALOGUE.read_text(encoding='utf-8'))
-    public = [{key: entry[key] for key in ('code', 'name_he', 'name_en')} for entry in categories]
+    pilot = json.loads(PILOT_LABELS.read_text(encoding='utf-8'))
+    public = []
+    for entry in categories:
+        code = entry['code']
+        if code == 'premium-suv':
+            for size, name in pilot['he']['premium_types'].items():
+                if size.startswith('premium-'):
+                    public.append(dict(code=size, name_he=name, name_en=pilot['en']['premium_types'][size]))
+        elif code == 'nine-seat-minibus':
+            public.append(dict(code=code, name_he='רכב 9 מקומות', name_en='9-seat vehicle'))
+        else:
+            public.append({key: entry[key] for key in ('code', 'name_he', 'name_en')})
     public.extend({'code': code, 'name_he': names[0], 'name_en': names[1]} for code, names in HYBRIDS.items())
     cars = output_directory / 'cars'
     cars.mkdir(exist_ok=True)
@@ -59,11 +72,15 @@ def build(output_directory):
     special_fleet = image_from_catalogue('rental-fleet-special.jpg')
     images['small-suv'] = tile(special_fleet, 3, 3, 2)
     images['hybrid-premium-suv'] = tile(special_fleet, 5, 3, 2)
+    premium_fleet = image_from_catalogue('rental-premium-suvs.webp')
+    images.update({code: tile(premium_fleet, index, 2, 1) for code, index in PREMIUM_PHOTOS.items()})
     for entry in public:
         code = entry['code']
         entry['photo'] = code
         image = ImageOps.fit(images[code], (480, 300), method=Image.Resampling.LANCZOS)
         image.save(cars / f'{code}.webp', quality=82)
+    # Cached forms may still reference the former single premium SUV card.
+    copy2(cars / 'premium-midsize-suv.webp', cars / 'premium-suv.webp')
     (output_directory / 'categories.json').write_text(
         json.dumps(public, ensure_ascii=False, indent=2) + '\n', encoding='utf-8',
     )
