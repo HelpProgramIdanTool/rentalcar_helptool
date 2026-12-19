@@ -123,6 +123,22 @@ class WebsiteQuotePilotTests(TestCase):
         self.assertEqual(before, (Quote.objects.count(), QuoteOption.objects.count(), Customer.objects.count(), Booking.all_objects.count()))
         self.assertFalse(mail.outbox)
 
+    def test_normal_form_has_no_example_link_and_customers_cannot_load_sample_dates(self):
+        for language in ('he', 'en'):
+            response = self.client.get(f'{self.url}?lang={language}')
+            self.assertNotContains(response, 'example=krakow')
+            self.assertNotContains(response, response.context['copy']['example'])
+            self.assertNotContains(response, 'value="19-04-2027"')
+        # Exercise the shared form independently of the current staff-only access gate.
+        self.client.force_login(get_user_model().objects.create_user(username='test-customer'))
+        with patch('quotes.website_quote_pilot._pilot_only'):
+            for language in ('he', 'en'):
+                response = self.client.get(f'{self.url}?lang={language}&example=krakow')
+                self.assertNotContains(response, 'example=krakow')
+                self.assertNotContains(response, 'class="pilot-label"')
+                self.assertFalse(response.context['example'])
+                self.assertNotContains(response, 'value="19-04-2027"')
+
     def test_hebrew_example_uses_catalogue_labels_and_illustrations(self):
         response = self.client.get(f'{self.url}?lang=he&example=krakow')
         self.assertContains(response, '<html lang="he" dir="rtl">')

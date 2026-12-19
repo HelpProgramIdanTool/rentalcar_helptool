@@ -27,12 +27,11 @@
     {% if not results and not offer_sent %}
     <div class="welcome">
       <div class="intro">
-        <p class="pilot-label">{{ copy.pilot }}</p>
+        {% if request.user.is_staff %}<p class="pilot-label">{{ copy.pilot }}</p>{% endif %}
         <h1>{{ copy.title }}</h1>
         <p>{{ copy.intro }}</p>
         <p class="partner-names">{% for supplier in partner_names %}<bdi>{{ supplier }}</bdi>{% if not forloop.last %} · {% endif %}{% endfor %}</p>
         <div class="intro-actions">
-          <a href="?lang={{ lang }}&amp;example=krakow#rental-form">{{ copy.example }}</a>
           <a href="#ask-idan" class="personal-link">
             <img src="{% static 'partners/idan-portrait.jpg' %}" alt="" width="34" height="34">
             {{ copy.ask_idan_short }}

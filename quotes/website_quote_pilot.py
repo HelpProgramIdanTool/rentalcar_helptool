@@ -343,7 +343,9 @@ def website_quote_pilot(request):
     hebrew = lang == 'he'
     wording = pilot_copy()[lang]
     regular, hybrids, special, memberships = catalogue(hebrew, wording)
-    initial = EXAMPLE if request.GET.get('example') == 'krakow' else None
+    # Test data is opt-in even when the same template is used for a customer.
+    staff_example = request.user.is_staff and request.method == 'GET' and request.GET.get('example') == 'krakow'
+    initial = EXAMPLE if staff_example else None
     incoming = payload['trip'] if payload else None if selecting else post
     form = WebsiteQuotePilotForm(incoming, initial=initial, wording=wording, categories=[*regular, *hybrids, *special])
     manual = {card['code'] for card in special if card.get('request_only')}
