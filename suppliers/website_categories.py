@@ -1,6 +1,9 @@
 """Read choices sent by the updated WordPress rental forms."""
 
+import json
 import re
+from functools import lru_cache
+from pathlib import Path
 
 from django.db.models import Q
 
@@ -17,6 +20,27 @@ HYBRID_GROUPS = Q(is_hybrid=True) | (
     Q(is_hybrid__isnull=True)
     & (Q(vehicle_group__fuel_type_note__iexact='היברידי') | Q(vehicle_group__fuel_type_note__iexact='hybrid'))
 )
+
+
+@lru_cache(maxsize=1)
+def _form_label_codes():
+    root = Path(__file__).resolve().parent.parent
+    labels = json.loads((root / 'suppliers/data/website_form_labels.json').read_text(encoding='utf-8'))
+    pilot = json.loads((root / 'quotes/website_quote_pilot_copy.json').read_text(encoding='utf-8'))
+    labels.update({code: [pilot[lang]['premium_types'][code] for lang in ('he', 'en')]
+                   for code in PREMIUM_SUV_SIZES})
+    return {name.casefold(): code for code, names in labels.items() for name in names}
+
+
+def compact_category_codes(names):
+    """Resolve the visible labels printed by both website forms."""
+    labels = {name.casefold(): code
+              for code, he, en in WebsiteVehicleCategory.objects.values_list('code', 'name_he', 'name_en')
+              for name in (he, en)}
+    labels.update(_form_label_codes())
+    codes = [labels[name.casefold()] for name in names if name.casefold() in labels]
+    unknown = [name for name in names if name.casefold() not in labels]
+    return list(dict.fromkeys(codes)), unknown
 
 
 def split_choices(items):

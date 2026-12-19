@@ -47,7 +47,62 @@ GPS: לא
 '''
 
 
+COMPACT_SAMPLE = '''שם ושם משפחה: Test Customer
+
+קבלת הרכב: Kraków · שדה תעופה · 11/08/2027 10:00
+החזרת הרכב: Kraków · שדה תעופה · 22/08/2027 16:00
+
+ימי השכרה: 12
+
+קבוצות רכב: מיניוואן עם 7 מקומות · רכב 9 מקומות · רכבים מיוחדים
+
+תוספות: כיסאות / בוסטרים × 3 · יציאה מחוץ לפולין — סלובקיה
+
+מה חשוב ללקוח: מחיר נמוך, פיקדון נמוך, רכב גדול יותר, נוחות
+
+פתיחת הבקשה המלאה: https://example.invalid/wp-admin/post.php?post=123&action=edit
+'''
+
+
 class ParserTests(SimpleTestCase):
+    def test_compact_request_imports_route_and_extras_without_guessing_details(self):
+        data, requirements, warnings = parse_inquiry(COMPACT_SAMPLE)
+        self.assertEqual(data['full_name'], 'Test Customer')
+        self.assertEqual((data['pickup_city'], data['return_city']), ('Kraków', 'Kraków'))
+        self.assertEqual((data['pickup_service'], data['return_service']), ('AIRPORT', 'AIRPORT'))
+        self.assertEqual((data['pickup_date'], data['pickup_time']), ('11-08-2027', '10:00'))
+        self.assertEqual((data['return_date'], data['return_time']), ('22-08-2027', '16:00'))
+        self.assertEqual(data['extra_choices'], ['CHILD_SEAT'])
+        self.assertEqual(data['child_seat_quantity'], '3')
+        self.assertTrue(data['cross_border_requested'])
+        self.assertEqual(data['customer_notes'], COMPACT_SAMPLE)
+        self.assertEqual(data['preferred_language'], '')
+        self.assertEqual(data['email'], '')
+        self.assertEqual(data['driver_requirements'], {})
+        self.assertIsNone(requirements['passengers'])
+        self.assertFalse(requirements['automatic'])
+        self.assertTrue(any('полной заявке' in warning for warning in warnings))
+
+    def test_compact_request_accepts_trip_address_and_ignores_labels_in_notes(self):
+        raw = (
+            COMPACT_SAMPLE.replace('Kraków · שדה תעופה · 11', 'Test Town, Slovakia · ADDRESS · Test Hotel Airport · 11')
+            .replace('תוספות: כיסאות / בוסטרים × 3 · יציאה מחוץ לפולין — סלובקיה',
+                     'תוספות: GPS · שרשראות שלג — בקשה להמלצה')
+            .replace('פתיחת הבקשה המלאה:',
+                     'הערות הלקוח:\nתוספות: כיסאות / בוסטרים × 9\n'
+                     'Driver 1 requirements: age 18 years; licence experience 2 months\n\nפתיחת הבקשה המלאה:')
+        )
+        data, _, warnings = parse_inquiry(raw)
+        self.assertEqual(data['pickup_city'], 'OTHER')
+        self.assertEqual(data['pickup_other_city'], 'Test Town')
+        self.assertEqual(data['pickup_other_country'], 'Slovakia')
+        self.assertEqual(data['pickup_service'], 'ADDRESS')
+        self.assertEqual(data['pickup_address'], 'Test Hotel Airport')
+        self.assertEqual(data['extra_choices'], ['NAVIGATION'])
+        self.assertFalse(data['cross_border_requested'])
+        self.assertEqual(data['driver_requirements'], {})
+        self.assertTrue(any('цепям для снега' in warning for warning in warnings))
+
     def test_website_request_without_gps_is_valid_and_does_not_add_navigation(self):
         data,requirements,warnings=parse_inquiry(SAMPLE.replace('GPS: לא\n',''))
         self.assertNotIn('NAVIGATION',data['extra_choices'])
@@ -433,6 +488,31 @@ class WebsiteCategoryImportTests(TestCase):
         response = self.client.post(reverse('quotes:import_inquiry'), {'text': text})
         self.assertEqual(response.status_code, 200)
         return response.json()['fields']
+
+    def test_operator_imports_the_short_email_without_category_codes(self):
+        seven = self.group('WEB-7', 'seven-seat-minivan', seats=7, transmission='MANUAL')
+        nine = self.group('WEB-9', 'nine-seat-minibus', seats=9)
+        special = self.group('WEB-SPECIAL', 'special-vehicles')
+        self.group('WEB-SUV', 'seven-seat-suv', seats=7)
+        self.group('WEB-HIDDEN', 'nine-seat-minibus', seats=9, hidden=True)
+        response = self.client.post(reverse('quotes:import_inquiry'), {'text': COMPACT_SAMPLE})
+        self.assertEqual(response.status_code, 200)
+        result = response.json()
+        self.assertCountEqual(result['fields']['vehicle_groups'], [seven.pk, nine.pk, special.pk])
+        self.assertEqual(result['fields']['child_seat_quantity'], '3')
+        self.assertFalse(Quote.objects.exists())
+
+    def test_short_email_resolves_english_labels_and_leaves_unknown_groups_unselected(self):
+        small = self.group('WEB-PREM-S', 'premium-suv', website_variant='premium-small-suv', is_hybrid=False)
+        self.group('WEB-PREM-L', 'premium-suv', website_variant='premium-large-suv', is_hybrid=False)
+        hybrid = self.group('WEB-PREM-H', 'premium-suv', is_hybrid=True)
+        text = COMPACT_SAMPLE.replace('מיניוואן עם 7 מקומות · רכב 9 מקומות · רכבים מיוחדים',
+                                      'Small premium SUV · Hybrid premium SUV · Test Unknown Car')
+        response = self.client.post(reverse('quotes:import_inquiry'), {'text': text})
+        self.assertEqual(response.status_code, 200)
+        result = response.json()
+        self.assertCountEqual(result['fields']['vehicle_groups'], [small.pk, hybrid.pk])
+        self.assertTrue(any('Test Unknown Car' in warning for warning in result['warnings']))
 
     def test_new_choices_distinguish_seven_and_nine_seats_on_both_sites(self):
         seven = self.group('WEB-7', 'seven-seat-suv', seats=7)

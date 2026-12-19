@@ -9,7 +9,7 @@ from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 
-from suppliers.website_categories import split_choices, website_group_choices
+from suppliers.website_categories import compact_category_codes, split_choices, website_group_choices
 
 from .forms import FirstInquiryForm
 
@@ -193,6 +193,8 @@ def _parse_other_site(text, raw, city_names=None):
 
 def parse_inquiry(raw, *, city_names=None):
     data, requirements, warnings = _parse_inquiry(raw, city_names=city_names)
+    if requirements.get("compact"):
+        return data, requirements, warnings
     rows = re.findall(r'Driver \d+ requirements: age (\d+) years; licence experience (\d+) months', html.unescape(raw))
     if rows:
         from config.driver_eligibility import validate_driver_details
@@ -202,15 +204,128 @@ def parse_inquiry(raw, *, city_names=None):
     return data, requirements, warnings
 
 
+def _read_route(sections, city_names, data, warnings, *, compact=False):
+    cities = {"קרקוב": "Kraków", "קראקוב": "Kraków", "ורשה": "Warszawa", "וורשה": "Warszawa",
+              "קטוביץ": "Katowice", "גדנסק": "Gdańsk", "ורוצלב": "Wrocław",
+              "פוזנן": "Poznań", "לובלין": "Lublin", "ז'שוב": "Rzeszów"}
+    known_cities = set(city_names) if city_names is not None else set(dict(FirstInquiryForm.CITY_CHOICES))
+    for side in ("pickup", "return"):
+        city = sections.get((side, "עיר"), "")
+        country = ""
+        if compact and city not in known_cities:
+            city, _, country = (part.strip() for part in city.partition(","))
+        mapped_city = cities.get(city, city)
+        if mapped_city and mapped_city not in known_cities:
+            data[f"{side}_city"] = "OTHER"
+            data[f"{side}_other_city"] = mapped_city
+            data[f"{side}_other_country"] = country
+            if not country:
+                warnings.append(f"Укажите страну для другого места {('получения' if side == 'pickup' else 'возврата')}.")
+        else:
+            data[f"{side}_city"] = mapped_city
+        place = sections.get((side, "מקום"), "")
+        accommodation = is_accommodation_location(place)
+        explicit_service = place.upper() if compact and place.upper() in {"AIRPORT", "CITY_BRANCH", "ADDRESS"} else ""
+        if explicit_service:
+            data[f"{side}_service"] = explicit_service
+        elif is_airport_location(place):
+            data[f"{side}_service"] = "AIRPORT"
+        elif accommodation or "כתובת" in place:
+            data[f"{side}_service"] = "ADDRESS"
+        else:
+            data[f"{side}_service"] = {"סניף": "CITY_BRANCH", "סניף בעיר": "CITY_BRANCH"}.get(place, "")
+        data[f"{side}_address"] = (
+            place if data[f"{side}_service"] == "ADDRESS" and place not in {"מלון", "כתובת"} else ""
+        )
+        if compact:
+            data[f"{side}_address"] = sections.get((side, "כתובת"), "")
+            data.setdefault(f"{side}_other_city", "")
+            data.setdefault(f"{side}_other_country", "")
+        if accommodation and not (compact and data[f"{side}_address"]):
+            warnings.append("Уточните название и точный адрес отеля перед отправкой предложения.")
+        date = sections.get((side, "תאריך"), "")
+        parsed_date = ""
+        for date_format in ("%Y-%m-%d", "%d/%m/%Y", "%d.%m.%Y", "%d-%m-%Y"):
+            try:
+                parsed_date = datetime.strptime(date, date_format).strftime("%d-%m-%Y")
+                break
+            except ValueError:
+                continue
+        if not parsed_date:
+            warnings.append("Проверьте даты получения и возврата: дата в заявке не распознана.")
+        data[f"{side}_date"] = parsed_date
+        data[f"{side}_time"] = sections.get((side, "שעה"), "")
+
+
+def _parse_compact_inquiry(lines, raw, city_names):
+    fields = {}
+    for line in lines:
+        key, separator, value = line.partition(":")
+        key = key.strip()
+        if key in {"הערות לקבלה ולהחזרה", "הערות הלקוח", "פתיחת הבקשה המלאה"}:
+            break
+        if separator:
+            fields.setdefault(key, value.strip())
+
+    warnings = [
+        "В коротком письме нет контактов, языка, числа водителей и их возраста и стажа. "
+        "Перед отправкой оферты проверьте данные в полной заявке по ссылке из письма.",
+        "Проверьте коробку передач, число пассажиров и багаж по полной заявке.",
+    ]
+    name = fields.get("שם ושם משפחה", "")
+    data = {
+        "customer_notes": raw, "full_name": name, "first_name": name, "last_name": "",
+        "preferred_language": "", "email": "", "phone_1": "", "phone_2": "", "phone_3": "",
+        "driver_count": 1, "driver_requirements": {}, "young_driver_quantity": "",
+        "extra_choices": [], "child_seat_quantity": "", "cross_border_requested": False,
+    }
+    sections = {}
+    for side, label in (("pickup", "קבלת הרכב"), ("return", "החזרת הרכב")):
+        parts = [part.strip() for part in fields.get(label, "").split("·")]
+        if len(parts) < 3:
+            continue
+        moment = parts[-1].split()
+        sections.update({
+            (side, "עיר"): parts[0], (side, "מקום"): parts[1],
+            (side, "כתובת"): " · ".join(parts[2:-1]),
+            (side, "תאריך"): moment[0] if moment else "",
+            (side, "שעה"): moment[1] if len(moment) > 1 else "",
+        })
+    _read_route(sections, city_names, data, warnings, compact=True)
+
+    for extra in fields.get("תוספות", "").split("·"):
+        label = extra.strip()
+        seat = re.fullmatch(r"כיסאות / בוסטרים(?:\s*×\s*(\d+))?", label)
+        if seat:
+            data["extra_choices"].append("CHILD_SEAT")
+            data["child_seat_quantity"] = seat[1] or ""
+            if not seat[1]:
+                warnings.append("Уточните количество детских кресел.")
+        elif label in {"GPS", "שרשראות שלג"}:
+            data["extra_choices"].append("NAVIGATION" if label == "GPS" else "SNOW_CHAINS")
+        elif label == "שרשראות שלג — בקשה להמלצה":
+            warnings.append("Клиент просит рекомендацию по цепям для снега. Уточните у поставщика перед ответом.")
+        elif label.partition(" — ")[0] == "יציאה מחוץ לפולין":
+            data["cross_border_requested"] = True
+    data["internal_notes"] = "\n".join(warnings)
+    requirements = {
+        "compact": True, "passengers": None, "bags": None, "automatic": False, "manual": False,
+        "categories": [name.strip() for name in fields.get("קבוצות רכב", "").split("·") if name.strip()],
+    }
+    return data, requirements, warnings
+
+
 def _parse_inquiry(raw, city_names=None):
     text = html.unescape(raw).replace("\\", "").replace("\u00a0", " ")
     # Pasted mail may contain Markdown links instead of plain contact values.
     text = re.sub(r"\[([^\]\n]+)\]\([^\n)]*\)", r"\1", text)
+    lines = [line.strip().strip("*").strip() for line in text.splitlines()]
+    if re.match(r"שם ושם משפחה\s*:", next((line for line in lines if line), "")) and "קבלת הרכב:" in text:
+        return _parse_compact_inquiry(lines, raw, city_names)
     if 'תאריך קבלת הרכב:' in text and 'שם ושם המשפחה:' in text:
         return _parse_other_site(text, raw, city_names=city_names)
     if "קבלת הרכב" not in text and "מספר פנייה" not in text:
         return parse_free_text_inquiry(raw)
-    lines = [line.strip().strip("*").strip() for line in text.splitlines()]
     fields, sections, section = {}, {}, ""
     for line in lines:
         if line.rstrip(":") in ("קבלת הרכב", "החזרת הרכב"):
@@ -227,46 +342,7 @@ def _parse_inquiry(raw, city_names=None):
             "full_name": fields.get("שם", ""), "first_name": fields.get("שם", ""), "last_name": "",
             "email": fields.get("דוא״ל", fields.get('דוא"ל', "")),
             "phone_1": fields.get("טלפון / וואטסאפ", ""), "extra_choices": []}
-    cities = {"קרקוב": "Kraków", "קראקוב": "Kraków", "ורשה": "Warszawa", "וורשה": "Warszawa",
-              "קטוביץ": "Katowice", "גדנסק": "Gdańsk", "ורוצלב": "Wrocław",
-              "פוזנן": "Poznań", "לובלין": "Lublin", "ז'שוב": "Rzeszów"}
-    for side in ("pickup", "return"):
-        city = sections.get((side, "עיר"), "")
-        mapped_city = cities.get(city, city)
-        known_cities = set(city_names) if city_names is not None else set(dict(FirstInquiryForm.CITY_CHOICES))
-        if mapped_city and mapped_city not in known_cities:
-            data[f"{side}_city"] = "OTHER"
-            data[f"{side}_other_city"] = mapped_city
-            data[f"{side}_other_country"] = ""
-            warnings.append(f"Укажите страну для другого места {('получения' if side == 'pickup' else 'возврата')}.")
-        else:
-            data[f"{side}_city"] = mapped_city
-        place = sections.get((side, "מקום"), "")
-        accommodation = is_accommodation_location(place)
-        if is_airport_location(place):
-            data[f"{side}_service"] = "AIRPORT"
-        elif accommodation or "כתובת" in place:
-            data[f"{side}_service"] = "ADDRESS"
-        else:
-            data[f"{side}_service"] = {"סניף": "CITY_BRANCH", "סניף בעיר": "CITY_BRANCH"}.get(place, "")
-        data[f"{side}_address"] = (
-            place if data[f"{side}_service"] == "ADDRESS" and place not in {"מלון", "כתובת"} else ""
-        )
-        if accommodation:
-            warnings.append("Уточните название и точный адрес отеля перед отправкой предложения.")
-        date = sections.get((side, "תאריך"), "")
-        parsed_date = ""
-        for date_format in ("%Y-%m-%d", "%d/%m/%Y", "%d.%m.%Y", "%d-%m-%Y"):
-            try:
-                parsed_date = datetime.strptime(date, date_format).strftime("%d-%m-%Y")
-                break
-            except ValueError:
-                continue
-        if not parsed_date:
-            warnings.append("Проверьте даты получения и возврата: дата в заявке не распознана.")
-        date = parsed_date
-        data[f"{side}_date"] = date
-        data[f"{side}_time"] = sections.get((side, "שעה"), "")
+    _read_route(sections, city_names, data, warnings)
     def answer(label):
         match = re.search(r"^" + re.escape(label) + r"\s*:\s*(כן|לא)\s*$", text, re.M)
         return match.group(1) if match else ""
@@ -329,7 +405,10 @@ def suitable_group(group, requirements, category_map=None, *, website_choice=Non
     seats = requirements["passengers"]
     capacity = website_choice.seats if website_choice and website_choice.seats is not None else group.seats
     transmission = (website_choice.transmission if website_choice else '') or group.transmission
-    if not seats or (capacity is not None and capacity < seats):
+    if seats is None:
+        if not (requirements.get("compact") and website_choice is not None):
+            return False
+    elif not seats or (capacity is not None and capacity < seats):
         return False
     if requirements["automatic"] and transmission != "AUTOMATIC":
         return False
@@ -412,15 +491,23 @@ def import_inquiry(request):
         return JsonResponse({"error": "Вставьте заявку (до 30 000 символов)."}, status=400)
     form = FirstInquiryForm()
     data, requirements, warnings = parse_inquiry(raw, city_names=dict(form.fields['pickup_city'].choices))
+    compact = requirements.get("compact", False)
     structured = "מספר נוסעים כולל הנהג" in raw and "קבלת הרכב" in raw
     structured = structured or ('תאריך קבלת הרכב:' in raw and 'שם ושם המשפחה:' in raw)
     if not structured and not any(data.get(name) for name in ("pickup_date", "return_date", "pickup_city", "return_city")):
         return JsonResponse({"error": "Не удалось уверенно распознать даты или город. Существующие поля сохранены."}, status=400)
     groups = []
-    if structured:
-        from suppliers.form_categories import category_map
-        approved = category_map()
-        website = website_group_choices(requirements, approved)
+    if compact or structured:
+        if compact:
+            codes, unknown = compact_category_codes(requirements["categories"])
+            requirements["category_codes"] = codes
+            website = website_group_choices(requirements, None) if codes else {}
+            if unknown:
+                warnings.append("Не распознаны категории: " + ", ".join(unknown) + ". Проверьте их в полной заявке.")
+        else:
+            from suppliers.form_categories import category_map
+            approved = category_map()
+            website = website_group_choices(requirements, approved)
         candidates = form.fields["vehicle_groups"].queryset
         if website is None:
             groups = [group for group in candidates if suitable_group(group, requirements, approved)]
@@ -432,5 +519,8 @@ def import_inquiry(request):
         if any(group.seats is None and (website is None or website[group.pk].seats is None) for group in groups):
             warnings.append("Не везде указано число мест — проверьте вместимость.")
         if not groups:
-            warnings.append("Подходящие категории не найдены. Проверьте число мест и коробку передач в справочнике.")
+            if compact:
+                warnings.append("Группы для указанных категорий не найдены. Проверьте выбор в полной заявке.")
+            else:
+                warnings.append("Подходящие категории не найдены. Проверьте число мест и коробку передач в справочнике.")
     return JsonResponse({"fields": data, "warnings": warnings, "requirements": requirements})

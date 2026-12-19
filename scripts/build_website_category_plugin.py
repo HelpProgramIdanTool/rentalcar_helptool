@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / 'wordpress' / 'rental-form-categories'
 CATALOGUE = ROOT / 'suppliers' / 'data' / 'website_vehicle_categories_20261218.json'
 PILOT_LABELS = ROOT / 'quotes' / 'website_quote_pilot_copy.json'
+FORM_LABELS = ROOT / 'suppliers' / 'data' / 'website_form_labels.json'
 FLEET_VERSION = '8184e29'
 FLEET = {
     'small-car': 0, 'family-car': 1, 'family-estate': 2, 'large-estate': 11,
@@ -23,12 +24,6 @@ FLEET = {
     'hybrid-family-car': 1, 'hybrid-small-suv': 4, 'hybrid-midsize-suv': 5,
 }
 PREMIUM_PHOTOS = {'premium-small-suv': 0, 'premium-large-suv': 1}
-HYBRIDS = {
-    'hybrid-family-car': ('רכב משפחתי היברידי', 'Hybrid family car'),
-    'hybrid-small-suv': ('SUV היברידי קטן', 'Small hybrid SUV'),
-    'hybrid-midsize-suv': ('SUV היברידי בינוני', 'Midsize hybrid SUV'),
-    'hybrid-premium-suv': ('SUV פרימיום היברידי', 'Hybrid premium SUV'),
-}
 
 
 def image_from_catalogue(filename):
@@ -52,6 +47,7 @@ def build(output_directory):
         copy2(PLUGIN / filename, output_directory / filename)
     categories = json.loads(CATALOGUE.read_text(encoding='utf-8'))
     pilot = json.loads(PILOT_LABELS.read_text(encoding='utf-8'))
+    form_labels = json.loads(FORM_LABELS.read_text(encoding='utf-8'))
     public = []
     for entry in categories:
         code = entry['code']
@@ -59,11 +55,15 @@ def build(output_directory):
             for size, name in pilot['he']['premium_types'].items():
                 if size.startswith('premium-'):
                     public.append(dict(code=size, name_he=name, name_en=pilot['en']['premium_types'][size]))
-        elif code == 'nine-seat-minibus':
-            public.append(dict(code=code, name_he='רכב 9 מקומות', name_en='9-seat vehicle'))
+        elif code in form_labels:
+            he, en = form_labels[code]
+            public.append(dict(code=code, name_he=he, name_en=en))
         else:
             public.append({key: entry[key] for key in ('code', 'name_he', 'name_en')})
-    public.extend({'code': code, 'name_he': names[0], 'name_en': names[1]} for code, names in HYBRIDS.items())
+    public.extend(
+        {'code': code, 'name_he': he, 'name_en': en}
+        for code, (he, en) in form_labels.items() if code.startswith('hybrid-')
+    )
     cars = output_directory / 'cars'
     cars.mkdir(exist_ok=True)
     fleet = image_from_catalogue('rental-fleet.jpg')
