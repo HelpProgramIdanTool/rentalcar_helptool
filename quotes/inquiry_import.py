@@ -269,8 +269,18 @@ def _parse_compact_inquiry(lines, raw, city_names):
 
     warnings = [
         "Проверьте язык клиента, число водителей, их возраст и стаж по полной заявке.",
-        "Проверьте коробку передач, число пассажиров и багаж по полной заявке.",
+        "Проверьте коробку передач по полной заявке.",
     ]
+    passenger_text = fields.get("מספר נוסעים כולל הנהג", "")
+    luggage_text = fields.get("מספר מזוודות משוער", "")
+    passengers = int(passenger_text) if re.fullmatch(r"[1-9]", passenger_text) else None
+    bags = int(luggage_text) if re.fullmatch(r"[0-9]{1,9}", luggage_text) else None
+    quantities = []
+    for label, amount in (("Пассажиров, включая водителя", passengers), ("Чемоданов", bags)):
+        if amount is not None:
+            quantities.append(f"{label}: {amount}")
+        else:
+            warnings.append(f"Проверьте количество по полной заявке. {label} — в письме не указано.")
     name = fields.get("שם ושם משפחה", "")
     email = fields.get("דוא״ל", fields.get('דוא"ל', ""))
     if not email:
@@ -310,9 +320,9 @@ def _parse_compact_inquiry(lines, raw, city_names):
             warnings.append("Клиент просит рекомендацию по цепям для снега. Уточните у поставщика перед ответом.")
         elif label.partition(" — ")[0] == "יציאה מחוץ לפולין":
             data["cross_border_requested"] = True
-    data["internal_notes"] = "\n".join(warnings)
+    data["internal_notes"] = "\n".join(quantities + warnings)
     requirements = {
-        "compact": True, "passengers": None, "bags": None, "automatic": False, "manual": False,
+        "compact": True, "passengers": passengers, "bags": bags, "automatic": False, "manual": False,
         "categories": [name.strip() for name in fields.get("קבוצות רכב", "").split("·") if name.strip()],
     }
     return data, requirements, warnings

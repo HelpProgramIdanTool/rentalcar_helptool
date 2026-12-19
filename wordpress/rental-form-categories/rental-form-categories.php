@@ -2,13 +2,13 @@
 /**
  * Plugin Name: Rental Form Categories
  * Description: Shared vehicle categories for the existing car rental request forms.
- * Version: 1.2.1
+ * Version: 1.3.0
  */
 defined('ABSPATH') || exit;
 require_once __DIR__ . '/request-email.php';
 
 final class Rental_Form_Categories {
-    const VERSION = '1.2.1';
+    const VERSION = '1.3.0';
 
     public static function settings($language) {
         $catalogue_path = __DIR__ . '/categories.json';
@@ -54,6 +54,7 @@ final class Rental_Form_Categories {
             if ($settings['options']) {
                 wp_enqueue_style('rental-form-categories', plugin_dir_url(__FILE__) . 'cards.css', [], self::VERSION);
                 wp_enqueue_script('rental-form-categories', plugin_dir_url(__FILE__) . 'trip-categories.js', ['trip-page'], self::VERSION, true);
+                wp_enqueue_script('rental-form-quantities', plugin_dir_url(__FILE__) . 'quantity-controls.js', ['trip-page'], self::VERSION, true);
                 wp_add_inline_script('rental-form-categories', 'window.RentalFormCategories=' . wp_json_encode($settings, JSON_HEX_TAG) . ';', 'before');
             }
             return $output;
@@ -76,6 +77,7 @@ final class Rental_Form_Categories {
         $options = $settings['options'];
         if (!$options) return $output;
         wp_enqueue_style('rental-form-categories', plugin_dir_url(__FILE__) . 'cards.css', [], self::VERSION);
+        wp_enqueue_script('rental-form-quantities', plugin_dir_url(__FILE__) . 'quantity-controls.js', [], self::VERSION, true);
         $grid->setAttribute('class', $grid->getAttribute('class') . ' rental-category-grid');
         $help = $document->createElement('details');
         $help->setAttribute('class', 'rental-category-help');

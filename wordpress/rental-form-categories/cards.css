@@ -139,3 +139,50 @@ form .rental-category-card:focus-within {
     gap: .55rem;
   }
 }
+
+form .rental-quantity {
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
+  inline-size: 100%;
+  max-inline-size: 15rem;
+  direction: ltr;
+}
+
+form .rental-quantity > input,
+form .rental-quantity > button {
+  box-sizing: border-box;
+  block-size: 2.875rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0 .25rem;
+  border: 1px solid #8299a4;
+  color: #142e42;
+  text-align: center;
+  font: inherit;
+}
+
+form .rental-quantity > input {
+  inline-size: 100%;
+  border-inline: 0;
+  border-radius: 0;
+  background: #fff;
+  appearance: textfield;
+}
+
+form .rental-quantity > input::-webkit-inner-spin-button,
+form .rental-quantity > input::-webkit-outer-spin-button { appearance: none; }
+
+form .rental-quantity > button {
+  border-radius: .5rem 0 0 .5rem;
+  background: #ecf5f8;
+  font-size: 1.25rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+form .rental-quantity > button:last-child { border-radius: 0 .5rem .5rem 0; }
+form .rental-quantity > button:enabled:hover { background: #d7ebf2; }
+form .rental-quantity > button:disabled { background: #f3f5f6; color: #61717b; cursor: default; }
+form .rental-quantity > :focus-visible { z-index: 1; outline: 2px solid #145b75; outline-offset: -2px; }
+.rental-quantity-summary { margin-block: .75rem 0; font-weight: 650; }
+.rental-seat-count[hidden], .rental-quantity-summary[hidden] { display: none !important; }

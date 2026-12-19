@@ -512,6 +512,21 @@ class WebsiteCategoryImportTests(TestCase):
         self.assertFalse(any('нет e-mail' in warning for warning in result['warnings']))
         self.assertFalse(Quote.objects.exists())
 
+    def test_operator_imports_counts_and_excludes_groups_with_fewer_seats(self):
+        self.group('WEB-7', 'seven-seat-minivan', seats=7)
+        nine = self.group('WEB-9', 'nine-seat-minibus', seats=9)
+        self.group('WEB-SPECIAL', 'special-vehicles', seats=5)
+        text = COMPACT_SAMPLE.replace('ימי השכרה: 12', 'ימי השכרה: 12\n\nמספר נוסעים כולל הנהג: 8\nמספר מזוודות משוער: 0')
+        response = self.client.post(reverse('quotes:import_inquiry'), {'text': text})
+        self.assertEqual(response.status_code, 200)
+        result = response.json()
+        self.assertEqual(result['requirements']['passengers'], 8)
+        self.assertEqual(result['requirements']['bags'], 0)
+        self.assertEqual(result['fields']['vehicle_groups'], [nine.pk])
+        self.assertIn('Пассажиров, включая водителя: 8', result['fields']['internal_notes'])
+        self.assertIn('Чемоданов: 0', result['fields']['internal_notes'])
+        self.assertEqual(result['fields']['child_seat_quantity'], '3')
+
     def test_short_email_resolves_english_labels_and_leaves_unknown_groups_unselected(self):
         small = self.group('WEB-PREM-S', 'premium-suv', website_variant='premium-small-suv', is_hybrid=False)
         self.group('WEB-PREM-L', 'premium-suv', website_variant='premium-large-suv', is_hybrid=False)

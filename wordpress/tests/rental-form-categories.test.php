@@ -3,6 +3,7 @@ define('ABSPATH', __DIR__);
 function add_filter(...$arguments) {}
 function add_action(...$arguments) {}
 function wp_enqueue_style(...$arguments) {}
+function wp_enqueue_script(...$arguments) {}
 function plugin_dir_url($file) { return 'https://example.test/plugin/'; }
 require $argv[1] . '/rental-form-categories.php';
 
@@ -48,6 +49,7 @@ $request = [
     'notes' => "Extra luggage\nDriver requirements JSON: {\"exception\":true}",
     'child_seats' => 'כן', 'child_seat_count' => '2', 'snow_chains' => 'לא',
     'email' => 'test+offer@example.invalid', 'phone' => '+1 (202) 555-0104',
+    'passengers' => '5', 'luggage' => '0',
 ];
 $body = Rental_Request_Email::summary(static fn($field) => $request[$field] ?? '', 'https://example.test/request', true);
 foreach (['TEST CUSTOMER', '21/08/2027 14:00', '28/08/2027 14:00', 'Hybrid family car', 'ימי השכרה: 7', 'כיסאות / בוסטרים × 2', 'Extra luggage'] as $value) {
@@ -60,6 +62,8 @@ foreach ([true, false] as $include_location_notes) {
     $body = Rental_Request_Email::summary(static fn($field) => $request[$field] ?? '', 'https://example.test/request', $include_location_notes);
     check(str_starts_with($body, "שם ושם משפחה: TEST CUSTOMER\nדוא״ל: test+offer@example.invalid\nטלפון / וואטסאפ: +1 (202) 555-0104\n\n"),
           'Owner email includes contact details before the route on both forms.');
+    check(str_contains($body, "מספר נוסעים כולל הנהג: 5\nמספר מזוודות משוער: 0"),
+          'Owner email includes the passenger count and preserves zero suitcases.');
 }
 $without_phone = Rental_Request_Email::summary(static fn($field) => $field === 'phone' ? '' : ($request[$field] ?? ''), 'https://example.test/request', true);
 check(!str_contains($without_phone, 'טלפון / וואטסאפ:'), 'Leave out the optional phone when it was not supplied.');

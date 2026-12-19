@@ -55,6 +55,12 @@ final class Rental_Request_Email {
             'קבלת הרכב: ' . $route('pickup') . "\n" . 'החזרת הרכב: ' . $route('dropoff'),
             'ימי השכרה: ' . $get('rental_days'),
         ];
+        $quantities = [];
+        foreach (['passengers' => 'מספר נוסעים כולל הנהג', 'luggage' => 'מספר מזוודות משוער'] as $field => $label) {
+            $value = trim((string) $get($field));
+            if ($value !== '') $quantities[] = $label . ': ' . $value;
+        }
+        if ($quantities) $blocks[] = implode("\n", $quantities);
         $groups = [];
         foreach ((array) $get('car_group') as $group) {
             if (preg_match('/\[car-category:(?:website-v1|hybrid-only)\]\s*$/i', $group)) continue;

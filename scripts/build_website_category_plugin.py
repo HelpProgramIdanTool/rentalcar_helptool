@@ -43,7 +43,7 @@ def tile(image, index, columns, rows):
 
 def build(output_directory):
     output_directory.mkdir(parents=True, exist_ok=True)
-    for filename in ('rental-form-categories.php', 'trip-categories.js', 'request-email.php', 'cards.css'):
+    for filename in ('rental-form-categories.php', 'trip-categories.js', 'request-email.php', 'quantity-controls.js', 'cards.css'):
         copy2(PLUGIN / filename, output_directory / filename)
     categories = json.loads(CATALOGUE.read_text(encoding='utf-8'))
     pilot = json.loads(PILOT_LABELS.read_text(encoding='utf-8'))

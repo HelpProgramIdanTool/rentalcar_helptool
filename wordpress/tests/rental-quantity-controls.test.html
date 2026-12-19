@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Rental quantity controls</title>
+  <link rel="stylesheet" href="../rental-form-categories/cards.css">
+  <style>form { width: 270px; } label { display: block; }</style>
+</head>
+<body>
+  <pre id="result">PENDING</pre>
+  <template id="prc">
+    <form id="prcRequestForm">
+      <input type="hidden" name="prc_client_language" value="en">
+      <label for="prc_passengers">Passengers</label><input id="prc_passengers" name="passengers" type="number" min="1" max="9" value="2" required>
+      <label for="prc_luggage">Suitcases</label><input id="prc_luggage" name="luggage" type="number" min="0" value="2">
+      <label for="prc_seats">Child seats</label><input id="prc_seats" name="child_seat_count" type="number" min="0">
+    </form>
+  </template>
+  <template id="trip">
+    <form id="rental" lang="he">
+      <label>נוסעים <input name="passengers" type="number" min="1" max="9" value="2" required></label>
+      <label>מזוודות <input name="bags" type="number" min="0" value="2"></label>
+      <label><input name="childSeats" type="checkbox">כיסא / בוסטר</label>
+      <div id="summary"></div>
+    </form>
+    <form id="tripPost" hidden><input name="child_seat_count" value=""></form>
+  </template>
+  <script>
+    const trip = new URLSearchParams(location.search).has('trip');
+    const TRIP_CONFIG = {restore: {child_seat_count: '2'}};
+    document.body.append(document.getElementById(trip ? 'trip' : 'prc').content.cloneNode(true));
+  </script>
+  <script src="../rental-form-categories/quantity-controls.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const result = document.getElementById('result');
+      try {
+        function check(condition, message) {
+          if (!condition) throw new Error(message);
+        }
+        const form = document.getElementById(trip ? 'rental' : 'prcRequestForm');
+        const [passengers, bags, seats] = form.querySelectorAll('.rental-quantity');
+        const buttons = field => [...field.querySelectorAll('button')];
+        const [lessPassengers, morePassengers] = buttons(passengers);
+        check(morePassengers.getAttribute('aria-label').startsWith(trip ? 'הגדלת' : 'Increase'), 'Localized button');
+        for (let i = 0; i < 10; i++) morePassengers.click();
+        check(form.elements.passengers.value === '9' && morePassengers.disabled, 'Passenger upper bound');
+        for (let i = 0; i < 10; i++) lessPassengers.click();
+        check(form.elements.passengers.value === '1' && lessPassengers.disabled, 'Passenger lower bound');
+        const [lessBags] = buttons(bags);
+        lessBags.click();
+        lessBags.click();
+        check(new FormData(form).get(trip ? 'bags' : 'luggage') === '0' && lessBags.disabled, 'Zero bags submitted');
+
+        if (trip) {
+          const count = form.elements.childSeatCount;
+          const post = document.getElementById('tripPost');
+          check(count.disabled && count.closest('label').hidden && new FormData(post).get('child_seat_count') === '', 'Unchecked Trip seats omitted');
+          form.elements.childSeats.click();
+          check(count.value === '2' && !count.disabled, 'Restore Trip seats');
+          buttons(seats)[1].click();
+          check(new FormData(post).get('child_seat_count') === '3', 'Trip seat count included in the POST');
+          check(document.querySelector('.rental-quantity-summary').textContent.endsWith(': 3'), 'Trip review shows seat count');
+          form.elements.childSeats.click();
+          check(new FormData(post).get('child_seat_count') === '', 'Clearing Trip seat selection clears the submitted count');
+        } else {
+          buttons(seats)[1].click();
+          buttons(seats)[1].click();
+          check(new FormData(form).get('child_seat_count') === '2', 'PRC submits the existing seat count field');
+        }
+        check(passengers.scrollWidth <= form.clientWidth, 'Quantity control fits a narrow form');
+        result.textContent = 'PASS';
+      } catch (error) {
+        result.textContent = 'FAIL: ' + error.message;
+      }
+    });
+  </script>
+</body>
+</html>
