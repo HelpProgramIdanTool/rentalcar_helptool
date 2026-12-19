@@ -268,14 +268,17 @@ def _parse_compact_inquiry(lines, raw, city_names):
             fields.setdefault(key, value.strip())
 
     warnings = [
-        "В коротком письме нет контактов, языка, числа водителей и их возраста и стажа. "
-        "Перед отправкой оферты проверьте данные в полной заявке по ссылке из письма.",
+        "Проверьте язык клиента, число водителей, их возраст и стаж по полной заявке.",
         "Проверьте коробку передач, число пассажиров и багаж по полной заявке.",
     ]
     name = fields.get("שם ושם משפחה", "")
+    email = fields.get("דוא״ל", fields.get('דוא"ל', ""))
+    if not email:
+        warnings.insert(0, "В письме нет e-mail. Возьмите адрес из полной заявки по ссылке из письма, чтобы отправить оферту.")
     data = {
         "customer_notes": raw, "full_name": name, "first_name": name, "last_name": "",
-        "preferred_language": "", "email": "", "phone_1": "", "phone_2": "", "phone_3": "",
+        "preferred_language": "", "email": email, "phone_1": fields.get("טלפון / וואטסאפ", ""),
+        "phone_2": "", "phone_3": "",
         "driver_count": 1, "driver_requirements": {}, "young_driver_quantity": "",
         "extra_choices": [], "child_seat_quantity": "", "cross_border_requested": False,
     }

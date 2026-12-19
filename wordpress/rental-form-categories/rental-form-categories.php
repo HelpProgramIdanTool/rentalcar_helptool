@@ -2,13 +2,13 @@
 /**
  * Plugin Name: Rental Form Categories
  * Description: Shared vehicle categories for the existing car rental request forms.
- * Version: 1.2.0
+ * Version: 1.2.1
  */
 defined('ABSPATH') || exit;
 require_once __DIR__ . '/request-email.php';
 
 final class Rental_Form_Categories {
-    const VERSION = '1.2.0';
+    const VERSION = '1.2.1';
 
     public static function settings($language) {
         $catalogue_path = __DIR__ . '/categories.json';

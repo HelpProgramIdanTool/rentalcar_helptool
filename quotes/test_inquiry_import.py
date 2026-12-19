@@ -81,6 +81,7 @@ class ParserTests(SimpleTestCase):
         self.assertEqual(data['driver_requirements'], {})
         self.assertIsNone(requirements['passengers'])
         self.assertFalse(requirements['automatic'])
+        self.assertIn('В письме нет e-mail', warnings[0])
         self.assertTrue(any('полной заявке' in warning for warning in warnings))
 
     def test_compact_request_accepts_trip_address_and_ignores_labels_in_notes(self):
@@ -495,11 +496,20 @@ class WebsiteCategoryImportTests(TestCase):
         special = self.group('WEB-SPECIAL', 'special-vehicles')
         self.group('WEB-SUV', 'seven-seat-suv', seats=7)
         self.group('WEB-HIDDEN', 'nine-seat-minibus', seats=9, hidden=True)
-        response = self.client.post(reverse('quotes:import_inquiry'), {'text': COMPACT_SAMPLE})
+        text = COMPACT_SAMPLE.replace(
+            'שם ושם משפחה: Test Customer',
+            'שם ושם משפחה: Test Customer\n'
+            'דוא״ל: [test+offer@example.invalid](mailto:test%2Boffer@example.invalid)\n'
+            'טלפון / וואטסאפ: 1 (202) 555-0104+',
+        )
+        response = self.client.post(reverse('quotes:import_inquiry'), {'text': text})
         self.assertEqual(response.status_code, 200)
         result = response.json()
         self.assertCountEqual(result['fields']['vehicle_groups'], [seven.pk, nine.pk, special.pk])
         self.assertEqual(result['fields']['child_seat_quantity'], '3')
+        self.assertEqual(result['fields']['email'], 'test+offer@example.invalid')
+        self.assertEqual(result['fields']['phone_1'], '1 (202) 555-0104+')
+        self.assertFalse(any('нет e-mail' in warning for warning in result['warnings']))
         self.assertFalse(Quote.objects.exists())
 
     def test_short_email_resolves_english_labels_and_leaves_unknown_groups_unselected(self):

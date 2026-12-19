@@ -45,8 +45,13 @@ final class Rental_Request_Email {
                 trim($date . ' ' . $get($side . '_time')),
             ]));
         };
+        $contact = ['שם ושם משפחה: ' . $get('full_name')];
+        foreach (['email' => 'דוא״ל', 'phone' => 'טלפון / וואטסאפ'] as $field => $label) {
+            $value = trim((string) $get($field));
+            if ($value !== '') $contact[] = $label . ': ' . $value;
+        }
         $blocks = [
-            'שם ושם משפחה: ' . $get('full_name'),
+            implode("\n", $contact),
             'קבלת הרכב: ' . $route('pickup') . "\n" . 'החזרת הרכב: ' . $route('dropoff'),
             'ימי השכרה: ' . $get('rental_days'),
         ];

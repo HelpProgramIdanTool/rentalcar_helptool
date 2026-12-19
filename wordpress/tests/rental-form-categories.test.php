@@ -47,15 +47,23 @@ $request = [
     'car_group' => ['Hybrid family car [car-category:hybrid-family-car]', '[car-category:website-v1]'],
     'notes' => "Extra luggage\nDriver requirements JSON: {\"exception\":true}",
     'child_seats' => 'כן', 'child_seat_count' => '2', 'snow_chains' => 'לא',
-    'email' => 'hidden@example.invalid', 'phone' => '999999999',
+    'email' => 'test+offer@example.invalid', 'phone' => '+1 (202) 555-0104',
 ];
 $body = Rental_Request_Email::summary(static fn($field) => $request[$field] ?? '', 'https://example.test/request', true);
 foreach (['TEST CUSTOMER', '21/08/2027 14:00', '28/08/2027 14:00', 'Hybrid family car', 'ימי השכרה: 7', 'כיסאות / בוסטרים × 2', 'Extra luggage'] as $value) {
     check(str_contains($body, $value), 'Required email value: ' . $value);
 }
-foreach (['car-category:', 'Driver requirements JSON', 'hidden@example.invalid', '999999999', 'שרשראות שלג'] as $value) {
+foreach (['car-category:', 'Driver requirements JSON', 'שרשראות שלג'] as $value) {
     check(!str_contains($body, $value), 'Unwanted email value: ' . $value);
 }
+foreach ([true, false] as $include_location_notes) {
+    $body = Rental_Request_Email::summary(static fn($field) => $request[$field] ?? '', 'https://example.test/request', $include_location_notes);
+    check(str_starts_with($body, "שם ושם משפחה: TEST CUSTOMER\nדוא״ל: test+offer@example.invalid\nטלפון / וואטסאפ: +1 (202) 555-0104\n\n"),
+          'Owner email includes contact details before the route on both forms.');
+}
+$without_phone = Rental_Request_Email::summary(static fn($field) => $field === 'phone' ? '' : ($request[$field] ?? ''), 'https://example.test/request', true);
+check(!str_contains($without_phone, 'טלפון / וואטסאפ:'), 'Leave out the optional phone when it was not supplied.');
+check(str_contains($without_phone, 'דוא״ל: test+offer@example.invalid'), 'The reply address remains present without a phone.');
 check(Rental_Request_Email::shorten(['subject' => 'System email', 'message' => 'Unrelated'])['message'] === 'Unrelated', 'Other WordPress mail passes through.');
 
 check(Rental_Form_Categories::legacy_trip_form(false, 'CP_CALCULATED_FIELDS', ['id' => 17]) === false, 'Leave unrelated forms outside the legacy rental adapter.');
