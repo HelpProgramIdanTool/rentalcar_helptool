@@ -1,0 +1,45 @@
+<section class="form-section stage-card booking-stage" aria-labelledby="results-title">
+  <form method="post" action="?lang={{ lang }}#results">
+    {% csrf_token %}
+    <input type="hidden" name="selection" value="{{ selection_token }}">
+    <input type="hidden" name="{{ selection.selected_options.html_name }}" value="{{ booking_choice.group.pk }}">
+    <button type="submit" class="back-control" name="action" value="results" formnovalidate>{% include 'quotes/website_quote_back_arrow.html' %} {{ copy.back_to_options }}</button>
+    <header class="section-title">
+      <h1 id="results-title">{{ copy.booking_contact }}</h1>
+      <p>{{ copy.booking_contact_help }}</p>
+    </header>
+
+    <section class="chosen-offer" aria-label="{{ copy.selection_title }}">
+      <div>
+        <h2><bdi>{{ booking_choice.supplier.supplier_name }}</bdi> · {{ booking_choice.category_name }}</h2>
+        <p><bdi>{{ days }}</bdi> {% if days == 1 %}{{ copy.day_unit }}{% else %}{{ copy.days_unit }}{% endif %}</p>
+        {% for stop in trip_summary.stops %}
+        <p><strong>{{ stop.label }}</strong> · <bdi>{{ stop.city }}</bdi> · <bdi dir="ltr">{{ stop.datetime|date:"d-m-Y H:i" }}</bdi></p>
+        {% endfor %}
+      </div>
+      <dl>
+        <div><dt>{{ copy.total }}</dt><dd><bdi>{{ booking_choice.total|floatformat:"2u" }} {{ booking_choice.currency }}</bdi></dd></div>
+        <div><dt>{{ copy.deposit }}</dt><dd>{% if booking_choice.deposit_amount is not None %}<bdi>{{ booking_choice.deposit_amount|floatformat:"2u" }} {{ booking_choice.deposit_currency }}</bdi>{% else %}{{ copy.deposit_pending }}{% endif %}</dd></div>
+      </dl>
+    </section>
+
+    <p class="field-hint">{{ labels.required_fields_hint }}</p>
+    {% if booking_choice.seat_guide %}
+    <div class="booking-seat-guide">
+      <a href="{% url 'quotes:website_quote_pilot_seat_guide' booking_choice.seat_guide.code %}" target="_blank" rel="noopener">{{ copy.seat_guide }}</a>
+      <p>{{ copy.seat_guide_pick }}</p>
+    </div>
+    {% endif %}
+    {{ form.non_field_errors }}
+    <div class="booking-fields">
+      {% include 'quotes/customer_booking_fields.html' %}
+      <div class="booking-note">{{ form.review_message.label_tag }}{{ form.review_message.errors }}{{ form.review_message }}</div>
+      <label class="checkbox-row booking-consent">{{ form.consent }} <span>{{ form.consent.label }}</span></label>
+      {{ form.consent.errors }}
+    </div>
+    <div class="checkout-actions">
+      <button type="submit" class="primary" name="action" value="send_booking">{{ copy.send_supplier }}</button>
+      <button type="submit" class="secondary" name="action" value="review" formnovalidate>{{ copy.send_review }}</button>
+    </div>
+  </form>
+</section>

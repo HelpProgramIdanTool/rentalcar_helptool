@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="{% static 'quotes/website_quote_pilot.css' %}">
   <link rel="stylesheet" href="{% static 'quotes/website_vehicle_photos.css' %}">
   <script src="{% static 'quotes/website_quote_pilot.js' %}" defer></script>
+  {% if booking_form %}<script src="{% static 'quotes/customer_booking.js' %}" defer></script>{% endif %}
 </head>
 <body>
   <header class="masthead">
@@ -72,6 +73,7 @@
           {% include 'quotes/website_quote_pilot_field.html' %}
           {% endfor %}
         </div>
+        {% include 'quotes/website_quote_driver_fields.html' %}
         <div class="trip-extras">
           {% include 'quotes/website_quote_pilot_field.html' with field=form.cross_border_requested checkbox=True %}
           {% include 'quotes/website_quote_pilot_field.html' with field=form.snow_chains checkbox=True %}
@@ -118,31 +120,18 @@
           <a href="#rental-form">{{ copy.form_review }}</a>
           {% elif notice %}
           <p>{{ notice }}</p>
+          {% if driver_reasons %}
+          <ul class="driver-reasons">
+            {% for supplier, reason in driver_reasons.items %}<li><strong><bdi>{{ supplier }}</bdi></strong> · {{ reason }}</li>{% endfor %}
+          </ul>
+          {% if owner_email %}<a href="#ask-idan">{{ copy.ask_idan_short }}</a>{% endif %}
+          {% endif %}
           {% if not results and special_mailto %}<a href="{{ special_mailto }}">{{ copy.ask_idan }}</a>{% endif %}
           {% endif %}
         </div>
         {% endif %}
         {% if booking_choice %}
-        <section class="form-section stage-card" aria-labelledby="results-title">
-          <form method="post" action="?lang={{ lang }}#results">
-            {% csrf_token %}
-            <input type="hidden" name="selection" value="{{ selection_token }}">
-            <input type="hidden" name="{{ selection.selected_options.html_name }}" value="{{ booking_choice.group.pk }}">
-            <button type="submit" class="back-control" name="action" value="results" formnovalidate>{% include 'quotes/website_quote_back_arrow.html' %} {{ copy.back_to_options }}</button>
-            <div class="section-title">
-              <h1 id="results-title">{{ copy.booking_contact }}</h1>
-              <p><bdi>{{ booking_choice.supplier.supplier_name }}</bdi> · {{ booking_choice.category_name }}</p>
-              <p>{{ copy.booking_contact_help }}</p>
-            </div>
-            <div class="field-grid">
-              {% include 'quotes/website_quote_pilot_field.html' with field=selection.customer_name %}
-              {% include 'quotes/website_quote_pilot_field.html' with field=selection.customer_email %}
-            </div>
-            <div class="checkout-actions">
-              <button type="submit" class="primary" name="action" value="book">{{ copy.booking_details_action }}</button>
-            </div>
-          </form>
-        </section>
+        {% include 'quotes/website_quote_booking_details.html' with form=booking_form labels=booking_labels %}
         {% elif results %}
         <form method="post" class="back-navigation" action="?lang={{ lang }}#rental-form">
           {% csrf_token %}
@@ -209,7 +198,10 @@
                 {% endif %}
               </details>
               {% if option.seat_guide %}
-              <a class="guide-link" href="{% url 'quotes:website_quote_pilot_seat_guide' option.seat_guide.code %}">{{ copy.seat_guide }}</a>
+              <div class="guide-link">
+                <a href="{% url 'quotes:website_quote_pilot_seat_guide' option.seat_guide.code %}">{{ copy.seat_guide }}</a>
+                <p>{{ copy.seat_guide_pick }}</p>
+              </div>
               {% endif %}
             </article>
             {% endfor %}

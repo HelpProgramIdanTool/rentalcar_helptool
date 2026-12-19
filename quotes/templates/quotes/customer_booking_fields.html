@@ -1,15 +1,24 @@
-{% for field in form.contact_fields %}
-  <div>{{ field.label_tag }}{{ field.errors }}{{ field }}
-    {% if field.help_text %}<p class="field-hint" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
+<div class="booking-contact-fields">
+  {% for field in form.contact_fields %}
+  <div{% if field.name == 'flight' and form.no_flight %} data-booking-flight{% endif %}>
+    <div{% if field.name == 'flight' and form.no_flight %} data-flight-entry{% if form.no_flight.value %} hidden{% endif %}{% endif %}>
+      {{ field.label_tag }}{{ field.errors }}{{ field }}
+      {% if field.help_text %}<p class="field-hint" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
+    </div>
+    {% if field.name == 'flight' and form.no_flight %}
+    <label class="checkbox-row">{{ form.no_flight }} <span>{{ form.no_flight.label }}</span></label>
+    <p class="field-hint">{{ form.no_flight.help_text }}</p>
+    {% endif %}
   </div>
-{% endfor %}
+  {% endfor %}
+</div>
 {{ form.driver_count.label_tag }}{{ form.driver_count.errors }}{{ form.driver_count }}
-<p class="field-hint">{{ labels.driver_count_hint }}</p>
+<p class="field-hint">{{ form.driver_count_hint|default:labels.driver_count_hint }}</p>
 {% for driver in form.driver_groups %}
   <fieldset class="driver-card" data-customer-driver="{{ driver.index }}" {% if not driver.active %}hidden{% endif %}>
     {{ driver.name.label_tag }}{{ driver.name.errors }}{{ driver.name }}
     <label class="checkbox-row">{{ driver.flag }}<span>{{ driver.flag.label }}</span></label>{{ driver.flag.errors }}
-    <div data-driver-details {% if not driver.marked %}hidden{% endif %}>
+    <div class="booking-driver-details" data-driver-details {% if not driver.marked %}hidden{% endif %}>
       {{ driver.age.label_tag }}{{ driver.age.errors }}{{ driver.age }}
       {{ driver.months.label_tag }}{{ driver.months.errors }}{{ driver.months }}
     </div>

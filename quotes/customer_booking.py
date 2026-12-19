@@ -19,6 +19,7 @@ from django.http import Http404, QueryDict
 from django.shortcuts import render, redirect
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import format_html
 from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
@@ -81,9 +82,11 @@ def prepare_offer(quote, options, *, presentation=None):
 
 
 class DetailsForm(forms.Form):
-    def __init__(self, *args, quote, labels, operator_review=False, **kwargs):
+    def __init__(self, *args, quote, labels, operator_review=False, website_copy=None,
+                 include_email=False, driver_limit=None, incomplete_review=False, **kwargs):
         self.quote, self.labels = quote, labels
         self.operator_review = operator_review
+        self.incomplete_review = incomplete_review
         super().__init__(*args, **kwargs)
         initial = {'phone': quote.customer.phone_1, 'address': quote.customer.address,
                    'pickup_address': quote.pickup_address, 'return_address': quote.return_address}
@@ -91,17 +94,35 @@ class DetailsForm(forms.Form):
         for side in ('pickup_address', 'return_address'):
             if initial[side].strip().casefold() in placeholders:
                 initial[side] = ''
+        if include_email:
+            self.fields['email'] = forms.EmailField(label=website_copy['fields']['customer_email'], max_length=254,
+                help_text=website_copy['booking_email_help'],
+                widget=forms.EmailInput(attrs={'autocomplete': 'email', 'dir': 'ltr'}))
+        allow_no_flight = bool(website_copy and quote.pickup_service == 'AIRPORT')
+        no_flight = False
+        if allow_no_flight:
+            flag = forms.BooleanField(label=website_copy['no_flight'], required=False, help_text=website_copy['no_flight_hint'],
+                widget=forms.CheckboxInput(attrs={'data-no-flight': ''}))
+            self.fields['no_flight'] = flag
+            no_flight = flag.to_python(self.data.get('no_flight')) if self.is_bound else False
         for name in ('phone', 'address', 'flight', 'pickup_address', 'return_address'):
             required = name == 'phone' or (
                 name == 'flight' and quote.pickup_service == 'AIRPORT') or (
                 name == 'pickup_address' and quote.pickup_service == 'ADDRESS') or (
                 name == 'return_address' and quote.return_service == 'ADDRESS')
             if required or name == 'address':
-                self.fields[name] = forms.CharField(label=labels[name], required=required, max_length=250,
-                    initial=initial.get(name, ''))
+                skipped_flight = name == 'flight' and no_flight
+                self.fields[name] = forms.CharField(label=labels[name],
+                    required=required and not (name == 'flight' and allow_no_flight),
+                    disabled=skipped_flight, max_length=250, initial=initial.get(name, ''))
+                if name == 'flight' and allow_no_flight:
+                    self.fields[name].widget.attrs.update({'data-flight-number': '', 'dir': 'ltr'})
         self.fields['phone'].widget.input_type = 'tel'
         self.fields['phone'].widget.attrs.update(dir='ltr', autocomplete='tel')
         maximum = min(max(quote.driver_count, 3), 20)
+        if driver_limit is not None and not operator_review:
+            maximum = min(max(quote.driver_count, driver_limit), 20)
+        self.driver_count_hint = website_copy.get('booking_driver_hint') if website_copy else ''
         self.fields['driver_count'] = forms.TypedChoiceField(label=labels['driver_count'], coerce=int,
             choices=[(i, i) for i in range(1, maximum + 1)], initial=quote.driver_count,
             widget=forms.Select(attrs={'data-driver-count': ''}))
@@ -116,7 +137,8 @@ class DetailsForm(forms.Form):
         for index in range(1, maximum + 1):
             active = index <= self.selected_count
             name = ' '.join(filter(None, [quote.customer.first_name, quote.customer.last_name])) if index == 1 else ''
-            self.fields[f'driver_{index}_name'] = forms.CharField(label=f'{index}. {labels["name"]}', max_length=200, initial=name,
+            self.fields[f'driver_{index}_name'] = forms.CharField(label=f'{index}. {labels["name"]}',
+                max_length=100 if include_email and index == 1 else 200, initial=name,
                 required=active, disabled=not active, widget=forms.TextInput(attrs={'data-driver-name': ''}))
             rows = (quote.driver_requirements or {}).get('drivers', [])
             known = rows[index - 1] if index <= len(rows) else {}
@@ -128,6 +150,7 @@ class DetailsForm(forms.Form):
                 legacy_count = max(legacy_count, 1)
             initial_marked = bool(known) or index <= legacy_count
             flag = f'driver_{index}_young'
+            initial_marked = self.initial.get(flag, initial_marked)
             self.fields[flag] = forms.BooleanField(label=labels.get('driver_exception', labels['profile_error']),
                 required=False, disabled=not active, initial=initial_marked, widget=forms.CheckboxInput(attrs={'data-driver-exception': ''}))
             marked = active and (self.fields[flag].to_python(self.data.get(flag)) if self.is_bound else initial_marked)
@@ -162,14 +185,22 @@ class DetailsForm(forms.Form):
         for field in self.fields.values():
             for code in ('required', 'invalid', 'min_value', 'max_value', 'max_length'):
                 field.error_messages[code] = labels['invalid']
+        if incomplete_review:
+            for key, field in self.fields.items():
+                field.required = key in ('email', 'driver_1_name', 'driver_count')
         for key, field in self.fields.items():
+            if website_copy:
+                marker = 'באנגלית' if quote.language == 'Hebrew' else 'in English'
+                before, word, after = field.label.partition(marker)
+                if word:
+                    field.label = format_html('{}<strong class="booking-language">{}</strong>{}', before, word, after)
             if key.startswith('child_seat_'):
                 continue  # These fields share one group requirement, not four separate requirements.
-            conditional = key.endswith(('_age', '_license_months'))
+            conditional = key.endswith(('_age', '_license_months')) or key == 'flight' and allow_no_flight
             required = field.required or key.endswith('_name')
             marker = labels.get('field_conditional' if conditional else 'field_required' if required else 'field_optional', '')
-            if marker:
-                field.label = f'{field.label} ({marker})'
+            if marker and key != 'no_flight':
+                field.label = format_html('{} ({})', field.label, marker)
             if key == 'address':
                 field.help_text = labels.get('home_address_hint', '')
             elif key in ('pickup_address', 'return_address'):
@@ -180,7 +211,8 @@ class DetailsForm(forms.Form):
             self.seat_groups.append({'index': index, 'error': '', 'fields': [self[f'child_seat_{index}_{suffix}']
                 for suffix in ('age_years', 'height', 'weight', 'type_number')],
                 'legacy_age': self[f'child_seat_{index}_age_months'] if f'child_seat_{index}_age_months' in self.fields else None})
-        self.contact_fields = [self[key] for key in ('phone','address','flight','pickup_address','return_address') if key in self.fields]
+        self.contact_fields = [self[key] for key in ('email', 'phone', 'address', 'flight', 'pickup_address', 'return_address')
+                               if key in self.fields]
         self.driver_groups = [{'index': i, 'active': i <= self.selected_count, 'name': self[f'driver_{i}_name'], 'flag': self[f'driver_{i}_young'],
             'age': self[f'driver_{i}_age'], 'months': self[f'driver_{i}_license_months'],
             'marked': bool(self[f'driver_{i}_young'].value())} for i in range(1,maximum+1)]
@@ -195,6 +227,8 @@ class DetailsForm(forms.Form):
         if phone.endswith('+'):
             phone = '+' + phone[:-1]
         digits = phone.removeprefix('+')
+        if self.incomplete_review and not phone:
+            return ''
         if not digits.isdecimal() or len(digits) < 7 or len(phone) > 30:
             raise forms.ValidationError(self.labels['phone_error'])
         return phone
@@ -203,7 +237,8 @@ class DetailsForm(forms.Form):
         data = super().clean()
         for seat in self.seat_groups:
             fields = seat['fields'] + ([seat['legacy_age']] if seat['legacy_age'] is not None else [])
-            if all(data.get(field.name) in (None, '') for field in fields) and not any(field.name in self._errors for field in fields):
+            if (not self.incomplete_review and all(data.get(field.name) in (None, '') for field in fields)
+                    and not any(field.name in self._errors for field in fields)):
                 seat['error'] = self.labels['seat_required']
                 self.add_error(None, f'{self.labels["seat"]} {seat["index"]}: {seat["error"]}')
         if data.get('review_message', '').strip() and self.data.get('action') not in ('review', 'manual'):
@@ -213,7 +248,10 @@ class DetailsForm(forms.Form):
                 self.add_error(name, self.labels['seat_type_error'])
             if name.endswith('_name') and value and not re.fullmatch(r"[A-Za-z][A-Za-z '\-]+ [A-Za-z][A-Za-z '\-]*", value):
                 self.add_error(name, self.labels['latin_error'])
-        if 'flight' in data and not re.fullmatch(r'[A-Za-z0-9]{2,3}\s?\d{1,5}', data['flight']):
+        if data.get('no_flight'):
+            data['flight'] = ''
+        elif ('flight' in data and (data['flight'] or not self.incomplete_review)
+              and not re.fullmatch(r'[A-Za-z0-9]{2,3}\s?\d{1,5}', data['flight'])):
             self.add_error('flight', self.labels['flight_error'])
         placeholders = {value.strip().casefold() for value in self.labels.get('address_placeholders', [])}
         for side in ('pickup_address', 'return_address'):
@@ -231,7 +269,7 @@ class DetailsForm(forms.Form):
         known_count = max(len(known_rows), known_count, int(bool(self.quote.driver_requirements.get('exception'))))
         count = data.get('driver_count', self.quote.driver_count)
         marked_count = sum(bool(data.get(f'driver_{i}_young')) for i in range(1, count + 1))
-        if marked_count < known_count:
+        if marked_count < known_count and not self.incomplete_review:
             raise forms.ValidationError(self.labels['invalid'])
         for index in range(1, count + 1):
             if not data.get(f'driver_{index}_young'):
@@ -404,7 +442,7 @@ def saved_price_rows(option, labels, *, presentation=None):
 def owner_review(link, option, cfg, labels, submitted):
     """Save the request for the operator and optionally notify by email."""
     merged = {**{k: v for k, v in link.draft_data.items() if not k.startswith('_')}, **submitted.dict()}
-    form = DetailsForm(merged, quote=link.quote, labels=labels)
+    form = DetailsForm(merged, quote=link.quote, labels=labels, **website_booking_form_options(option, link.quote))
     with transaction.atomic():
         quote = Quote.objects.select_for_update().get(pk=link.quote_id)
         locked = CustomerBookingLink.objects.select_for_update().get(pk=link.pk)
@@ -445,6 +483,54 @@ def owner_review(link, option, cfg, labels, submitted):
         locked.save(update_fields=['draft_data'])
 
 
+def reserve_customer_request(link, option_id, cfg, details):
+    """Store and reserve one supplier request before contacting the mail server."""
+    from bookings.models import Booking
+    from bookings.quote_conversion import create_draft, review_snapshot
+    from bookings.message_content import booking_price_error
+    from bookings.supplier_format import render_supplier_booking
+    from bookings.supplier_delivery import reserve_supplier_delivery
+    validate_email(cfg.owner_email)
+    # Lock in the same order as the operator flow.
+    with transaction.atomic():
+        quote = Quote.objects.select_for_update().get(pk=link.quote_id)
+        link = CustomerBookingLink.objects.select_for_update().get(pk=link.pk)
+        link.quote = quote
+        list(quote.options.select_for_update().values_list('pk', flat=True))
+        list(quote.document_blocks.select_for_update().values_list('pk', flat=True))
+        option = quote.options.select_related('quote__customer', 'vehicle_group__supplier', 'supplier').get(pk=option_id)
+        if link.booking_id:
+            return None, None
+        reason = blocking_reason(link, option)
+        if reason or Booking.all_objects.filter(source_quote=quote).exists():
+            raise forms.ValidationError('Existing order or changed quote', code=reason or 'manual_review')
+        from config.email_addresses import validate_email_addresses
+        validate_email_addresses(option.supplier.booking_email)
+        if not option.supplier.booking_email.strip():
+            raise forms.ValidationError('No supplier recipient')
+        data, result = validated_calculation(option, details)
+        snapshot = review_snapshot(option, data, result)
+        snapshot['conversion_nonce'] = str(link.pk)
+        snapshot['customer_submission'] = True
+        booking = create_draft(option, data, result, snapshot, quote.created_by_user)
+        extras = list(booking.extras.all())
+        body = render_supplier_booking(booking, kind='NEW', extras=extras)
+        if booking_price_error(booking, extras=extras, body=body):
+            raise forms.ValidationError('Supplier message price mismatch')
+        delivery, blocked = reserve_supplier_delivery(booking, quote.created_by_user, str(link.pk), {
+            'recipient': option.supplier.booking_email,
+            'subject': f'Car rental booking request {booking.booking_number} - {booking.customer_name_snapshot}', 'body': body})
+        if blocked:
+            raise forms.ValidationError('Delivery blocked')
+        booking.log_history('NOTE', 'Customer submitted booking request',
+            changes={'customer_submission': True, 'delivery_id': delivery.pk, 'cc': cfg.owner_email})
+        link.booking, link.state, link.draft_data = booking, 'SENDING', {}
+        link.save(update_fields=['booking', 'state', 'draft_data'])
+        quote.status = Quote.Status.ACCEPTED
+        quote.save(update_fields=['status', 'updated_at'])
+    return booking, delivery
+
+
 @never_cache
 @require_http_methods(['GET', 'POST'])
 def customer_booking(request, token, option_id):
@@ -462,7 +548,8 @@ def customer_booking(request, token, option_id):
     option = quote.options.filter(pk=option_id, is_included=True).select_related('vehicle_group__supplier', 'supplier').first()
     if not option:
         raise Http404
-    form = DetailsForm(request.POST if request.method == 'POST' else None, quote=quote, labels=labels)
+    form = DetailsForm(request.POST if request.method == 'POST' else None, quote=quote, labels=labels,
+                       **website_booking_form_options(option, quote))
     status = ''
     blocked_reason = labels['blocked']
     if link.booking_id:
@@ -490,52 +577,10 @@ def customer_booking(request, token, option_id):
                 locked.save(update_fields=['draft_data'])
         status = 'manual_saved'
     elif request.method == 'POST' and form.is_valid():
-        from bookings.models import Booking
-        from bookings.quote_conversion import create_draft, review_snapshot
-        from bookings.message_content import booking_price_error
-        from bookings.supplier_format import render_supplier_booking
-        from bookings.supplier_delivery import reserve_supplier_delivery
         try:
-            validate_email(cfg.owner_email)
-            # Lock in the same order as the operator flow.
-            with transaction.atomic():
-                quote = Quote.objects.select_for_update().get(pk=quote.pk)
-                link = CustomerBookingLink.objects.select_for_update().get(pk=link.pk)
-                link.quote = quote
-                list(quote.options.select_for_update().values_list('pk', flat=True))
-                list(quote.document_blocks.select_for_update().values_list('pk', flat=True))
-                option = quote.options.select_related('quote__customer', 'vehicle_group__supplier', 'supplier').get(pk=option_id)
-                if link.booking_id:
-                    return redirect(request.path)
-                reason = blocking_reason(link, option)
-                if reason or Booking.all_objects.filter(source_quote=quote).exists():
-                    raise forms.ValidationError('Existing order or changed quote', code=reason or 'manual_review')
-                from config.email_addresses import validate_email_addresses
-                validate_email_addresses(option.supplier.booking_email)
-                if not option.supplier.booking_email.strip():
-                    raise forms.ValidationError('No supplier recipient')
-                data, result = validated_calculation(option, form.cleaned_data)
-                snapshot = review_snapshot(option, data, result)
-                snapshot['conversion_nonce'] = str(link.pk)
-                snapshot['customer_submission'] = True
-                booking = create_draft(option, data, result, snapshot, quote.created_by_user)
-                extras = list(booking.extras.all())
-                body = render_supplier_booking(booking, kind='NEW', extras=extras)
-                if booking_price_error(booking, extras=extras, body=body):
-                    raise forms.ValidationError('Supplier message price mismatch')
-                delivery, blocked = reserve_supplier_delivery(booking, quote.created_by_user, str(link.pk), {
-                    'recipient': option.supplier.booking_email,
-                    'subject': f'Car rental booking request {booking.booking_number} - {booking.customer_name_snapshot}', 'body': body})
-                if blocked:
-                    raise forms.ValidationError('Delivery blocked')
-                booking.log_history('NOTE', 'Customer submitted booking request',
-                    changes={'customer_submission': True, 'delivery_id': delivery.pk, 'cc': cfg.owner_email})
-                link.booking, link.state, link.draft_data = booking, 'SENDING', {}
-                link.save(update_fields=['booking', 'state', 'draft_data'])
-                quote.status = Quote.Status.ACCEPTED
-                quote.save(update_fields=['status', 'updated_at'])
-            # Persist the reservation before SMTP so a timeout cannot create duplicates.
-            send_reserved(booking, delivery, cfg)
+            booking, delivery = reserve_customer_request(link, option_id, cfg, form.cleaned_data)
+            if delivery:
+                send_reserved(booking, delivery, cfg)
             return redirect(request.path)
         except forms.ValidationError as error:
             blocked_reason = labels.get('blocked_' + (getattr(error, 'code', '') or ''), labels['blocked'])
@@ -590,6 +635,16 @@ def website_booking_display(request, option):
     return {'copy': wording, 'title': presentation['title'], 'overview': overview, 'back_url': back_url}
 
 
+def website_booking_form_options(option, quote):
+    presentation = option.calculation_snapshot.get('website_presentation')
+    if not presentation:
+        return {}
+    from .website_quote_pilot import pilot_copy
+    lang = 'he' if quote.language == 'Hebrew' else 'en'
+    return {'website_copy': pilot_copy()[lang], 'initial': presentation.get('driver_fields', {}),
+            'driver_limit': presentation.get('passengers')}
+
+
 def display_handover_address(value, labels):
     placeholders = {text.strip().casefold() for text in labels.get('address_placeholders', [])}
     return '' if value.strip().casefold() in placeholders else value
@@ -617,7 +672,7 @@ def csrf_failure(request, reason=''):
         return default_failure(request, reason=reason)
     # Binding only renders the submitted values with escaping. It neither
     # creates an order nor invokes the public POST handler.
-    form = DetailsForm(request.POST, quote=q, labels=labels)
+    form = DetailsForm(request.POST, quote=q, labels=labels, **website_booking_form_options(option, q))
     status = ('sent' if link.state == 'SENT' else 'pending') if link.booking_id else 'csrf_error'
     response = render(request, 'quotes/customer_booking.html', {'labels': labels, 'form': form,
         'quote': q, 'option': option, 'status': status, 'contact_mode': False,
@@ -627,6 +682,7 @@ def csrf_failure(request, reason=''):
         'return_service_label': labels.get('locations', {}).get(q.return_service, q.return_service),
         'pickup_address_display': display_handover_address(q.pickup_address, labels),
         'return_address_display': display_handover_address(q.return_address, labels),
+        'website': website_booking_display(request, option),
         'booking': link.booking if link.booking_id else None}, status=403)
     response['Referrer-Policy'] = 'same-origin'
     response['X-Robots-Tag'] = 'noindex, nofollow, noarchive'

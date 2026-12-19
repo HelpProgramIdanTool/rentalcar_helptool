@@ -9,12 +9,15 @@ from django import forms
 from django.core import signing
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.shortcuts import redirect
 
 from customers.models import Customer
 from config.work_mail import WorkMailBlocked
-from .models import Quote, WebsiteQuoteSubmission
+from .customer_booking import owner_review, prepare_offer, reserve_customer_request, secret, send_reserved
+from .models import CustomerBookingLink, Quote, WebsiteQuoteSubmission
 from .offer_options import save_calculated_option
 from .price_validation import quote_price_issues
+from .services import ensure_quote_document_blocks
 from .views import _quote_preview_context, build_quote_email, record_quote_email
 
 
@@ -70,6 +73,13 @@ def still_current(payload, options):
     return all(payload['prices'].get(str(row['group'].pk)) == _price_stamp(row) for row in options)
 
 
+def quoted_driver_fields(trip_data):
+    if trip_data['driver_profile'] != 'review':
+        return {}
+    return {f'driver_{index}_{suffix}': trip_data.get(f'driver_{index}_{suffix}')
+            for index in range(1, trip_data['driver_count'] + 1) for suffix in ('young', 'age', 'license_months')}
+
+
 @transaction.atomic
 def store_website_offer(payload, user, trip, recipient, options, wording):
     selection, _ = WebsiteQuoteSubmission.objects.get_or_create(pk=payload['calculation'])
@@ -104,10 +114,37 @@ def store_website_offer(payload, user, trip, recipient, options, wording):
         save_calculated_option(trip, option, order, presentation={
             'photo': option['photo'], 'title': title,
             'photo_example': wording['model_example'],
+            'driver_fields': quoted_driver_fields(payload['trip']),
+            'passengers': payload['trip']['passengers'],
         })
     selection.quote = trip
     selection.save(update_fields=['quote'])
     return trip
+
+
+def submit_website_booking(request, payload, trip, choice, details, cfg, labels, wording):
+    recipient = {'customer_name': details['driver_1_name'], 'customer_email': details['email']}
+    quote = store_website_offer(payload, request.user, trip, recipient, [choice], wording)
+    option = quote.options.get(vehicle_group=choice['group'], is_included=True)
+    link = CustomerBookingLink.objects.filter(quote=quote, revoked=False).first()
+    if not link or not (link.booking_id or link.state in CustomerBookingLink.REVIEW_STATES):
+        ensure_quote_document_blocks(quote)
+        if not prepare_offer(quote, [option]):
+            raise ValidationError(wording['booking_unavailable'])
+        link = CustomerBookingLink.objects.get(quote=quote, revoked=False)
+        if request.POST.get('action') == 'review':
+            owner_review(link, option, cfg, labels, request.POST)
+        else:
+            try:
+                booking, delivery = reserve_customer_request(link, option.pk, cfg, details)
+            except ValidationError as error:
+                code = getattr(error, 'code', '')
+                raise ValidationError(labels.get(f'blocked_{code}', labels['blocked'])) from error
+            if delivery:
+                send_reserved(booking, delivery, cfg)
+    token = request.POST['selection']
+    remember_website_return(request, quote, token, {str(choice['group'].pk)})
+    return redirect('quotes:customer_booking', token=secret(link), option_id=option.pk)
 
 
 def send_website_offer(quote, user):

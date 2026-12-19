@@ -27,4 +27,16 @@
     fields.forEach(field => field.addEventListener('input', sync));
     sync();
   });
+  document.querySelectorAll('[data-booking-flight]').forEach(group => {
+    const toggle = group.querySelector('[data-no-flight]');
+    const entry = group.querySelector('[data-flight-entry]');
+    const input = group.querySelector('[data-flight-number]');
+    const sync = () => {
+      entry.hidden = toggle.checked;
+      input.disabled = toggle.checked;
+      input.required = !toggle.checked;
+    };
+    toggle.addEventListener('change', sync);
+    sync();
+  });
 })();

@@ -130,6 +130,12 @@ form { display: grid; gap: .85rem; }
 .field:has(.errorlist) :is(input, select) { border-color: var(--danger); }
 .trip-extras { display: flex; flex-wrap: wrap; gap: .15rem 1.5rem; border-block-start: 1px solid #dbe5e8; margin-block-start: .8rem; padding-block-start: .4rem; }
 .checkbox-field .field-heading { min-block-size: 2.75rem; margin: 0; }
+.price-drivers, .price-driver { min-inline-size: 0; border: 1px solid var(--border); border-radius: .65rem; }
+.price-drivers { margin: .85rem 0 0; padding: .6rem .8rem .85rem; background: #f0f7f4; }
+.price-driver { margin: .55rem 0 0; padding: .5rem .7rem .75rem; background: var(--paper); }
+.price-driver-flag { display: flex; align-items: flex-start; gap: .55rem; margin-block-end: .35rem; min-block-size: 2.5rem; }
+.price-drivers legend, .price-driver legend { padding-inline: .35rem; color: var(--accent-dark); font-weight: 700; }
+.price-drivers p, .price-driver { font-size: 1.125rem; }
 input[type=checkbox] { flex: none; inline-size: 1.2rem; block-size: 1.2rem; margin: 0; accent-color: var(--accent); }
 .stepper { display: flex; direction: ltr; }
 .stepper input { flex: 1; text-align: center; }
@@ -245,6 +251,8 @@ input[type=checkbox] { flex: none; inline-size: 1.2rem; block-size: 1.2rem; marg
 .results { margin-block-start: 1.3rem; scroll-margin-block-start: .85rem; }
 .result-summary { display: grid; gap: .8rem; margin-block: .55rem .95rem; }
 .results h1 { font-size: clamp(1.7rem, 3.2vw, 2.35rem); }
+.offers-next { margin-block: 0 .85rem; padding: .75rem 1rem; border-inline-start: 4px solid var(--accent); border-radius: .55rem; background: var(--mint); }
+.offers-next h2 { font-size: 1.25rem; margin-block-end: .2rem; }
 .back-navigation { display: flex; margin-block-end: .4rem; }
 .back-control {
   display: inline-flex;
@@ -278,6 +286,7 @@ input[type=checkbox] { flex: none; inline-size: 1.2rem; block-size: 1.2rem; marg
 .notice { padding: .8rem .9rem; border: 1px solid #d8b7a3; border-radius: .7rem; background: #fff5ed; color: #682c17; }
 .notice a { color: #682c17; }
 .notice h2 { margin-block-end: .35rem; }
+.driver-reasons { margin-block: .4rem 0; padding-inline-start: 1.2rem; }
 .result {
   display: grid;
   grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr) minmax(0, .84fr);
@@ -315,6 +324,7 @@ input[type=checkbox] { flex: none; inline-size: 1.2rem; block-size: 1.2rem; marg
 .offer-inclusions { grid-area: breakdown; min-inline-size: 0; font-size: 1.125rem; }
 .offer-inclusions p { margin-block-start: .35rem; }
 .guide-link { grid-area: guide; display: inline-block; margin-block-start: .35rem; }
+.guide-link p { font-size: 1.125rem; color: var(--muted); }
 .checkout { border-top: 3px solid var(--accent); }
 .checkout-paths { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; align-items: start; }
 .checkout-path { display: grid; align-content: start; gap: .6rem; min-inline-size: 0; padding: .9rem; border: 1px solid var(--border); border-radius: .7rem; }
@@ -323,6 +333,40 @@ input[type=checkbox] { flex: none; inline-size: 1.2rem; block-size: 1.2rem; marg
 .checkout-path p, .stage-card > p { color: var(--muted); }
 .stage-card { margin-block-start: 1.2rem; }
 .stage-card h1 { margin-block: .4rem; }
+.chosen-offer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(11rem, .45fr);
+  gap: .65rem 1rem;
+  padding: .8rem 1rem;
+  border: 1px solid #c5dcd2;
+  border-radius: .7rem;
+  background: #eff7f3;
+}
+.chosen-offer h2 { font-size: 1.35rem; margin-block-end: .25rem; }
+.chosen-offer p, .chosen-offer dt, .booking-stage .field-hint { color: var(--muted); font-size: 1.125rem; }
+.chosen-offer dd { font-weight: 750; color: var(--accent-dark); }
+.booking-fields { display: grid; gap: .55rem; }
+.booking-contact-fields, .booking-driver-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem 1rem; }
+.booking-fields .driver-card { min-inline-size: 0; margin: .2rem 0; padding: .7rem .85rem; border: 1px solid var(--border); border-radius: .65rem; background: #f8fafb; }
+.booking-fields label:not(.checkbox-row) { display: block; font-size: 1.125rem; font-weight: 700; margin-block: .15rem .25rem; }
+.booking-fields :is(input:not([type=hidden], [type=checkbox]), select, textarea) {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 3rem;
+  margin-block-end: .25rem;
+  padding: .45rem .65rem;
+  border: 1px solid #8299a4;
+  border-radius: .5rem;
+  background: var(--paper);
+  color: var(--ink);
+  font: 1.125rem/1.35 Arial, sans-serif;
+}
+.booking-fields #id_driver_count { inline-size: min(100%, 16rem); }
+.booking-fields .checkbox-row { display: flex; align-items: flex-start; gap: .5rem; font-size: 1.125rem; margin-block: .35rem; }
+.booking-fields .checkbox-row input { margin-block-start: .2rem; }
+.booking-language { color: var(--accent-dark); text-decoration: underline; text-underline-offset: .16em; }
+.booking-seat-guide { padding: .65rem .8rem; border-radius: .55rem; background: var(--mint); font-size: 1.125rem; }
+.child-seats h2 { font-size: 1.3rem; }
 .contact { display: flex; align-items: flex-start; gap: .9rem; margin-block: 1.2rem 2rem; background: #f8fbf9; }
 .contact > div { min-inline-size: 0; }
 .contact img { flex: none; inline-size: clamp(3.2rem, 12vw, 5.5rem); block-size: auto; aspect-ratio: 1; object-fit: cover; border-radius: 50%; }
@@ -336,7 +380,7 @@ input[type=checkbox] { flex: none; inline-size: 1.2rem; block-size: 1.2rem; marg
 @media (max-width: 760px) {
   body { font-size: 1.25rem; }
   .frame { padding-inline: 20px; }
-  .welcome, .handover-grid, .category-grid, .trip-overview, .trip-inclusions, .checkout-paths { grid-template-columns: minmax(0, 1fr); }
+  .welcome, .handover-grid, .category-grid, .trip-overview, .trip-inclusions, .checkout-paths, .chosen-offer { grid-template-columns: minmax(0, 1fr); }
   .handover .field-grid, .traveller-inputs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .result, .result:not(:has(.firm-details)) {
     grid-template-columns: minmax(0, 1fr);
@@ -348,6 +392,7 @@ input[type=checkbox] { flex: none; inline-size: 1.2rem; block-size: 1.2rem; marg
 }
 @media (max-width: 480px) {
   .vip ul, .handover .field-grid, .checkout .field-grid { grid-template-columns: minmax(0, 1fr); }
+  .price-driver .field-grid, .booking-contact-fields, .booking-driver-details { grid-template-columns: minmax(0, 1fr); }
   .result-vehicle { grid-template-columns: minmax(0, .72fr) minmax(0, 1.28fr); }
   .hybrids, .specials { padding: .5rem; }
   .checkout-actions > button { flex: 1 1 100%; }

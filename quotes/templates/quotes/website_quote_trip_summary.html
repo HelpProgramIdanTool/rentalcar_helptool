@@ -26,3 +26,7 @@
   {% if manual_selected %}<p>{{ copy.special_help }}{% if special_mailto %} <a href="{{ special_mailto }}">{{ copy.ask_idan }}</a>{% endif %}</p>{% endif %}
   {% if comparison %}<a class="comparison-link" href="{{ comparison.url }}">{{ comparison.link_label }}</a>{% endif %}
 </div>
+<aside class="offers-next" aria-labelledby="offers-next-title">
+  <h2 id="offers-next-title">{{ copy.offers_next_title }}</h2>
+  <p>{{ copy.offers_next }}</p>
+</aside>

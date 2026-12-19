@@ -94,7 +94,8 @@ def _review_page(request, link, cfg):
         context['error'] = _('По этой оферте уже есть заказ. Проверьте карточку в списке заказов.')
         return context, None
     form = customer_flow.DetailsForm(request.POST if request.method == 'POST' else link.draft_data,
-                                   quote=quote, labels=labels, operator_review=True)
+                                   quote=quote, labels=labels, operator_review=True,
+                                   **customer_flow.website_booking_form_options(option, quote))
     context['form'] = form
     if not form.is_valid():
         return context, None

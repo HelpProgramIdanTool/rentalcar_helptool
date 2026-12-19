@@ -1,0 +1,16 @@
+<fieldset class="price-drivers" data-price-drivers {% if not form.show_driver_details %}hidden{% endif %}>
+  <legend>{{ copy.driver_details_title }}</legend>
+  <p>{{ copy.driver_details_help }}</p>
+  {% for row in form.driver_rows %}
+  <fieldset class="price-driver" data-price-driver="{{ row.index }}" {% if not row.active %}hidden{% endif %}>
+    <legend>{{ copy.driver_label }} <bdi>{{ row.index }}</bdi></legend>
+    <label class="price-driver-flag" data-price-driver-label {% if row.single %}hidden{% endif %}>
+      {{ row.flag }} {{ row.flag.label }}
+    </label>
+    <div class="field-grid" data-price-driver-details {% if not row.marked %}hidden{% endif %}>
+      {% include 'quotes/website_quote_pilot_field.html' with field=row.age %}
+      {% include 'quotes/website_quote_pilot_field.html' with field=row.months %}
+    </div>
+  </fieldset>
+  {% endfor %}
+</fieldset>

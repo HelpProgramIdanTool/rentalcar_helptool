@@ -53,22 +53,22 @@ HYBRID_EXAMPLES = {
 }
 PREMIUM_SUV_SIZES = ('premium-small-suv', 'premium-midsize-suv', 'premium-large-suv')
 PUBLIC_MODEL_NAMES = {
-    'hyuindai tuscon': 'Hyundai Tucson',
-    'nissan x traill': 'Nissan X-Trail',
+    'hyundai i30': 'Hyundai i30',
+    'hyundai i 30': 'Hyundai i30',
     'lexus nx350h': 'Lexus NX 350h',
+    'lexus nx 350h': 'Lexus NX 350h',
     'toyota proace long': 'Toyota Proace Verso Long',
 }
+MODEL_WORD_ALIASES = {'hyuindai': 'hyundai', 'tuscon': 'tucson', 'traill': 'trail', 'vw': 'volkswagen'}
 
 
 def _words(value):
     plain = unicodedata.normalize('NFKD', value).encode('ascii', 'ignore').decode()
-    return ' '.join(re.findall(r'[a-z0-9]+', plain.lower()))
+    return ' '.join(MODEL_WORD_ALIASES.get(word, word) for word in re.findall(r'[a-z0-9]+', plain.lower()))
 
 
 def model_photo(name, body_type=''):
     normalized = _words(name)
-    if normalized.startswith('vw '):
-        normalized = 'volkswagen ' + normalized.removeprefix('vw ')
     for key, model in sorted(FLEET_PHOTOS, key=lambda row: -len(row[1])):
         match = _words(model)
         if key in ('octavia-estate', 'superb-estate') and body_type == 'ESTATE':
@@ -98,11 +98,21 @@ def display_model(name, body_type=''):
     return photo['name'] if photo else name.strip()
 
 
+def unique_models(names):
+    models = {}
+    for name in names:
+        key = _words(name)
+        if key:
+            models.setdefault(key, name)
+    return list(models.values())
+
+
 def card_model_examples(supplier_models, priority):
-    by_company = [list(dict.fromkeys(names)) for names in supplier_models.values() if names]
+    by_company = [unique_models(names) for names in supplier_models.values() if names]
+    by_company = [models for models in by_company if models]
     names = [*priority, *(models[0] for models in by_company),
              *(name for models in by_company for name in models[1:])]
-    return list(dict.fromkeys(names))[:3]
+    return unique_models(names)[:3]
 
 
 def catalogue(hebrew, wording):
@@ -146,7 +156,7 @@ def catalogue(hebrew, wording):
                           if name and (photo := model_photo(name, group.body_type))), None)
         if row.web_kind == 'nine-seat-minibus' and (not row.photo or row.photo['key'] != 'proace'):
             row.photo = category_example(row.web_kind, named=False)
-        row.display_models = list(dict.fromkeys(display_model(name, group.body_type) for name in raw_names))
+        row.display_models = unique_models(display_model(name, group.body_type) for name in raw_names)
         card = group_cards.setdefault(row.web_kind, {'code': row.web_kind, 'label': row.web_label})
         card['hybrid'] = row.hybrid
         row.request_only = card.get('request_only', False)

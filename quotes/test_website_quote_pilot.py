@@ -9,16 +9,26 @@ from urllib.parse import urlsplit
 
 from django.contrib.auth import get_user_model
 from django.core import mail
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils.html import escape
 
-from bookings.models import Booking
+from bookings.models import Booking, SupplierEmailDelivery
 from customers.models import Customer
 from partners.models import PortalConfiguration
 from suppliers import test_recurring_prices as starting_data
 from suppliers.models import OfferCity, Supplier, SupplierExtra, SupplierExtraRate, VehicleGroup, VehicleModel, VehicleRate, WebsiteVehicleCategory, WebsiteVehicleGroup
-from .models import CustomerBookingSettings, Quote, QuoteOption, WebsiteQuoteSubmission
+from .models import CustomerBookingLink, CustomerBookingSettings, Quote, QuoteOption, WebsiteQuoteSubmission
+from .website_vehicle_catalogue import card_model_examples, display_model
+
+
+class WebsiteModelNamesTests(SimpleTestCase):
+    def test_examples_collapse_spelling_and_case_variants_between_suppliers(self):
+        examples = card_model_examples({
+            1: [display_model('HYUINDAI I30'), 'Toyota Corolla'],
+            2: [display_model('Hyundai i30'), 'Renault Megane'],
+        }, [])
+        self.assertEqual(examples, ['Hyundai i30', 'Toyota Corolla', 'Renault Megane'])
 
 
 class WebsiteQuotePilotTests(TestCase):
@@ -232,6 +242,16 @@ class WebsiteQuotePilotTests(TestCase):
         cfg.wording = json.loads(Path(__file__).with_name('customer_booking_copy.json').read_text(encoding='utf-8'))
         cfg.save(update_fields=['enabled', 'owner_email', 'public_base_url', 'wording'])
 
+    def configure_driver_terms(self, *, minimum_age=18):
+        self.supplier.minimum_driver_age = minimum_age
+        self.supplier.minimum_license_months = 6
+        self.supplier.included_driver_count = 2
+        self.supplier.booking_email = 'supplier@example.com'
+        self.supplier.customer_conditions = {'driver_rules': {
+            'surcharge_age_below': 24, 'surcharge_license_months_below': 12,
+        }}
+        self.supplier.save()
+
     def test_selection_emails_one_offer_with_booking_link_and_the_saved_price(self):
         self.configure_booking()
         before = Quote.objects.count()
@@ -282,33 +302,74 @@ class WebsiteQuotePilotTests(TestCase):
         self.assertContains(response, 'calculation has expired')
         self.assertFalse(WebsiteQuoteSubmission.objects.exists())
 
-    def test_continue_to_booking_uses_existing_form_without_sending_request(self):
+    def test_continue_opens_all_booking_details_without_creating_a_request(self):
         self.configure_booking()
-        before = Booking.all_objects.count()
-        form = self.selection('book')
+        before = (Booking.all_objects.count(), Quote.objects.count())
+        form = self.selection()
         choose = {key: form[key] for key in ('selection', 'selected_options')}
         response = self.client.post(f'{self.url}?lang=en', {**choose, 'action': 'choose'})
-        self.assertContains(response, 'Name and email for your booking')
+        self.assertContains(response, 'Booking details')
+        self.assertContains(response, '<strong class="booking-language">in English</strong>')
+        self.assertContains(response, 'I don’t have a flight number')
+        self.assertContains(response, 'Send the request to Idan for review')
+        self.assertContains(response, 'Send the request to the rental company')
+        self.assertIn('driver_2_name', response.context['booking_form'].fields)
         self.assertFalse(WebsiteQuoteSubmission.objects.exists())
         response = self.client.post(f'{self.url}?lang=en', {**choose, 'action': 'results'})
         self.assertContains(response, '19-04-2027 08:00')
         self.assertContains(response, 'Back to trip details and vehicle groups')
+        self.assertContains(response, 'To receive a quote by email')
         self.assertNotContains(response, 'Price breakdown')
         edited = self.client.post(self.url, {'selection': response.context['selection_token'], 'action': 'edit'})
         self.assertContains(edited, 'value="19-04-2027"')
         self.assertIn('midsize-suv', edited.context['form']['categories'].value())
-        response = self.client.post(f'{self.url}?lang=en', form)
-        self.assertEqual(response.status_code, 302)
-        self.assertTrue(urlsplit(response.url).path.startswith('/customer-booking/'))
-        booking_form = self.client.get(urlsplit(response.url).path)
-        self.assertContains(booking_form, 'Send the request to Idan for review')
-        self.assertContains(booking_form, 'Send the request to the rental company')
-        self.assertContains(booking_form, 'Back to your offers')
-        quote = WebsiteQuoteSubmission.objects.get().quote
-        returned = self.client.get(f'{self.url}?resume={quote.pk}')
-        self.assertEqual(returned.context['days'], 10)
+        self.assertEqual((Booking.all_objects.count(), Quote.objects.count()), before)
+        self.assertFalse(mail.outbox)
+
+    def booking_details(self, *, action='send_booking', driver_count=2):
+        form = self.selection()
+        return {
+            'selection': form['selection'], 'selected_options': form['selected_options'], 'action': action,
+            'email': 'renter@example.com', 'phone': '972-52-0000000+', 'address': '', 'consent': 'on',
+            'driver_count': driver_count, 'driver_1_name': 'Test Renter', 'driver_2_name': 'Second Driver',
+        }
+
+    def test_submit_with_second_driver_and_no_flight_uses_existing_supplier_delivery_once(self):
+        self.configure_booking()
+        self.configure_driver_terms()
+        form = {**self.booking_details(), 'no_flight': 'on'}
+        first = self.client.post(f'{self.url}?lang=en', form)
+        self.assertEqual(first.status_code, 302, getattr(first.context, 'notice', ''))
+        self.assertTrue(urlsplit(first.url).path.startswith('/customer-booking/'))
+        booking = Booking.objects.get()
+        self.assertEqual(booking.status, Booking.Status.WAITING_CONFIRMATION)
+        self.assertEqual(booking.flight_number, '')
+        self.assertEqual(list(booking.drivers.order_by('display_order').values_list('first_name', 'last_name')),
+                         [('Test', 'Renter'), ('Second', 'Driver')])
+        self.assertEqual(booking.total_price_gross, Decimal(1075))
+        repeat = self.client.post(f'{self.url}?lang=en', form)
+        self.assertEqual(repeat.url, first.url)
+        self.assertEqual(SupplierEmailDelivery.objects.filter(booking=booking, status='SENT').count(), 1)
+        self.assertEqual(len([message for message in mail.outbox if message.to == ['supplier@example.com']]), 1)
+        status = self.client.get(first.url)
+        self.assertContains(status, 'Back to your offers')
+        returned = self.client.get(f'{self.url}?resume={booking.source_quote_id}')
         self.assertTrue(returned.context['results'][0]['checked'])
-        self.assertEqual(Booking.all_objects.count(), before)
+
+    def test_direct_send_requires_a_flight_answer_and_review_accepts_missing_details(self):
+        self.configure_booking()
+        self.configure_driver_terms()
+        form = self.booking_details(driver_count=1)
+        missing = self.client.post(f'{self.url}?lang=en', form)
+        self.assertIn('flight', missing.context['booking_form'].errors)
+        self.assertFalse(WebsiteQuoteSubmission.objects.exists())
+        done = self.client.post(f'{self.url}?lang=en', {**form, 'action': 'review', 'phone': '', 'consent': '',
+                                                       'no_flight': 'on'})
+        self.assertEqual(done.status_code, 302)
+        link = CustomerBookingLink.objects.get()
+        self.assertEqual(link.state, CustomerBookingLink.OWNER_REVIEW)
+        self.assertEqual(link.draft_data['no_flight'], 'on')
+        self.assertFalse(Booking.all_objects.exists())
         self.assertFalse(mail.outbox)
 
     def test_pickup_without_an_online_tariff_has_an_explanation(self):
@@ -316,10 +377,41 @@ class WebsiteQuotePilotTests(TestCase):
         self.assertContains(response, 'needs a price and availability check')
         self.assertEqual(response.context['results'], [])
 
-    def test_driver_exception_and_earlier_return_cannot_show_a_price(self):
+    def test_driver_exception_requires_both_details_before_calculation(self):
         response = self.client.post(f'{self.url}?lang=en', {**self.data, 'driver_profile': 'review'})
-        self.assertContains(response, 'licence experience in months')
+        self.assertContains(response, 'Licence held for (completed months)')
+        self.assertIn('driver_1_age', response.context['form'].errors)
+        self.assertIn('driver_1_license_months', response.context['form'].errors)
         self.assertEqual(response.context['results'], [])
+
+    def test_young_second_driver_is_priced_and_prefilled_on_booking_form(self):
+        self.configure_booking()
+        self.configure_driver_terms()
+        fee = self.add_extra('YOUNG_DRIVER', 30)
+        fee.rates.update(calculation_type='PER_DRIVER_DAY')
+        reviewed = {**self.data, 'driver_count': 2, 'driver_profile': 'review', 'driver_2_young': 'on',
+                    'driver_2_age': 20, 'driver_2_license_months': 8}
+        response = self.client.post(f'{self.url}?lang=en', reviewed)
+        result, = response.context['results']
+        self.assertEqual(result['total'], Decimal(1375))
+        self.assertEqual(response.context['trip'].driver_requirements, {
+            'exception': True, 'drivers': [{'age': 20, 'license_months': 8}],
+        })
+        checkout = self.client.post(f'{self.url}?lang=en', {'action': 'choose',
+            'selection': response.context['selection_token'], 'selected_options': [str(self.group.pk)]})
+        form = checkout.context['booking_form']
+        self.assertFalse(form['driver_1_young'].value())
+        self.assertTrue(form['driver_2_young'].value())
+        self.assertEqual(form['driver_2_age'].value(), 20)
+        self.assertEqual(form['driver_2_license_months'].value(), 8)
+
+        self.supplier.minimum_driver_age = 21
+        self.supplier.save(update_fields=['minimum_driver_age'])
+        response = self.client.post(f'{self.url}?lang=en', reviewed)
+        self.assertEqual(response.context['results'], [])
+        self.assertContains(response, 'Minimum age 21. Licence held for at least 6 months.')
+
+    def test_earlier_return_cannot_show_a_price(self):
         response = self.client.post(self.url, {**self.data, 'return_date': self.data['pickup_date'], 'return_time': '07:30'})
         self.assertIn('return_date', response.context['form'].errors)
         self.assertEqual(response.context['results'], [])

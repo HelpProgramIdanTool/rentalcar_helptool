@@ -18,10 +18,13 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
+from config.driver_eligibility import assess_supplier_drivers, conditional_driver_details
+from config.driver_fees import YOUNG_DRIVER_CODES
+from customers.models import Customer
 from suppliers.models import OfferCity, Supplier, VehicleGroup
 from .airport_pickup import airport_service_messages
 from .company_comparison import offer_company_comparison
-from .customer_booking import prepare_offer
+from .customer_booking import DetailsForm, config as booking_settings
 from .email_tools import seat_guides_for_suppliers
 from .forms import FirstInquiryForm
 from .inquiry_import import suitable_group
@@ -29,10 +32,10 @@ from .localization import presentation_for, translate_text
 from .location_catalog import city_choices
 from .models import CustomerBookingSettings, QuoteOption
 from .price_preview import complete_preview_price, quote_for_price_preview
-from .services import calculate_quote_options, ensure_quote_document_blocks
+from .services import calculate_quote_options
 from .website_quote_checkout import (
-    RETURN_SESSION_KEY, QuoteSelectionForm, open_selection, remember_website_return, selection_token,
-    send_website_offer, still_current, store_website_offer,
+    RETURN_SESSION_KEY, QuoteSelectionForm, open_selection, quoted_driver_fields, remember_website_return,
+    selection_token, send_website_offer, still_current, store_website_offer, submit_website_booking,
 )
 from .website_vehicle_catalogue import PREMIUM_SUV_SIZES, catalogue
 
@@ -77,6 +80,7 @@ class WebsiteQuotePilotForm(forms.Form):
     child_seat_quantity = forms.IntegerField(required=False, min_value=0, max_value=8, initial=0)
     snow_chains = forms.BooleanField(required=False)
     categories = forms.MultipleChoiceField(widget=forms.CheckboxSelectMultiple)
+    maximum_drivers = 9
 
     def __init__(self, data=None, *, wording, categories, **kwargs):
         if data is not None:
@@ -125,6 +129,37 @@ class WebsiteQuotePilotForm(forms.Form):
             if name in wording['hints']:
                 field.help_text = wording['hints'][name]
                 field.widget.attrs['aria-describedby'] = f'hint-{name}'
+        self.add_driver_fields()
+
+    def add_driver_fields(self):
+        source = self.data if self.is_bound else self.initial
+        try:
+            count = max(1, min(int(source.get('driver_count', 1)), self.maximum_drivers))
+        except (ValueError, TypeError):
+            count = 1
+        self.show_driver_details = source.get('driver_profile') == 'review'
+        self.driver_rows = []
+        for index in range(1, self.maximum_drivers + 1):
+            prefix = f'driver_{index}_'
+            flag_name = prefix + 'young'
+            active = self.show_driver_details and index <= count
+            if self.is_bound and active and count == 1:
+                self.data[flag_name] = True
+            flag = forms.BooleanField(label=self.wording['driver_exception_flag'], required=False, disabled=not active,
+                                      widget=forms.CheckboxInput(attrs={'data-price-driver-flag': ''}))
+            self.fields[flag_name] = flag
+            marked = active and bool(flag.to_python(source.get(flag_name)))
+            for name, label, low, high in (
+                ('age', 'driver_age', 16, 100), ('license_months', 'driver_months', 0, 1200),
+            ):
+                field = forms.IntegerField(label=self.wording[label], required=marked, disabled=not marked,
+                                           min_value=low, max_value=high, widget=forms.NumberInput(attrs={'dir': 'ltr'}))
+                field.error_messages.update(self.wording['errors'])
+                self.fields[prefix + name] = field
+            self.driver_rows.append({
+                'index': index, 'flag': self[flag_name], 'age': self[prefix + 'age'],
+                'months': self[prefix + 'license_months'], 'active': active, 'marked': marked, 'single': count == 1,
+            })
 
     def clean(self):
         data = super().clean()
@@ -138,13 +173,36 @@ class WebsiteQuotePilotForm(forms.Form):
         if all(data.get(f'{side}_{part}') is not None for side in ('pickup', 'return') for part in ('date', 'time')):
             if (data['return_date'], data['return_time']) <= (data['pickup_date'], data['pickup_time']):
                 self.add_error('return_date', self.wording['errors']['return_before_pickup'])
+        data['driver_requirements'] = self.clean_driver_details(data)
         return data
+
+    def clean_driver_details(self, data):
+        count = data.get('driver_count')
+        if data.get('driver_profile') != 'review' or not count:
+            return {}
+        selected = [index for index in range(1, count + 1) if data.get(f'driver_{index}_young')]
+        if not selected:
+            self.add_error('driver_profile', self.wording['driver_details_required'])
+            return {}
+        for index in selected:
+            age, months = data.get(f'driver_{index}_age'), data.get(f'driver_{index}_license_months')
+            if age is None or months is None:
+                return {}
+            if age >= 24 and months >= 12:
+                self.add_error(f'driver_{index}_age', self.wording['driver_profile_mismatch'])
+                return {}
+        try:
+            return conditional_driver_details(data, count)
+        except ValueError:
+            self.add_error('driver_profile', self.wording['driver_profile_invalid'])
+            return {}
 
     def pricing_form(self, suppliers):
         data = self.cleaned_data
         fields = {
             'suppliers': [supplier.pk for supplier in suppliers],
             'driver_count': data['driver_count'],
+            'driver_requirements': data['driver_requirements'],
             'cross_border_requested': data['cross_border_requested'],
             'extra_choices': [],
         }
@@ -169,6 +227,8 @@ def priced_options(quote, data, choices, wording):
         'manual': data['transmission'] == VehicleGroup.Transmission.MANUAL,
     }
     results = []
+    driver_reasons = {}
+    declared = len(quote.driver_requirements.get('drivers', []))
     requested = set(data['categories'])
     for choice in choices:
         if choice.web_kind not in requested or choice.request_only:
@@ -177,11 +237,24 @@ def priced_options(quote, data, choices, wording):
         if not suitable_group(group, requirements, website_choice=choice):
             continue
         supplier = group.supplier
-        if (supplier.minimum_driver_age or 0) > 24 or (supplier.minimum_license_months or 0) > 12:
+        company = supplier.supplier_name
+        age, months = supplier.minimum_driver_age, supplier.minimum_license_months
+        limited_standard_profile = declared < quote.driver_count and ((age or 0) > 24 or (months or 0) > 12)
+        assessment = assess_supplier_drivers(supplier, quote.driver_requirements, quote.language)
+        if limited_standard_profile or not assessment.eligible:
+            driver_reasons[company] = (wording['driver_limits'].format(age=age, months=months)
+                                       if (limited_standard_profile or assessment.driver_number) and age is not None and months is not None
+                                       else wording['driver_conditions_missing'])
             continue
         options = calculate_quote_options(quote, vehicle_group=group)
         option = options[0] if options else None
         if not complete_preview_price(option, cross_border=quote.cross_border_requested):
+            if assessment.charged_drivers and option and (
+                'YOUNG_DRIVER' in option.get('unavailable_requests', ())
+                or any(line.get('warning') and line['extra'].extra_code in YOUNG_DRIVER_CODES
+                       for line in option.get('extra_lines', ()))
+            ):
+                driver_reasons[company] = wording['driver_tariff_missing']
             continue
         if quote.driver_count > supplier.included_driver_count and not any(
             line['extra'].extra_code == 'ADDITIONAL_DRIVER' for line in option['extra_lines']
@@ -190,6 +263,7 @@ def priced_options(quote, data, choices, wording):
         option.update(category_name=choice.web_label, category_order=choice.category_id,
                       photo=choice.photo, hybrid=choice.hybrid)
         option['example_models'] = choice.display_models[:3]
+        option['models'] = ', '.join(choice.display_models[:4])
         option['seats'] = choice.seats if choice.seats is not None else group.seats
         option['transmission'] = wording['transmissions'].get(choice.transmission or group.transmission, '')
         option['supplier_code'] = supplier.supplier_code
@@ -197,7 +271,7 @@ def priced_options(quote, data, choices, wording):
             code = line['extra'].extra_code
             line['display_name'] = wording['extras'].get(code) or translate_text(line['name'], presentation)
         results.append(option)
-    return sorted(results, key=lambda item: (item['hybrid'], item['category_order'], item['currency'], item['total']))
+    return sorted(results, key=lambda item: (item['hybrid'], item['category_order'], item['currency'], item['total'])), driver_reasons
 
 
 def describe_companies(trip, results):
@@ -244,7 +318,8 @@ def website_quote_pilot(request):
     returning = request.session.get(RETURN_SESSION_KEY, {}).get(return_key) if post is None else None
     offer_sent = bool(returning and returning['sent'] and request.GET.get('sent'))
     action = post.get('action') if post is not None else 'results' if returning else None
-    selecting = action in ('offer', 'book', 'choose', 'edit', 'results')
+    booking_action = action in ('choose', 'book', 'send_booking', 'review')
+    selecting = booking_action or action in ('offer', 'edit', 'results')
     payload = None
     token_source = post if post is not None else returning or {}
     if selecting:
@@ -264,35 +339,36 @@ def website_quote_pilot(request):
     form = WebsiteQuotePilotForm(incoming, initial=initial, wording=wording, categories=[*regular, *hybrids, *special])
     manual = {card['code'] for card in special if card.get('request_only')}
     manual_selected = False
+    driver_reasons = {}
     results, days, notice, trip = [], None, wording['selection_expired'] if selecting and not payload else '', None
     if action != 'edit' and not offer_sent and form.is_bound and form.is_valid():
         manual_selected = bool(manual.intersection(form.cleaned_data['categories']))
-        if form.cleaned_data['driver_profile'] != 'standard':
-            notice = wording['driver_review']
-        else:
-            suppliers = list(Supplier.objects.filter(status=Supplier.Status.ACTIVE))
-            if suppliers:
-                pricing = form.pricing_form(suppliers)
-                if pricing.is_valid():
-                    trip = quote_for_price_preview(pricing.cleaned_data, language='Hebrew' if hebrew else 'English')
-                    days = trip.rental_days
-                    if trip.pickup_datetime > timezone.now():
-                        results = priced_options(trip, form.cleaned_data, memberships, wording)
-                else:
-                    notice = wording['route_review']
-            if not results and not notice:
-                notice = wording['special_help'] if manual_selected else wording['no_prices']
-    feedback = action in ('offer', 'book', 'choose') and bool(payload)
+        suppliers = list(Supplier.objects.filter(status=Supplier.Status.ACTIVE))
+        if suppliers:
+            pricing = form.pricing_form(suppliers)
+            if pricing.is_valid():
+                trip = quote_for_price_preview(pricing.cleaned_data, language='Hebrew' if hebrew else 'English')
+                days = trip.rental_days
+                if trip.pickup_datetime > timezone.now():
+                    results, driver_reasons = priced_options(trip, form.cleaned_data, memberships, wording)
+            else:
+                notice = wording['route_review']
+        if not results and not notice:
+            key = 'special_help' if manual_selected else 'driver_no_prices' if form.cleaned_data['driver_profile'] == 'review' else 'no_prices'
+            notice = wording[key]
+    feedback = (action == 'offer' or booking_action) and bool(payload)
     previous_choices = token_source.getlist('selected_options') if post is not None else token_source.get('selected_options', [])
     selection_data = post.copy() if feedback else None
-    if action == 'choose' and selection_data is not None:
+    if booking_action and selection_data is not None:
         for field in ('customer_name', 'customer_email'):
             selection_data.pop(field, None)
     selection = QuoteSelectionForm(selection_data, wording=wording, results=results,
-        require_contact=action != 'choose', initial={'selected_options': previous_choices})
+        require_contact=not booking_action, initial={'selected_options': previous_choices})
     token = ''
     comparison = None
     booking_choice = None
+    booking_form = None
+    booking_labels = {}
     if results:
         token = token_source['selection'] if feedback else selection_token(request.user, lang, form.cleaned_data, results)
         comparison = describe_companies(trip, results)
@@ -302,31 +378,41 @@ def website_quote_pilot(request):
         if not still_current(payload, chosen):
             notice = wording['price_changed']
             token = selection_token(request.user, lang, form.cleaned_data, results)
-        elif action in ('book', 'choose') and len(chosen) != 1:
+        elif booking_action and len(chosen) != 1:
             notice = wording['one_for_booking']
-        elif action == 'choose':
-            booking_choice, = chosen
+        elif booking_action:
+            cfg = booking_settings()
+            booking_labels = cfg.wording.get(trip.language) if cfg and cfg.enabled and cfg.owner_email else None
+            if not booking_labels:
+                notice = wording['booking_unavailable']
+            else:
+                booking_choice, = chosen
+                trip.customer = Customer()
+                booking_initial = quoted_driver_fields(payload['trip'])
+                if action == 'book':
+                    # Forms opened just before rollout can carry the former contact step.
+                    booking_initial.update(driver_1_name=post.get('customer_name', ''), email=post.get('customer_email', ''))
+                sending = action in ('send_booking', 'review')
+                booking_form = DetailsForm(post if sending else None, quote=trip, labels=booking_labels,
+                    include_email=True, website_copy=wording, driver_limit=form.cleaned_data['passengers'],
+                    initial=booking_initial, incomplete_review=action == 'review')
+                if sending and booking_form.is_valid():
+                    try:
+                        return submit_website_booking(request, payload, trip, booking_choice,
+                            booking_form.cleaned_data, cfg, booking_labels, wording)
+                    except ValidationError as error:
+                        notice = error.messages[0]
         else:
             try:
                 saved = store_website_offer(payload, request.user, trip, selection.cleaned_data, chosen, wording)
             except ValidationError as error:
                 notice = error.messages[0]
             else:
-                if action == 'book':
-                    ensure_quote_document_blocks(saved)
-                    option, = saved.options.filter(is_included=True)
-                    if prepare_offer(saved, [option]):
-                        remember_website_return(request, saved, token, ids)
-                        return redirect(option.customer_booking_url)
-                    notice = wording['offer_email_unavailable']
-                else:
-                    state = send_website_offer(saved, request.user)
-                    if state == 'sent':
-                        remember_website_return(request, saved, token, ids, sent=True)
-                        return redirect(f'{reverse("quotes:website_quote_pilot")}?sent={saved.pk}#results')
-                    notice = wording[f'offer_email_{state}']
-    if action == 'book' and results and selection.errors and len(previous_choices) == 1:
-        booking_choice = next((row for row in results if str(row['group'].pk) in previous_choices), None)
+                state = send_website_offer(saved, request.user)
+                if state == 'sent':
+                    remember_website_return(request, saved, token, ids, sent=True)
+                    return redirect(f'{reverse("quotes:website_quote_pilot")}?sent={saved.pk}#results')
+                notice = wording[f'offer_email_{state}']
     if results and trip.extra_requests.get('CHILD_SEAT'):
         selected = {(option['supplier_code'], option['supplier'].supplier_name) for option in results}
         guides = {item['code']: item for item in seat_guides_for_suppliers(sorted(selected)) if item['path'].is_file()}
@@ -363,11 +449,12 @@ def website_quote_pilot(request):
     response = render(request, 'quotes/website_quote_pilot.html', {
         'lang': lang, 'direction': 'rtl' if hebrew else 'ltr', 'copy': wording,
         'form': form, 'results': results, 'days': days, 'notice': notice, 'trip': trip,
+        'driver_reasons': driver_reasons if not results else {},
         'comparison': comparison, 'selection': selection, 'selection_token': token, 'manual_selected': manual_selected,
         'owner_email': owner_email, 'example': bool(initial), 'today': timezone.localdate().isoformat(),
         'date_fields': ('pickup_date', 'return_date'), 'trip_summary': details, 'special_mailto': special_mailto,
         'offer_sent': offer_sent, 'resume_url': f'?resume={return_key}#results' if offer_sent else '',
-        'booking_choice': booking_choice,
+        'booking_choice': booking_choice, 'booking_form': booking_form, 'booking_labels': booking_labels,
         'partner_names': ('Kaizen Rent', 'Car Free', 'MM Cars', 'One Rent'),
         'show_result_section': (form.is_bound and action != 'edit') or bool(notice),
         'handover_fields': [
