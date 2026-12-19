@@ -9,6 +9,7 @@ from .models import WebsiteVehicleCategory, WebsiteVehicleGroup
 
 CATALOGUE_MARKER = 'website-v1'
 HYBRID_CHOICE = 'hybrid-only'
+HYBRID_PREFIX = 'hybrid-'
 CHOICE_SUFFIX = re.compile(r'\s*\[car-category:([a-z0-9-]{1,40})\]$', re.IGNORECASE)
 HYBRID_GROUPS = Q(is_hybrid=True) | (
     Q(is_hybrid__isnull=True)
@@ -51,7 +52,13 @@ def website_group_choices(requirements, legacy_map):
     previous_choices = requirements.get('previous_categories', ())
     if requested or previous_choices:
         legacy_ids = {pk for name in previous_choices for pk in (legacy_map or {}).get(name, ())}
-        groups = groups.filter(Q(category__code__in=requested) | Q(vehicle_group_id__in=legacy_ids))
+        hybrid_categories = {code.removeprefix(HYBRID_PREFIX) for code in requested if code.startswith(HYBRID_PREFIX)}
+        regular_categories = {code for code in requested if not code.startswith(HYBRID_PREFIX)}
+        groups = groups.filter(
+            Q(category__code__in=regular_categories)
+            | Q(vehicle_group_id__in=legacy_ids)
+            | (Q(category__code__in=hybrid_categories) & HYBRID_GROUPS)
+        )
     if hybrid_only:
         groups = groups.filter(HYBRID_GROUPS)
     return {membership.vehicle_group_id: membership for membership in groups}

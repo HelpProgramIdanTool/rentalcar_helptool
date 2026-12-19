@@ -15,21 +15,32 @@
     const previous = new Set();
     for (const value of saved) {
         const code = /\[car-category:([a-z0-9-]+)\]$/i.exec(value)?.[1];
-        if (code === 'website-v1') continue;
+        if (code === 'website-v1' || code === 'hybrid-only' || ['Hybrid only', 'היברידי בלבד'].includes(value)) continue;
         const option = choicesByCode.get(code) || choicesByTitle.get(value);
         if (option) selected.add(option.title);
         else previous.add(value);
     }
 
-    function card(title, detail, checked) {
+    function card(title, detail, checked, photoUrl) {
         const label = document.createElement('label');
-        label.className = 'choice choice-card';
+        label.className = 'choice choice-card rental-category-card';
         const input = document.createElement('input');
         input.type = 'checkbox';
         input.name = 'category';
         input.value = title;
         input.checked = checked;
-        label.append(input, document.createTextNode(title));
+        const name = document.createElement('strong');
+        name.textContent = title;
+        label.append(input, name);
+        if (photoUrl) {
+            const photo = document.createElement('img');
+            photo.src = photoUrl;
+            photo.alt = '';
+            photo.width = 480;
+            photo.height = 300;
+            photo.loading = 'lazy';
+            label.append(photo);
+        }
         if (detail) {
             const note = document.createElement('small');
             note.textContent = detail;
@@ -39,10 +50,30 @@
     }
 
     grid.replaceChildren();
-    for (const option of settings.options) {
-        const choice = card(option.title, option.detail, selected.has(option.title));
-        if (option.code === 'hybrid-only') grid.insertAdjacentElement('afterend', choice);
-        else grid.append(choice);
+    grid.classList.add('rental-category-grid');
+    const help = document.createElement('details');
+    help.className = 'rental-category-help';
+    const caption = document.createElement('p');
+    caption.className = 'rental-category-caption';
+    caption.textContent = settings.caption;
+    const summary = document.createElement('summary');
+    const instructions = document.createElement('p');
+    summary.textContent = settings.help;
+    instructions.textContent = settings.instructions;
+    help.append(summary, instructions);
+    grid.before(caption, help);
+    for (const option of settings.options.filter(option => !option.code.startsWith('hybrid-'))) {
+        grid.append(card(option.title, option.detail, selected.has(option.title), option.photo));
+    }
+    const hybrids = settings.options.filter(option => option.code.startsWith('hybrid-'));
+    if (hybrids.length) {
+        const heading = document.createElement('h4');
+        heading.className = 'rental-category-heading';
+        heading.textContent = settings.hybrids;
+        grid.append(heading);
+    }
+    for (const option of hybrids) {
+        grid.append(card(option.title, option.detail, selected.has(option.title), option.photo));
     }
     for (const value of previous) grid.append(card(value, settings.previous, true));
 

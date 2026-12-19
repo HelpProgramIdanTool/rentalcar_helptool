@@ -2,21 +2,68 @@
 
 import argparse
 import json
+import subprocess
+from io import BytesIO
 from pathlib import Path
 from shutil import copy2
+
+from PIL import Image, ImageOps
 
 
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / 'wordpress' / 'rental-form-categories'
 CATALOGUE = ROOT / 'suppliers' / 'data' / 'website_vehicle_categories_20261218.json'
+FLEET_VERSION = '8184e29'
+FLEET = {
+    'small-car': 0, 'family-car': 1, 'family-estate': 2, 'large-estate': 11,
+    'executive-saloon': 12, 'premium-saloon': 8,
+    'midsize-suv': 3, 'large-suv': 6, 'premium-suv': 7,
+    'seven-seat-minivan': 9, 'seven-seat-suv': 13, 'special-vehicles': 14,
+    'hybrid-family-car': 1, 'hybrid-small-suv': 4, 'hybrid-midsize-suv': 5,
+}
+HYBRIDS = {
+    'hybrid-family-car': ('רכב משפחתי היברידי', 'Hybrid family car'),
+    'hybrid-small-suv': ('SUV היברידי קטן', 'Small hybrid SUV'),
+    'hybrid-midsize-suv': ('SUV היברידי בינוני', 'Midsize hybrid SUV'),
+    'hybrid-premium-suv': ('SUV פרימיום היברידי', 'Hybrid premium SUV'),
+}
+
+
+def image_from_catalogue(filename):
+    source = f'quotes/static/quotes/{filename}'
+    data = subprocess.check_output(['git', 'show', f'{FLEET_VERSION}:{source}'], cwd=ROOT)
+    return Image.open(BytesIO(data)).convert('RGB')
+
+
+def tile(image, index, columns, rows):
+    column, row = index % columns, index // columns
+    width, height = image.size
+    return image.crop((
+        round(column * width / columns), round(row * height / rows),
+        round((column + 1) * width / columns), round((row + 1) * height / rows),
+    ))
 
 
 def build(output_directory):
     output_directory.mkdir(parents=True, exist_ok=True)
-    for filename in ('rental-form-categories.php', 'trip-categories.js'):
+    for filename in ('rental-form-categories.php', 'trip-categories.js', 'request-email.php', 'cards.css'):
         copy2(PLUGIN / filename, output_directory / filename)
     categories = json.loads(CATALOGUE.read_text(encoding='utf-8'))
     public = [{key: entry[key] for key in ('code', 'name_he', 'name_en')} for entry in categories]
+    public.extend({'code': code, 'name_he': names[0], 'name_en': names[1]} for code, names in HYBRIDS.items())
+    cars = output_directory / 'cars'
+    cars.mkdir(exist_ok=True)
+    fleet = image_from_catalogue('rental-fleet.jpg')
+    images = {code: tile(fleet, index, 4, 4) for code, index in FLEET.items()}
+    images['nine-seat-minibus'] = image_from_catalogue('rental-minibus.webp')
+    special_fleet = image_from_catalogue('rental-fleet-special.jpg')
+    images['small-suv'] = tile(special_fleet, 3, 3, 2)
+    images['hybrid-premium-suv'] = tile(special_fleet, 5, 3, 2)
+    for entry in public:
+        code = entry['code']
+        entry['photo'] = code
+        image = ImageOps.fit(images[code], (480, 300), method=Image.Resampling.LANCZOS)
+        image.save(cars / f'{code}.webp', quality=82)
     (output_directory / 'categories.json').write_text(
         json.dumps(public, ensure_ascii=False, indent=2) + '\n', encoding='utf-8',
     )

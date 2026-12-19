@@ -470,5 +470,11 @@ class WebsiteCategoryImportTests(TestCase):
         WebsiteVehicleGroup.objects.filter(vehicle_group=special).update(seats=5)
         fields = self.select_groups(['SUV בינוני [car-category:midsize-suv]', 'היברידי בלבד [car-category:hybrid-only]'])
         self.assertEqual(fields['vehicle_groups'], [hybrid.pk])
+        large = self.group('WEB-LARGE', 'large-suv')
+        mixed = self.select_groups([
+            'SUV היברידי בינוני [car-category:hybrid-midsize-suv]',
+            'SUV גדול [car-category:large-suv]',
+        ])
+        self.assertCountEqual(mixed['vehicle_groups'], [hybrid.pk, large.pk])
         fields = self.select_groups(['Special vehicles [car-category:special-vehicles]'], passengers=6, transmission='ידני')
         self.assertEqual(fields['vehicle_groups'], [])

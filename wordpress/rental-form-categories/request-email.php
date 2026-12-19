@@ -1,0 +1,97 @@
+<?php
+defined('ABSPATH') || exit;
+
+final class Rental_Request_Email {
+    public static function shorten(array $mail) {
+        $body = $mail['message'] ?? '';
+        if (!preg_match('/\A(?:Client language: (?:English|Hebrew)\R)?מספר פנייה: ((?:PRC|TRIP)-[0-9A-Z-]+)\Rקישור לבקשה במערכת: (https?:\/\/[^\s]+)/u', $body, $match)) {
+            return $mail;
+        }
+        $url = $match[2];
+        if (wp_parse_url($url, PHP_URL_HOST) !== wp_parse_url(admin_url(), PHP_URL_HOST)) return $mail;
+        if (wp_parse_url($url, PHP_URL_PATH) !== wp_parse_url(admin_url('post.php'), PHP_URL_PATH)) return $mail;
+        parse_str((string) wp_parse_url($url, PHP_URL_QUERY), $query);
+        $id = absint($query['post'] ?? 0);
+        $type = get_post_type($id);
+        if (!in_array($type, ['prc_request', 'trip_request'], true)) return $mail;
+        $prefix = $type === 'prc_request' ? '_prc_' : '_trip_';
+        if (get_post_meta($id, $prefix . 'request_id', true) !== $match[1]) return $mail;
+        if (!str_starts_with($mail['subject'] ?? '', '[' . $match[1] . '] ')) return $mail;
+
+        $get = static fn($key) => get_post_meta($id, $prefix . $key, true);
+        // The authorized request screen offers the original parser-compatible text.
+        if (get_post_meta($id, '_rental_request_import_text', true) !== $body) {
+            if (!update_post_meta($id, '_rental_request_import_text', wp_slash($body))) return $mail;
+        }
+        $mail['message'] = self::summary($get, admin_url('post.php?post=' . $id . '&action=edit'), $type === 'prc_request');
+        return $mail;
+    }
+
+    public static function summary(callable $get, string $url, bool $include_location_notes): string {
+        $trip = json_decode((string) $get('trip_ui'), true);
+        $route = static function ($side) use ($get, $trip) {
+            $date = $get($side . '_date');
+            if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $parts)) {
+                $date = $parts[3] . '/' . $parts[2] . '/' . $parts[1];
+            }
+            $city = $get($side . '_city');
+            $trip_side = $side === 'pickup' ? 'pickup' : 'return';
+            $address = (string) ($trip[$trip_side . 'Address'] ?? '');
+            if ($city === 'OTHER' && !empty($trip[$trip_side . 'OtherCity'])) {
+                $city = trim($trip[$trip_side . 'OtherCity'] . ', ' . ($trip[$trip_side . 'Country'] ?? ''), ', ');
+            }
+            return implode(' · ', array_filter([
+                $city, $get($side . '_place'), $address,
+                trim($date . ' ' . $get($side . '_time')),
+            ]));
+        };
+        $blocks = [
+            'שם ושם משפחה: ' . $get('full_name'),
+            'קבלת הרכב: ' . $route('pickup') . "\n" . 'החזרת הרכב: ' . $route('dropoff'),
+            'ימי השכרה: ' . $get('rental_days'),
+        ];
+        $groups = [];
+        foreach ((array) $get('car_group') as $group) {
+            if (preg_match('/\[car-category:(?:website-v1|hybrid-only)\]\s*$/i', $group)) continue;
+            $label = trim(preg_replace('/\s*\[car-category:[a-z0-9-]+\]\s*$/i', '', $group));
+            if ($label !== '') $groups[] = $label;
+        }
+        if ($groups) $blocks[] = 'קבוצות רכב: ' . implode(' · ', array_unique($groups));
+
+        $extras = [];
+        if ($get('child_seats') === 'כן') {
+            $extras[] = 'כיסאות / בוסטרים' . ($get('child_seat_count') ? ' × ' . $get('child_seat_count') : '');
+        }
+        if ($get('snow_chains') === 'כן') $extras[] = 'שרשראות שלג';
+        if (str_contains($get('snow_chains'), 'צריך המלצה')) $extras[] = 'שרשראות שלג — בקשה להמלצה';
+        if ($get('gps') === 'כן') $extras[] = 'GPS';
+        if ($get('abroad') === 'כן') {
+            $extras[] = 'יציאה מחוץ לפולין' . ($get('abroad_countries') ? ' — ' . $get('abroad_countries') : '');
+        }
+        if ($extras) $blocks[] = 'תוספות: ' . implode(' · ', $extras);
+
+        $notes = trim(preg_replace('/^Driver requirements JSON:[^\r\n]*\R?/m', '', $get('notes')));
+        $priorities = implode(', ', array_filter((array) $get('priorities')));
+        if ($priorities && $priorities !== 'לא צוין') $blocks[] = 'מה חשוב ללקוח: ' . $priorities;
+        if ($include_location_notes && trim($get('location_notes'))) {
+            $blocks[] = "הערות לקבלה ולהחזרה:\n" . trim($get('location_notes'));
+        }
+        if ($notes) $blocks[] = "הערות הלקוח:\n" . $notes;
+        $blocks[] = 'פתיחת הבקשה המלאה: ' . $url;
+        return implode("\n\n", $blocks) . "\n";
+    }
+
+    public static function add_copy_box($post) {
+        $body = get_post_meta($post->ID, '_rental_request_import_text', true);
+        if (!$body || !current_user_can('edit_post', $post->ID)) return;
+        add_meta_box('rental-request-copy', 'Text for importing this request', static function () use ($body) {
+            echo '<textarea readonly rows="8" class="large-text" dir="auto" aria-label="Full request for import">';
+            echo esc_textarea($body);
+            echo '</textarea>';
+        }, $post->post_type, 'normal', 'high');
+    }
+}
+
+add_filter('wp_mail', ['Rental_Request_Email', 'shorten'], 100);
+add_action('add_meta_boxes_prc_request', ['Rental_Request_Email', 'add_copy_box']);
+add_action('add_meta_boxes_trip_request', ['Rental_Request_Email', 'add_copy_box']);

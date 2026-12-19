@@ -1,6 +1,9 @@
 <?php
 define('ABSPATH', __DIR__);
 function add_filter(...$arguments) {}
+function add_action(...$arguments) {}
+function wp_enqueue_style(...$arguments) {}
+function plugin_dir_url($file) { return 'https://example.test/plugin/'; }
 require $argv[1] . '/rental-form-categories.php';
 
 function check($condition, $message) {
@@ -13,9 +16,12 @@ foreach (['he' => 'SUV בינוני', 'en' => 'Midsize SUV'] as $language => $la
         '<div class="prc-car-grid"><label class="prc-car-card"><input name="car_group[]" value="Old selection"></label></div></form>';
     $rendered = Rental_Form_Categories::render($form, 'poland_car_request_form', ['language' => $language]);
     $document = new DOMDocument();
-    $document->loadHTML('<?xml encoding="UTF-8">' . $rendered);
+    $document->loadHTML('<?xml encoding="UTF-8">' . $rendered, LIBXML_NOERROR);
     $xpath = new DOMXPath($document);
-    check($xpath->query('//input[@name="car_group[]" and @type="checkbox"]')->length === 15, 'Expected 14 categories and a separate hybrid preference.');
+    check($xpath->query('//input[@name="car_group[]" and @type="checkbox"]')->length === 18, 'Expected 14 vehicle categories and four hybrid cards.');
+    check($xpath->query('//input[contains(@value, "[car-category:hybrid-only]")]')->length === 0, 'No hybrid-only toggle.');
+    check($xpath->query('//label[contains(@class, "rental-category-card")]/img')->length === 18, 'Each vehicle card has an image.');
+    check($xpath->query('//details[@class="rental-category-help"]')->length === 1, 'Selection instructions remain accessible.');
     check($xpath->query('//input[@name="car_group[]" and @type="hidden"]')->item(0)->getAttribute('value') === '[car-category:website-v1]', 'The existing handler must receive the catalogue selection format.');
     check($xpath->query('//input[@name="passengers"]')->item(0)->getAttribute('value') === '5', 'Preserve the other form controls.');
     $midsize = $xpath->query('//input[contains(@value, "[car-category:midsize-suv]")]/following-sibling::strong')->item(0);
@@ -23,6 +29,24 @@ foreach (['he' => 'SUV בינוני', 'en' => 'Midsize SUV'] as $language => $la
     check(!str_contains($rendered, 'Old selection'), 'Replace the retired categories in the existing form.');
     check(Rental_Form_Categories::render($form, 'contact_form', []) === $form, 'Keep the filter scoped to the rental form.');
 }
+
+$request = [
+    'full_name' => 'TEST CUSTOMER', 'pickup_city' => 'Kraków', 'pickup_date' => '2027-08-21',
+    'pickup_time' => '14:00', 'dropoff_city' => 'Warszawa', 'dropoff_date' => '2027-08-28',
+    'dropoff_time' => '14:00', 'rental_days' => '7',
+    'car_group' => ['Hybrid family car [car-category:hybrid-family-car]', '[car-category:website-v1]'],
+    'notes' => "Extra luggage\nDriver requirements JSON: {\"exception\":true}",
+    'child_seats' => 'כן', 'child_seat_count' => '2', 'snow_chains' => 'לא',
+    'email' => 'hidden@example.invalid', 'phone' => '999999999',
+];
+$body = Rental_Request_Email::summary(static fn($field) => $request[$field] ?? '', 'https://example.test/request', true);
+foreach (['TEST CUSTOMER', '21/08/2027 14:00', '28/08/2027 14:00', 'Hybrid family car', 'ימי השכרה: 7', 'כיסאות / בוסטרים × 2', 'Extra luggage'] as $value) {
+    check(str_contains($body, $value), 'Required email value: ' . $value);
+}
+foreach (['car-category:', 'Driver requirements JSON', 'hidden@example.invalid', '999999999', 'שרשראות שלג'] as $value) {
+    check(!str_contains($body, $value), 'Unwanted email value: ' . $value);
+}
+check(Rental_Request_Email::shorten(['subject' => 'System email', 'message' => 'Unrelated'])['message'] === 'Unrelated', 'Other WordPress mail passes through.');
 
 check(Rental_Form_Categories::legacy_trip_form(false, 'CP_CALCULATED_FIELDS', ['id' => 17]) === false, 'Leave unrelated forms outside the legacy rental adapter.');
 echo "Hebrew and English rental form tests passed.\n";

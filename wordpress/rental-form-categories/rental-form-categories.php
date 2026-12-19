@@ -2,9 +2,10 @@
 /**
  * Plugin Name: Rental Form Categories
  * Description: Shared vehicle categories for the existing car rental request forms.
- * Version: 1.0.0
+ * Version: 1.1.0
  */
 defined('ABSPATH') || exit;
+require_once __DIR__ . '/request-email.php';
 
 final class Rental_Form_Categories {
     public static function settings($language) {
@@ -16,7 +17,11 @@ final class Rental_Form_Categories {
         $options = [];
         foreach ($catalogue ?: [] as $category) {
             $code = $category['code'];
-            $option = ['code' => $code, 'title' => $category[$english ? 'name_en' : 'name_he']];
+            $option = [
+                'code' => $code,
+                'title' => $category[$english ? 'name_en' : 'name_he'],
+                'photo' => plugin_dir_url(__FILE__) . 'cars/' . $category['photo'] . '.webp',
+            ];
             if ($code === 'nine-seat-minibus') {
                 $option['detail'] = $english
                     ? 'A category B licence recognised in Poland is sufficient for a vehicle with a maximum authorised mass of up to 3.5 tonnes.'
@@ -24,8 +29,18 @@ final class Rental_Form_Categories {
             }
             $options[] = $option;
         }
-        $options[] = ['code' => 'hybrid-only', 'title' => $english ? 'Hybrid only' : 'היברידי בלבד'];
-        return ['options' => $options, 'previous' => $english ? 'Previous selection' : 'בחירה קודמת'];
+        return [
+            'options' => $options,
+            'previous' => $english ? 'Previous selection' : 'בחירה קודמת',
+            'hybrids' => $english ? 'Hybrid cars' : 'רכבים היברידיים',
+            'help' => $english ? 'How to choose a car' : 'איך בוחרים רכב?',
+            'caption' => $english
+                ? 'Select one or more groups. The pictures are illustrative and models vary by rental company.'
+                : 'אפשר לסמן כמה קבוצות. התמונות להמחשה בלבד, והדגמים משתנים בין החברות.',
+            'instructions' => $english
+                ? 'Your booking is for a vehicle group. I check availability for your dates when preparing your quote.'
+                : 'ההזמנה היא לקבוצת רכב, ללא התחייבות לדגם מסוים. אבדוק את הזמינות לתאריכים שלכם בזמן הכנת ההצעה.',
+        ];
     }
 
     public static function render($output, $tag, $attributes) {
@@ -34,7 +49,8 @@ final class Rental_Form_Categories {
                 ? 'en' : 'he';
             $settings = self::settings($language);
             if ($settings['options']) {
-                wp_enqueue_script('rental-form-categories', plugin_dir_url(__FILE__) . 'trip-categories.js', ['trip-page'], '1.0.0', true);
+                wp_enqueue_style('rental-form-categories', plugin_dir_url(__FILE__) . 'cards.css', [], '1.1.0');
+                wp_enqueue_script('rental-form-categories', plugin_dir_url(__FILE__) . 'trip-categories.js', ['trip-page'], '1.1.0', true);
                 wp_add_inline_script('rental-form-categories', 'window.RentalFormCategories=' . wp_json_encode($settings, JSON_HEX_TAG) . ';', 'before');
             }
             return $output;
@@ -53,16 +69,46 @@ final class Rental_Form_Categories {
         if (!$grid) return $output;
 
         $english = $xpath->query('//form[@id="prcRequestForm"]//input[@name="prc_client_language" and @value="en"]')->length > 0;
-        $options = self::settings($english ? 'en' : 'he')['options'];
+        $settings = self::settings($english ? 'en' : 'he');
+        $options = $settings['options'];
         if (!$options) return $output;
+        wp_enqueue_style('rental-form-categories', plugin_dir_url(__FILE__) . 'cards.css', [], '1.1.0');
+        $grid->setAttribute('class', $grid->getAttribute('class') . ' rental-category-grid');
+        $help = $document->createElement('details');
+        $help->setAttribute('class', 'rental-category-help');
+        foreach (['summary' => $settings['help'], 'p' => $settings['instructions']] as $element => $value) {
+            $node = $document->createElement($element);
+            $node->appendChild($document->createTextNode($value));
+            $help->appendChild($node);
+        }
+        $previous_hint = $xpath->query('preceding-sibling::*[1][contains(concat(" ", normalize-space(@class), " "), " prc-hint ")]', $grid)->item(0);
+        if ($previous_hint) $grid->parentNode->removeChild($previous_hint);
+        $caption = $document->createElement('p');
+        $caption->setAttribute('class', 'rental-category-caption');
+        $caption->appendChild($document->createTextNode($settings['caption']));
+        $grid->parentNode->insertBefore($caption, $grid);
+        $grid->parentNode->insertBefore($help, $grid);
+        $selected = [];
+        foreach ($xpath->query('.//input[@checked]', $grid) as $choice) {
+            $selected[] = $choice->getAttribute('value');
+        }
         while ($grid->firstChild) $grid->removeChild($grid->firstChild);
+        $in_hybrids = false;
         foreach ($options as $option) {
+            if (!$in_hybrids && strpos($option['code'], 'hybrid-') === 0) {
+                $heading = $document->createElement('h4');
+                $heading->appendChild($document->createTextNode($settings['hybrids']));
+                $heading->setAttribute('class', 'rental-category-heading');
+                $grid->appendChild($heading);
+                $in_hybrids = true;
+            }
             $label = $document->createElement('label');
-            $label->setAttribute('class', 'prc-car-card');
+            $label->setAttribute('class', 'prc-car-card rental-category-card');
             $input = $document->createElement('input');
             $input->setAttribute('type', 'checkbox');
             $input->setAttribute('name', 'car_group[]');
             $input->setAttribute('value', $option['title'] . ' [car-category:' . $option['code'] . ']');
+            if (in_array($input->getAttribute('value'), $selected, true)) $input->setAttribute('checked', 'checked');
             $label->appendChild($input);
             $title = $document->createElement('strong');
             $title->appendChild($document->createTextNode($option['title']));
@@ -72,11 +118,12 @@ final class Rental_Form_Categories {
                 $detail->appendChild($document->createTextNode($option['detail']));
                 $label->appendChild($detail);
             }
-            if ($option['code'] === 'hybrid-only') {
-                $grid->parentNode->insertBefore($label, $grid->nextSibling);
-            } else {
-                $grid->appendChild($label);
+            $photo = $document->createElement('img');
+            foreach (['src' => $option['photo'], 'alt' => '', 'loading' => 'lazy', 'width' => '480', 'height' => '300'] as $name => $value) {
+                $photo->setAttribute($name, $value);
             }
+            $label->appendChild($photo);
+            $grid->appendChild($label);
         }
         $marker = $document->createElement('input');
         $marker->setAttribute('name', 'car_group[]');
