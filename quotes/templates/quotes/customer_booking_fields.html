@@ -13,25 +13,47 @@
   {% endfor %}
 </div>
 <div class="booking-count">
+  {% if form.priced_drivers %}
+  <div class="priced-count">
+    <strong>{{ form.counter_copy.priced_driver_count }} · {{ form.selected_count }}</strong>
+    {% if pilot_checkout %}
+    <button type="submit" class="back-control" name="action" value="edit" formnovalidate formaction="?lang={{ lang }}#id_driver_count">{% include 'quotes/website_quote_back_arrow.html' %} {{ form.counter_copy.edit_drivers }}</button>
+    {% else %}
+    <p class="field-hint">{{ form.counter_copy.driver_contact }}</p>
+    {% endif %}
+  </div>
+  {% else %}
   {{ form.driver_count.label_tag }}{{ form.driver_count.errors }}
   {% if form.operator_review %}{{ form.driver_count }}{% else %}
     {% include 'quotes/quantity_stepper.html' with field=form.driver_count copy=form.counter_copy only %}
   {% endif %}
   <p class="field-hint" id="driver-count-hint">{{ form.driver_count_hint|default:labels.driver_count_hint }}</p>
+  {% endif %}
 </div>
 {% for driver in form.driver_groups %}
   <fieldset class="driver-card" data-customer-driver="{{ driver.index }}" {% if not driver.active %}hidden{% endif %}>
+    {% if form.priced_drivers and driver.marked %}
+    <p class="priced-profile"><span>{{ form.counter_copy.driver_age }} <strong>{{ driver.age.value }}</strong></span>
+      <span>{{ form.counter_copy.driver_months }} <strong>{{ driver.months.value }}</strong></span></p>
+    {% endif %}
     {{ driver.name.label_tag }}{{ driver.name.errors }}{{ driver.name }}
+    {% if not form.priced_drivers %}
     <label class="checkbox-row">{{ driver.flag }}<span>{{ driver.flag.label }}</span></label>{{ driver.flag.errors }}
     <div class="booking-driver-details" data-driver-details {% if not driver.marked %}hidden{% endif %}>
       {{ driver.age.label_tag }}{{ driver.age.errors }}{{ driver.age }}
       {{ driver.months.label_tag }}{{ driver.months.errors }}{{ driver.months }}
     </div>
+    {% endif %}
   </fieldset>
 {% endfor %}
 {% if form.seat_groups %}
   <section class="child-seats">
     <h2>{{ labels.seats_title }}</h2>
+    {% if seat_guide %}
+      {% include 'quotes/website_quote_seat_guide.html' with guide=seat_guide copy=form.counter_copy via_offer=option only %}
+    {% elif not form.operator_review %}
+      <p class="field-hint">{{ form.counter_copy.seat_guide_missing }}</p>
+    {% endif %}
     <p id="seat-details-hint"><strong>{{ labels.seats_hint }}</strong></p>
     {% for seat in form.seat_groups %}
       <fieldset class="driver-card" data-customer-seat="{{ seat.index }}" data-seat-required="{{ labels.seat_required }}" aria-describedby="seat-details-hint">

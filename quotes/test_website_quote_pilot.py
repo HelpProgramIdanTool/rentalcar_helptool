@@ -42,6 +42,9 @@ class WebsiteQuotePilotTests(TestCase):
         self.enterContext(patch('quotes.website_quote_pilot.timezone.localdate', return_value=date(2026, 12, 18)))
         self.enterContext(patch('quotes.website_quote_pilot.timezone.now', return_value=datetime(2026, 12, 18, tzinfo=timezone.utc)))
         starting_data.RecurringQuoteTests.setUp(self)
+        self.supplier.minimum_driver_age = 21
+        self.supplier.minimum_license_months = 12
+        self.supplier.save(update_fields=['minimum_driver_age', 'minimum_license_months'])
         self.user = get_user_model().objects.create_user(username='pilot-operator', is_staff=True)
         self.client.force_login(self.user)
         self.url = reverse('quotes:website_quote_pilot')
@@ -267,8 +270,8 @@ class WebsiteQuotePilotTests(TestCase):
         large_membership.refresh_from_db()
         self.assertFalse(large_membership.is_hybrid)
 
-    def selection(self, action='offer'):
-        response = self.client.post(f'{self.url}?lang=en', {**self.data, 'luggage': 2})
+    def selection(self, action='offer', driver_count=1):
+        response = self.client.post(f'{self.url}?lang=en', {**self.data, 'luggage': 2, 'driver_count': driver_count})
         return {'selection': response.context['selection_token'], 'action': action,
                 'selected_options': [str(self.group.pk)], 'customer_name': 'Test Renter',
                 'customer_email': 'renter@example.com'}
@@ -406,14 +409,14 @@ class WebsiteQuotePilotTests(TestCase):
         choose = {key: form[key] for key in ('selection', 'selected_options')}
         response = self.client.post(f'{self.url}?lang=en', {**choose, 'action': 'choose'})
         self.assertContains(response, 'Booking details')
-        self.assertContains(response, 'data-stepper', count=1)
-        self.assertContains(response, 'type="number" name="driver_count"')
-        self.assertNotContains(response, '<select name="driver_count"')
+        self.assertContains(response, response.context['copy']['edit_drivers'])
+        self.assertNotContains(response, 'name="driver_count"')
+        self.assertNotContains(response, 'data-driver-exception')
         self.assertContains(response, '<strong class="booking-language">in English</strong>')
         self.assertContains(response, 'I don’t have a flight number')
         self.assertContains(response, 'Send the request to Idan for review')
         self.assertContains(response, 'Send the request to the rental company')
-        self.assertIn('driver_2_name', response.context['booking_form'].fields)
+        self.assertNotIn('driver_2_name', response.context['booking_form'].fields)
         self.assertFalse(WebsiteQuoteSubmission.objects.exists())
         response = self.client.post(f'{self.url}?lang=en', {**choose, 'action': 'results'})
         self.assertContains(response, '19-04-2027 08:00')
@@ -427,7 +430,7 @@ class WebsiteQuotePilotTests(TestCase):
         self.assertFalse(mail.outbox)
 
     def booking_details(self, *, action='send_booking', driver_count=2):
-        form = self.selection()
+        form = self.selection(driver_count=driver_count)
         return {
             'selection': form['selection'], 'selected_options': form['selected_options'], 'action': action,
             'email': 'renter@example.com', 'phone': '972-52-0000000+', 'address': '', 'consent': 'on',
@@ -533,6 +536,26 @@ class WebsiteQuotePilotTests(TestCase):
         self.assertTrue(form['driver_2_young'].value())
         self.assertEqual(form['driver_2_age'].value(), 20)
         self.assertEqual(form['driver_2_license_months'].value(), 8)
+        self.assertNotContains(checkout, 'name="driver_2_age"')
+        self.assertNotContains(checkout, 'name="driver_2_license_months"')
+        self.assertContains(checkout, 'class="priced-profile"', count=1)
+        selection = {'selection': response.context['selection_token'], 'selected_options': [str(self.group.pk)]}
+        edited = self.client.post(self.url, {**selection, 'action': 'edit'})
+        self.assertEqual(edited.context['form']['driver_2_age'].value(), 20)
+        self.assertEqual(edited.context['results'], [])
+        submitted = {**selection, 'action': 'review', 'email': 'test@example.com', 'driver_1_name': 'Test Renter',
+                     'driver_2_name': 'Test Driver'}
+        for change in ({'driver_count': 1}, {'driver_2_age': 26}, {'driver_2_license_months': 24}):
+            rejected = self.client.post(self.url, {**submitted, **change})
+            self.assertContains(rejected, rejected.context['copy']['driver_reprice'])
+            self.assertFalse(WebsiteQuoteSubmission.objects.exists())
+        self.assertEqual(self.client.post(self.url, submitted).status_code, 302)
+        draft = CustomerBookingLink.objects.get().draft_data
+        self.assertEqual(draft['driver_count'], '2')
+        self.assertFalse(draft['driver_1_young'])
+        self.assertEqual(draft['driver_2_young'], 'on')
+        self.assertEqual(draft['driver_2_age'], '20')
+        self.assertEqual(draft['driver_2_license_months'], '8')
 
         self.supplier.minimum_driver_age = 21
         self.supplier.save(update_fields=['minimum_driver_age'])
@@ -559,7 +582,28 @@ class WebsiteQuotePilotTests(TestCase):
         VehicleRate.objects.filter(vehicle_group=self.group).update(is_active=False)
         self.assertEqual(self.client.post(self.url, self.data).context['results'], [])
 
-    def test_child_seat_guide_uses_the_selected_company_and_is_staff_only(self):
+    def test_booking_uses_the_young_driver_price_without_asking_again(self):
+        self.configure_booking()
+        self.configure_driver_terms()
+        self.add_extra('YOUNG_DRIVER', 30).rates.update(calculation_type='PER_DRIVER_DAY')
+        response = self.client.post(self.url, {**self.data, 'driver_profile': 'review',
+            'driver_1_age': 22, 'driver_1_license_months': 8})
+        submitted = self.client.post(self.url, {
+            'action': 'send_booking', 'selection': response.context['selection_token'],
+            'selected_options': [str(self.group.pk)], 'driver_1_name': 'Test Renter',
+            'email': 'test@example.com', 'phone': '972520000000', 'no_flight': 'on', 'consent': 'on',
+        })
+        self.assertEqual(submitted.status_code, 302)
+        self.assertEqual(Booking.objects.get().total_price_gross, Decimal(1375))
+
+    def test_no_standard_offer_when_licence_requirement_is_unknown(self):
+        self.supplier.minimum_license_months = None
+        self.supplier.save(update_fields=['minimum_license_months'])
+        response = self.client.post(self.url, self.data)
+        self.assertEqual(response.context['results'], [])
+        self.assertContains(response, response.context['copy']['driver_conditions_missing'])
+
+    def test_child_seat_guide_next_to_seats_in_pilot_and_private_offer(self):
         self.configure_booking()
         self.add_extra('CHILD_SEAT', 15)
         self.supplier.supplier_name = 'CarFree'
@@ -568,6 +612,11 @@ class WebsiteQuotePilotTests(TestCase):
         with TemporaryDirectory() as temp_dir, self.settings(MEDIA_ROOT=temp_dir):
             folder = Path(temp_dir, 'customer-guides')
             folder.mkdir()
+            missing = self.client.post(self.url, {**self.data, 'child_seat_quantity': 2})
+            page = self.client.post(self.url, {'action': 'choose',
+                'selection': missing.context['selection_token'], 'selected_options': [str(self.group.pk)]})
+            self.assertContains(page, page.context['copy']['seat_guide_missing'])
+            self.assertNotContains(page, 'class="guide-link"')
             (folder / 'Car_Free_Child_Seat.pdf').write_bytes(pdf)
             guide_url = reverse('quotes:website_quote_pilot_seat_guide', args=[self.supplier.supplier_code])
             self.assertNotContains(self.client.post(self.url, self.data), guide_url)
@@ -576,10 +625,32 @@ class WebsiteQuotePilotTests(TestCase):
             self.assertContains(response, '1090.00 PLN')
             checkout = self.client.post(self.url, {'action': 'choose',
                 'selection': response.context['selection_token'], 'selected_options': [str(self.group.pk)]})
-            self.assertContains(checkout, guide_url)
+            self.assertContains(checkout, guide_url, count=1)
+            page = checkout.content.decode()
+            self.assertLess(page.index('class="child-seats"'), page.index(guide_url))
+            self.assertLess(page.index(guide_url), page.index('data-customer-seat='))
+            self.assertContains(checkout, 'target="_blank" rel="noopener noreferrer"')
             guide = self.client.get(guide_url)
             self.assertEqual(guide.headers['Content-Type'], 'application/pdf')
             self.assertEqual(b''.join(guide.streaming_content), pdf)
             guide.close()
+            sent = self.client.post(self.url, {'action': 'offer', 'customer_name': 'Test Renter',
+                'customer_email': 'test@example.com', 'selection': response.context['selection_token'],
+                'selected_options': [str(self.group.pk)]})
+            self.assertEqual(sent.status_code, 302)
+            link = CustomerBookingLink.objects.get()
+            url = reverse('quotes:customer_booking', args=[secret(link), link.quote.options.get().pk])
             self.client.logout()
             self.assertEqual(self.client.get(guide_url).status_code, 302)
+            offer = self.client.get(url)
+            self.assertContains(offer, 'href="?guide=child-seat"', count=1)
+            self.assertNotContains(offer, guide_url)
+            self.assertNotContains(offer, 'data-driver-exception')
+            self.assertNotContains(offer, 'name="driver_count"')
+            download = self.client.get(url + '?guide=child-seat')
+            self.assertEqual(download.headers['Content-Type'], 'application/pdf')
+            self.assertEqual(b''.join(download.streaming_content), pdf)
+            download.close()
+            link.revoked = True
+            link.save(update_fields=['revoked'])
+            self.assertEqual(self.client.get(url + '?guide=child-seat').status_code, 404)

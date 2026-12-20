@@ -46,6 +46,25 @@
 }
 .booking-language { color: #075443; background: #d9f3e8; font-weight: 700; }
 .child-seats { min-inline-size: 0; container-type: inline-size; }
+.priced-count, .priced-profile {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem 1rem;
+  align-items: center;
+  margin-block: .4rem;
+}
+.priced-count { justify-content: space-between; }
+.priced-profile, .child-seats .guide-link {
+  font-size: 1.125rem;
+  line-height: 1.45;
+  padding: .65rem .85rem;
+  border-radius: .55rem;
+  color: #164b42;
+  background: #e9f6f0;
+}
+.child-seats .guide-link { margin-block: .6rem; border: 1px solid #bcdbcd; }
+.child-seats .guide-link a { display: inline-block; padding-block: .35rem; font-weight: 700; color: #045341; text-underline-offset: .18em; }
+.child-seats .guide-link p { font-size: 1.125rem; margin: .15rem 0 0; color: #324e5e; }
 #seat-details-hint { margin-block: .4rem .7rem; font-size: 1.125rem; line-height: 1.45; color: #40576a; }
 #seat-details-hint strong { font-weight: 400; }
 .child-seats .driver-card { min-inline-size: 0; }

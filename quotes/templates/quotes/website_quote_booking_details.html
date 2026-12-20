@@ -30,12 +30,9 @@
     {% endif %}
 
     <p class="field-hint">{{ labels.required_fields_hint }}</p>
-    {% if booking_choice.seat_guide %}
-    {% include 'quotes/website_quote_seat_guide.html' with guide=booking_choice.seat_guide copy=copy only %}
-    {% endif %}
     {{ form.non_field_errors }}
     <div class="booking-fields">
-      {% include 'quotes/customer_booking_fields.html' %}
+      {% include 'quotes/customer_booking_fields.html' with seat_guide=booking_choice.seat_guide pilot_checkout=True %}
       <div class="booking-note">{{ form.review_message.label_tag }}{{ form.review_message.errors }}{{ form.review_message }}</div>
       <label class="checkbox-row booking-consent">{{ form.consent }} <span>{{ form.consent.label }}</span></label>
       {{ form.consent.errors }}

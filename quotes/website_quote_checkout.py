@@ -115,6 +115,7 @@ def store_website_offer(payload, user, trip, recipient, options, wording):
             'photo': option['photo'], 'title': title,
             'photo_example': wording['model_example'],
             'driver_fields': quoted_driver_fields(payload['trip']),
+            'priced_drivers': True,
             'passengers': payload['trip']['passengers'],
         })
     selection.quote = trip

@@ -15,7 +15,7 @@ from django.core.mail import EmailMultiAlternatives
 from django.core.serializers.json import DjangoJSONEncoder
 from django.core.validators import validate_email
 from django.db import transaction
-from django.http import Http404, QueryDict
+from django.http import FileResponse, Http404, QueryDict
 from django.shortcuts import render, redirect
 from django.urls import reverse
 from django.utils import timezone
@@ -83,9 +83,11 @@ def prepare_offer(quote, options, *, presentation=None):
 
 class DetailsForm(forms.Form):
     def __init__(self, *args, quote, labels, operator_review=False, website_copy=None,
-                 include_email=False, driver_limit=None, incomplete_review=False, **kwargs):
+                 include_email=False, driver_limit=None, incomplete_review=False, priced_drivers=False, **kwargs):
         self.quote, self.labels = quote, labels
         self.operator_review = operator_review
+        self.priced_drivers = priced_drivers and not operator_review
+        self.driver_mismatch = False
         self.incomplete_review = incomplete_review
         super().__init__(*args, **kwargs)
         initial = {'phone': quote.customer.phone_1, 'address': quote.customer.address,
@@ -122,6 +124,9 @@ class DetailsForm(forms.Form):
         maximum = min(max(quote.driver_count, 3), 20)
         if driver_limit is not None and not operator_review:
             maximum = min(max(quote.driver_count, driver_limit), 20)
+        if self.priced_drivers:
+            maximum = min(quote.driver_count, 20)
+            self.use_priced_drivers(maximum)
         self.driver_count_hint = website_copy.get('booking_driver_hint') if website_copy else ''
         self.fields['driver_count'] = forms.TypedChoiceField(label=labels['driver_count'], coerce=int,
             choices=[(i, i) for i in range(1, maximum + 1)], initial=quote.driver_count,
@@ -227,6 +232,25 @@ class DetailsForm(forms.Form):
             'age': self[f'driver_{i}_age'], 'months': self[f'driver_{i}_license_months'],
             'marked': bool(self[f'driver_{i}_young'].value())} for i in range(1,maximum+1)]
 
+    def use_priced_drivers(self, count):
+        # Only the signed selection or the stored offer supplies eligibility data.
+        # Keep the original driver indices, including standard drivers between younger ones.
+        if not self.is_bound:
+            return
+        self.data = self.data.copy()
+        values = {'driver_count': str(count)}
+        for i in range(1, count + 1):
+            prefix = f'driver_{i}_'
+            marked = self.initial.get(prefix + 'young')
+            values[prefix + 'young'] = 'on' if marked else ''
+            for key in ('age', 'license_months'):
+                value = self.initial.get(prefix + key) if marked else None
+                values[prefix + key] = '' if value is None else str(value)
+        for key, value in values.items():
+            if key in self.data and str(self.data[key]) != value:
+                self.driver_mismatch = True
+            self.data[key] = value
+
     def clean_phone(self):
         phone = ''.join(
             character for character in self.cleaned_data['phone']
@@ -245,6 +269,8 @@ class DetailsForm(forms.Form):
 
     def clean(self):
         data = super().clean()
+        if self.driver_mismatch:
+            self.add_error(None, self.counter_copy['driver_reprice'])
         for seat in self.seat_groups:
             fields = seat['fields'] + ([seat['legacy_age']] if seat['legacy_age'] is not None else [])
             if (not self.incomplete_review and all(data.get(field.name) in (None, '') for field in fields)
@@ -458,7 +484,7 @@ def owner_review(link, option, cfg, labels, submitted):
         locked = CustomerBookingLink.objects.select_for_update().get(pk=link.pk)
         if locked.booking_id or quote.bookings.exists() or locked.state in CustomerBookingLink.REVIEW_STATES:
             return
-        values = {key: str(merged.get(key, ''))[:2000 if key == 'review_message' else 250]
+        values = {key: str(form.data.get(key, ''))[:2000 if key == 'review_message' else 250]
                   for key in form.fields if key != 'consent'}
         values['driver_count'] = str(form.selected_count)
         values['_review_delivery'] = 'SENDING' if cfg.email_owner_on_review else 'SKIPPED'
@@ -541,6 +567,14 @@ def reserve_customer_request(link, option_id, cfg, details):
     return booking, delivery
 
 
+def booking_seat_guide(form, option):
+    if form.seat_groups:
+        from .email_tools import seat_guides_for_suppliers
+        company = option.supplier
+        guides = seat_guides_for_suppliers([(company.supplier_code, company.supplier_name)])
+        return next((guide for guide in guides if guide['path'].is_file()), None)
+
+
 @never_cache
 @require_http_methods(['GET', 'POST'])
 def customer_booking(request, token, option_id):
@@ -560,6 +594,15 @@ def customer_booking(request, token, option_id):
         raise Http404
     form = DetailsForm(request.POST if request.method == 'POST' else None, quote=quote, labels=labels,
                        **website_booking_form_options(option, quote))
+    guide = booking_seat_guide(form, option)
+    if request.method == 'GET' and request.GET.get('guide') == 'child-seat':
+        # Resolve the supplier from this authenticated option, never from a URL parameter.
+        if not guide or not allowed(link, option) or link.booking_id or quote.bookings.exists():
+            raise Http404
+        response = FileResponse(guide['path'].open('rb'), content_type='application/pdf', filename=guide['filename'])
+        response['X-Robots-Tag'] = 'noindex, nofollow, noarchive'
+        response['Referrer-Policy'] = 'no-referrer'
+        return response
     status = ''
     blocked_reason = labels['blocked']
     if link.booking_id:
@@ -582,7 +625,7 @@ def customer_booking(request, token, option_id):
             Quote.objects.select_for_update().get(pk=quote.pk)
             locked = CustomerBookingLink.objects.select_for_update().get(pk=link.pk)
             if not locked.booking_id:
-                locked.draft_data = {key: request.POST.get(key, '')[:250] for key in form.fields if key != 'consent'}
+                locked.draft_data = {key: form.data.get(key, '')[:250] for key in form.fields if key != 'consent'}
                 locked.draft_data['driver_count'] = str(form.selected_count)
                 locked.save(update_fields=['draft_data'])
         status = 'manual_saved'
@@ -617,11 +660,11 @@ def customer_booking(request, token, option_id):
         'return_service_label': labels.get('locations', {}).get(quote.return_service, quote.return_service),
         'pickup_address_display': display_handover_address(quote.pickup_address, labels),
         'return_address_display': display_handover_address(quote.return_address, labels),
-        'website': website,
+        'website': website, 'seat_guide': guide,
         'rtl': quote.language == 'Hebrew', 'booking': link.booking if link.booking_id else None})
     response['X-Robots-Tag'] = 'noindex, nofollow, noarchive'
     response['Referrer-Policy'] = 'same-origin'
-    response['Content-Security-Policy'] = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+    response['Content-Security-Policy'] = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
     return response
 
 
@@ -652,6 +695,7 @@ def website_booking_form_options(option, quote):
     from .website_quote_pilot import pilot_copy
     lang = 'he' if quote.language == 'Hebrew' else 'en'
     return {'website_copy': pilot_copy()[lang], 'initial': presentation.get('driver_fields', {}),
+            'priced_drivers': presentation.get('priced_drivers', False),
             'driver_limit': presentation.get('passengers')}
 
 
@@ -693,8 +737,9 @@ def csrf_failure(request, reason=''):
         'pickup_address_display': display_handover_address(q.pickup_address, labels),
         'return_address_display': display_handover_address(q.return_address, labels),
         'website': website_booking_display(request, option),
+        'seat_guide': booking_seat_guide(form, option),
         'booking': link.booking if link.booking_id else None}, status=403)
     response['Referrer-Policy'] = 'same-origin'
     response['X-Robots-Tag'] = 'noindex, nofollow, noarchive'
-    response['Content-Security-Policy'] = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+    response['Content-Security-Policy'] = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
     return response

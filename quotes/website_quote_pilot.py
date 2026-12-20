@@ -246,7 +246,8 @@ def priced_options(quote, data, choices, wording):
         supplier = group.supplier
         company = supplier.supplier_name
         age, months = supplier.minimum_driver_age, supplier.minimum_license_months
-        limited_standard_profile = declared < quote.driver_count and ((age or 0) > 24 or (months or 0) > 12)
+        limited_standard_profile = declared < quote.driver_count and (
+            age is None or months is None or age > 24 or months > 12)
         assessment = assess_supplier_drivers(supplier, quote.driver_requirements, quote.language)
         if limited_standard_profile or not assessment.eligible:
             driver_reasons[company] = (wording['driver_limits'].format(age=age, months=months)
@@ -410,7 +411,7 @@ def website_quote_pilot(request):
                     booking_initial.update(driver_1_name=post.get('customer_name', ''), email=post.get('customer_email', ''))
                 sending = action in ('send_booking', 'review')
                 booking_form = DetailsForm(post if sending else None, quote=trip, labels=booking_labels,
-                    include_email=True, website_copy=wording, driver_limit=form.cleaned_data['passengers'],
+                    include_email=True, website_copy=wording, priced_drivers=True,
                     initial=booking_initial, incomplete_review=action == 'review')
                 if sending and booking_form.is_valid():
                     try:
