@@ -152,7 +152,8 @@ class QuoteOption(models.Model):
     def customer_vehicle_name(self):
         website_title = self.calculation_snapshot.get('website_presentation', {}).get('title')
         if website_title:
-            return website_title
+            from suppliers.website_categories import current_website_title
+            return current_website_title(website_title, self.quote.language)
         group = self.vehicle_group
         if self.quote.language == 'Hebrew':
             return group.customer_name_he or self.calculation_snapshot.get('hebrew_vehicle_class') or self.vehicle_group_name_snapshot

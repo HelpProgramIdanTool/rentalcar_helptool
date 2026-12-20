@@ -510,6 +510,20 @@ class WebsiteCategoryImportTests(TestCase):
         self.assertEqual(response.status_code, 200)
         return response.json()['fields']
 
+    def test_compact_seat_labels_route_to_the_right_group_in_both_languages(self):
+        labels = [
+            ('seven-seat-suv', 7, ['SUV 7 מקומות (5+2)', '7-seat SUV (5+2)', 'SUV עם 7 מקומות']),
+            ('seven-seat-minivan', 7, ['מיניוואן 7 מקומות (5+2)', '7-seat minivan (5+2)', '7-seat minivan']),
+            ('nine-seat-minibus', 9, ['מיניבוס 9 מקומות', '9-seat minibus', '9-seat vehicle', 'מיניבוס 9 מקומות כולל נהג']),
+        ]
+        for code, seats, names in labels:
+            group = self.group(code, code, seats=seats)
+            for name in names:
+                with self.subTest(name=name):
+                    text = COMPACT_SAMPLE.replace('מיניוואן עם 7 מקומות · רכב 9 מקומות · רכבים מיוחדים', name)
+                    result = self.client.post(reverse('quotes:import_inquiry'), {'text': text}).json()
+                    self.assertEqual(result['fields']['vehicle_groups'], [group.pk])
+
     def test_operator_imports_the_short_email_without_category_codes(self):
         seven = self.group('WEB-7', 'seven-seat-minivan', seats=7, transmission='MANUAL')
         nine = self.group('WEB-9', 'nine-seat-minibus', seats=9)

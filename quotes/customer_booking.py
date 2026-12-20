@@ -685,7 +685,7 @@ def website_booking_display(request, option):
     back_url = ''
     if request.user.is_staff and str(quote.pk) in request.session.get(RETURN_SESSION_KEY, {}):
         back_url = f'{reverse("quotes:website_quote_pilot")}?resume={quote.pk}#results'
-    return {'copy': wording, 'title': presentation['title'], 'overview': overview, 'back_url': back_url}
+    return {'copy': wording, 'title': option.customer_vehicle_name, 'overview': overview, 'back_url': back_url}
 
 
 def website_booking_form_options(option, quote):

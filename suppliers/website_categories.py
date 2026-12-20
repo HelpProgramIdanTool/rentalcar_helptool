@@ -8,6 +8,7 @@ from pathlib import Path
 from django.db.models import Q
 
 from .models import WebsiteVehicleCategory, WebsiteVehicleGroup
+from .form_categories import PREVIOUS_NINE_SEAT_NAMES
 
 
 CATALOGUE_MARKER = 'website-v1'
@@ -15,6 +16,12 @@ HYBRID_CHOICE = 'hybrid-only'
 HYBRID_PREFIX = 'hybrid-'
 PREMIUM_SUV_SIZES = ('premium-small-suv', 'premium-midsize-suv', 'premium-large-suv')
 DEFAULT_PREMIUM_SUV_SIZE = 'premium-midsize-suv'
+PREVIOUS_TITLES = {
+    'nine-seat-minibus': [*PREVIOUS_NINE_SEAT_NAMES, '9-seat vehicle', '9-seat minibus including driver',
+                          '9-seat minibus including the driver'],
+    'seven-seat-minivan': ['מיניוואן עם 7 מקומות', '7-seat minivan'],
+    'seven-seat-suv': ['SUV עם 7 מקומות', 'SUV עם 7 מקומות כולל נהג', '7-seat SUV', '7-seat SUV including driver'],
+}
 CHOICE_SUFFIX = re.compile(r'\s*\[car-category:([a-z0-9-]{1,40})\]$', re.IGNORECASE)
 HYBRID_GROUPS = Q(is_hybrid=True) | (
     Q(is_hybrid__isnull=True)
@@ -26,10 +33,24 @@ HYBRID_GROUPS = Q(is_hybrid=True) | (
 def _form_label_codes():
     root = Path(__file__).resolve().parent.parent
     labels = json.loads((root / 'suppliers/data/website_form_labels.json').read_text(encoding='utf-8'))
+    # Accept emails sent before the public titles changed, without offering the old names.
+    labels.update(PREVIOUS_TITLES)
     pilot = json.loads((root / 'quotes/website_quote_pilot_copy.json').read_text(encoding='utf-8'))
     labels.update({code: [pilot[lang]['premium_types'][code] for lang in ('he', 'en')]
                    for code in PREMIUM_SUV_SIZES})
     return {name.casefold(): code for code, names in labels.items() for name in names}
+
+
+def current_website_title(title, language):
+    """Display an old category using today's wording without editing its saved quote."""
+    label, separator, details = title.partition(' · ')
+    code = next((key for key, names in PREVIOUS_TITLES.items() if label in names), None)
+    if not code:
+        return title
+    category = WebsiteVehicleCategory.objects.filter(code=code).first()
+    if not category:
+        return title
+    return (category.name_he if language == 'Hebrew' else category.name_en) + separator + details
 
 
 def compact_category_codes(names):

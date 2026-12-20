@@ -36,11 +36,12 @@ HEBREW_VEHICLE_CLASS_NAMES = {
     "SUV_SMALL_AUTO": "SUV קטן — אוטומטי",
     "SUV_MEDIUM_AUTO": "SUV בינוני — אוטומטי",
     "SUV_BIG_AUTO": "SUV גדול — אוטומטי",
-    "SUV_7_AUTO": "SUV עם 7 מקומות — אוטומטי",
+    "SUV_7_AUTO": "SUV 7 מקומות (5+2)",
+    "SEVEN_SEAT_AUTO": "מיניוואן 7 מקומות (5+2)",
     "PREMIUM_SEDAN_AUTO": "סדאן פרימיום — אוטומטי",
     "PREMIUM_SUV_AUTO": "SUV פרימיום — אוטומטי",
-    "PASSENGER_VAN_AUTO": "מיניבוס 9 מקומות כולל נהג — אוטומטי",
-    "PASSENGER_VAN_MANUAL": "מיניבוס 9 מקומות כולל נהג — ידני",
+    "PASSENGER_VAN_AUTO": "מיניבוס 9 מקומות — אוטומטי",
+    "PASSENGER_VAN_MANUAL": "מיניבוס 9 מקומות — ידני",
 }
 
 

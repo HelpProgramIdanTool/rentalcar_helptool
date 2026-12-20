@@ -322,8 +322,8 @@
   },
   {
     "code": "seven-seat-minivan",
-    "name_he": "מיניוואן עם 7 מקומות",
-    "name_en": "7-seat minivan",
+    "name_he": "מיניוואן 7 מקומות (5+2)",
+    "name_en": "7-seat minivan (5+2)",
     "groups": [
       {
         "supplier": "Kaizen Rent",
@@ -339,8 +339,8 @@
   },
   {
     "code": "seven-seat-suv",
-    "name_he": "SUV עם 7 מקומות",
-    "name_en": "7-seat SUV",
+    "name_he": "SUV 7 מקומות (5+2)",
+    "name_en": "7-seat SUV (5+2)",
     "groups": [
       {
         "supplier": "One Rent",
@@ -356,8 +356,8 @@
   },
   {
     "code": "nine-seat-minibus",
-    "name_he": "מיניבוס 9 מקומות כולל נהג",
-    "name_en": "9-seat minibus including driver",
+    "name_he": "מיניבוס 9 מקומות",
+    "name_en": "9-seat minibus",
     "groups": [
       {
         "supplier": "Kaizen Rent",

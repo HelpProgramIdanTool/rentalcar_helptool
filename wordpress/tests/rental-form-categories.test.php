@@ -29,7 +29,14 @@ foreach (['he' => 'SUV בינוני', 'en' => 'Midsize SUV'] as $language => $la
     check($xpath->query('//input[contains(@value, "[car-category:premium-suv]")]')->length === 0,
           'The generic premium SUV card is replaced by the size choices.');
     $bus = $xpath->query('//input[contains(@value, "[car-category:nine-seat-minibus]")]/parent::label')->item(0);
-    check(trim($bus->textContent) === ($language === 'he' ? 'רכב 9 מקומות' : '9-seat vehicle'), 'Only the short title is shown on the minibus card.');
+    check(trim($bus->textContent) === ($language === 'he' ? 'מיניבוס 9 מקומות' : '9-seat minibus'), 'Short minibus title.');
+    foreach (['seven-seat-suv' => ['SUV 7 מקומות (5+2)', '7-seat SUV (5+2)'],
+              'seven-seat-minivan' => ['מיניוואן 7 מקומות (5+2)', '7-seat minivan (5+2)']] as $code => $titles) {
+        $card = $xpath->query('//input[contains(@value, "[car-category:' . $code . ']")]/parent::label')->item(0);
+        check(trim($card->textContent) === $titles[$language === 'he' ? 0 : 1], 'Short 5+2 title for ' . $code);
+    }
+    $hint = $xpath->query('./following-sibling::details/p', $bus)->item(0)->textContent;
+    check(!preg_match('/כולל (ה)?נהג|including (the )?driver/i', $hint), 'No driver is offered in minibus help.');
     check($xpath->query('./following-sibling::details[not(@open)][summary[@aria-label]][p]', $bus)->length === 1,
           'Minibus details use a closed help control independent of the checkbox.');
     check($xpath->query('//details[@class="rental-category-help"]')->length === 1, 'Selection instructions remain accessible.');

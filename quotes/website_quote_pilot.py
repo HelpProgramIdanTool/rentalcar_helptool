@@ -273,6 +273,7 @@ def priced_options(quote, data, choices, wording):
         option['example_models'] = choice.display_models[:3]
         option['models'] = ', '.join(choice.display_models[:4])
         option['seats'] = choice.seats if choice.seats is not None else group.seats
+        option['show_seats'] = choice.web_kind not in MULTISEAT_TYPES
         option['transmission'] = wording['transmissions'].get(choice.transmission or group.transmission, '')
         option['supplier_code'] = supplier.supplier_code
         for line in option['extra_lines']:

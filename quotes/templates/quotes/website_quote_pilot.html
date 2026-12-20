@@ -171,9 +171,9 @@
                   {% if option.example_models %}
                   <p class="example-models">{% for model in option.example_models %}<bdi>{{ model }}</bdi>{% if not forloop.last %}, {% endif %}{% endfor %} {{ copy.or_similar }}</p>
                   {% endif %}
-                  {% if option.seats or option.transmission %}
+                  {% if option.seats and option.show_seats or option.transmission %}
                   <p class="vehicle-specs">
-                    {% if option.seats %}<span><bdi>{{ option.seats }}</bdi> {{ copy.seats }}</span>{% endif %}
+                    {% if option.seats and option.show_seats %}<span><bdi>{{ option.seats }}</bdi> {{ copy.seats }}</span>{% endif %}
                     {% if option.transmission %}<span>{{ option.transmission }}</span>{% endif %}
                   </p>
                   {% endif %}

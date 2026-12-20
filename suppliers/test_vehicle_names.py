@@ -29,6 +29,43 @@ class VehicleNameSmallTests(SimpleTestCase):
 
 
 class VehicleNameCorrectionTests(TestCase):
+    def test_short_titles_follow_supplier_mapping_and_preserve_original_offer(self):
+        from .models import WebsiteVehicleCategory, WebsiteVehicleGroup
+        migration = import_module('suppliers.migrations.0074_short_passenger_group_titles')
+        one = Supplier.objects.create(supplier_name='One Rent', supplier_code='TEST-ONE')
+        kaizen = Supplier.objects.create(supplier_name='Kaizen Rent', supplier_code='TEST-K')
+        mm = Supplier.objects.create(supplier_name='MM Cars', supplier_code='TEST-MM')
+        mappings = [
+            (one, 'FVAR', 7, 'seven-seat-suv'), (one, 'SVAD', 7, 'seven-seat-minivan'),
+            (one, 'PVAD', 9, 'nine-seat-minibus'), (kaizen, 'FVAR', 9, 'nine-seat-minibus'),
+            (mm, 'R', 9, 'nine-seat-minibus'),
+        ]
+        groups = []
+        for supplier, code, seats, category in mappings:
+            group = VehicleGroup.objects.create(supplier=supplier, group_code=code, seats=seats,
+                group_name='TEST', transmission='AUTOMATIC')
+            groups.append(group)
+            WebsiteVehicleGroup.objects.create(vehicle_group=group,
+                category=WebsiteVehicleCategory.objects.get(code=category), seats=seats)
+        old = FormVehicleCategory.objects.create(name='מיניבוס 9 מקומות כולל נהג')
+        old.vehicle_groups.add(groups[-1])
+        for language in ('Russian', 'Polish'):
+            QuoteTemplate.objects.update_or_create(language=language, defaults={'is_active': True,
+                'presentation': {'translations': {'TEST': 'TEST SAVED'}}})
+        for _ in range(2):
+            migration.short_titles(apps, SimpleNamespace(connection=connection))
+        self.assertEqual(category_map()[NINE_SEAT_CATEGORY], {groups[-1].pk})
+        for group, (_, code, seats, category) in zip(groups, mappings):
+            group.refresh_from_db()
+            self.assertEqual((group.group_code, group.seats), (code, seats))
+            for language, title in zip(('Hebrew','English','Russian','Polish'), migration.TITLES[category]):
+                option = QuoteOption(quote=Quote(language=language), vehicle_group=group)
+                self.assertTrue(option.customer_vehicle_name.startswith(title), (code, language, option.customer_vehicle_name))
+        snapshot = {'website_presentation': {'title': '9-seat minibus including driver · Automatic'}}
+        option = QuoteOption(quote=Quote(language='English'), vehicle_group=groups[-1], calculation_snapshot=snapshot)
+        self.assertEqual(option.customer_vehicle_name, '9-seat minibus · Automatic')
+        self.assertEqual(option.calculation_snapshot['website_presentation']['title'], '9-seat minibus including driver · Automatic')
+
     def test_only_confirmed_groups_change_and_translation_is_repeatable(self):
         supplier,_=Supplier.objects.get_or_create(supplier_name='Kaizen Rent',defaults={'supplier_code':'TEST'})
         groups=[]
@@ -123,7 +160,7 @@ class VehicleNameCorrectionTests(TestCase):
         kaizen_fvar = VehicleGroup.objects.create(supplier=kaizen, group_code='FVAR',
             group_name='TEST R', seats=9, category='NINE_SEAT', transmission='AUTOMATIC')
         passenger_van.vehicle_groups.add(one_fvar, one_pvad, kaizen_fvar)
-        nine = FormVehicleCategory.objects.create(name=NINE_SEAT_CATEGORY)
+        nine = FormVehicleCategory.objects.create(name='מיניבוס 9 מקומות כולל נהג')
         seven = FormVehicleCategory.objects.create(name='רכב של 7 מקומות')
         nine.vehicle_groups.add(one_fvar, one_pvad, kaizen_fvar)
 

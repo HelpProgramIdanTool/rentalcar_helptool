@@ -2,13 +2,13 @@
 /**
  * Plugin Name: Rental Form Categories
  * Description: Shared vehicle categories for the existing car rental request forms.
- * Version: 1.3.1
+ * Version: 1.3.2
  */
 defined('ABSPATH') || exit;
 require_once __DIR__ . '/request-email.php';
 
 final class Rental_Form_Categories {
-    const VERSION = '1.3.1';
+    const VERSION = '1.3.2';
 
     public static function settings($language) {
         $catalogue_path = __DIR__ . '/categories.json';
@@ -26,9 +26,9 @@ final class Rental_Form_Categories {
             ];
             if ($code === 'nine-seat-minibus') {
                 $option['detail'] = $english
-                    ? 'Minibus with 9 seats including the driver. A category B licence recognised in Poland is sufficient for a vehicle with a maximum authorised mass of up to 3.5 tonnes.'
-                    : 'מיניבוס עם 9 מקומות כולל הנהג. רישיון B המוכר בפולין מספיק לרכב שמשקלו הכולל המותר עד 3.5 טון.';
-                $option['detail_label'] = $english ? 'About 9-seat vehicles' : 'מידע על רכב 9 מקומות';
+                    ? 'A category B licence recognised in Poland is sufficient for a vehicle with a maximum authorised mass of up to 3.5 tonnes.'
+                    : 'רישיון B המוכר בפולין מספיק לרכב שמשקלו הכולל המותר עד 3.5 טון.';
+                $option['detail_label'] = $english ? 'About the 9-seat minibus' : 'מידע על מיניבוס 9 מקומות';
             }
             $options[] = $option;
         }
