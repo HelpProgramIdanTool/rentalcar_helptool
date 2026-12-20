@@ -23,8 +23,54 @@ final class Rental_Request_Email {
         if (get_post_meta($id, '_rental_request_import_text', true) !== $body) {
             if (!update_post_meta($id, '_rental_request_import_text', wp_slash($body))) return $mail;
         }
-        $mail['message'] = self::summary($get, admin_url('post.php?post=' . $id . '&action=edit'), $type === 'prc_request');
+        $edit_url = admin_url('post.php?post=' . $id . '&action=edit');
+        $summary = self::summary($get, $edit_url, $type === 'prc_request');
+        $mail['message'] = self::owner_html($summary, $edit_url);
+        $headers = $mail['headers'] ?? [];
+        if (!is_array($headers)) $headers = preg_split('/\r\n|\r|\n/', $headers);
+        $mail['headers'] = array_values(array_filter($headers, static fn($header) =>
+            trim($header) !== '' && !preg_match('/^\s*Content-Type\s*:/i', $header)
+        ));
+        $mail['headers'][] = 'Content-Type: text/html; charset=UTF-8';
         return $mail;
+    }
+
+    private static function owner_html(string $summary, string $edit_url): string {
+        // Keep the text and line breaks intact when copied from the email to the quote form.
+        $escape = static fn($value) => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $ltr = static fn($value) => '<span dir="ltr" style="direction:ltr;unicode-bidi:isolate">' . $value . '</span>';
+        $lines = preg_split('/\r\n|\r|\n/', rtrim($summary, "\n"));
+        $link_index = count($lines) - 1;
+        foreach ($lines as $index => $line) {
+            $parts = explode(': ', $line, 2);
+            if (count($parts) !== 2) {
+                $lines[$index] = $escape($line);
+                continue;
+            }
+            [$label, $raw] = $parts;
+            $value = $escape($raw);
+            if ($index === $link_index && $raw === $edit_url) {
+                $value = $ltr('<a href="' . $value . '" style="word-break:break-all">' . $value . '</a>');
+            } elseif (in_array($label, ['דוא״ל', 'טלפון / וואטסאפ'], true)) {
+                $value = $ltr($value);
+            } elseif (in_array($label, ['קבלת הרכב', 'החזרת הרכב'], true)) {
+                $value = preg_replace_callback('~\d{2}/\d{2}/\d{4} \d{2}:\d{2}$~', static fn($m) =>
+                    '<span style="white-space:nowrap">' . $ltr($m[0]) . '</span>', $value);
+            } elseif ($label === 'קבוצות רכב') {
+                $groups = explode(' · ', $value);
+                foreach ($groups as &$group) {
+                    $dir = preg_match('/\p{Hebrew}/u', $group) ? 'rtl' : 'ltr';
+                    $group = '<span dir="' . $dir . '" style="display:inline-block;max-width:100%;unicode-bidi:isolate">'
+                        . str_replace('(5+2)', $ltr('(5+2)'), $group) . '</span>';
+                }
+                unset($group);
+                $value = implode(' · ', $groups);
+            }
+            $lines[$index] = '<strong>' . $escape($label) . ':</strong> ' . $value;
+        }
+        return '<!doctype html><html lang="he" dir="rtl"><body dir="rtl" style="text-align:right">'
+            . '<div lang="he" dir="rtl" align="right" style="direction:rtl;text-align:right;font-family:Arial,sans-serif;font-size:17px;line-height:1.55;overflow-wrap:anywhere">'
+            . implode('<br>', $lines) . '</div></body></html>';
     }
 
     public static function summary(callable $get, string $url, bool $include_location_notes): string {

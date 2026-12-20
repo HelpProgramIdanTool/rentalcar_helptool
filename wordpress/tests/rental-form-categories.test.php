@@ -84,5 +84,42 @@ check(!str_contains($without_phone, 'טלפון / וואטסאפ:'), 'Leave out 
 check(str_contains($without_phone, 'דוא״ל: test+offer@example.invalid'), 'The reply address remains present without a phone.');
 check(Rental_Request_Email::shorten(['subject' => 'System email', 'message' => 'Unrelated'])['message'] === 'Unrelated', 'Other WordPress mail passes through.');
 
+function wp_parse_url($url, $component) { return parse_url($url, $component); }
+function admin_url($path = '') { return 'https://example.test/wp-admin/' . $path; }
+function absint($value) { return abs((int) $value); }
+function get_post_type($id) { return $GLOBALS['site_key'] . '_request'; }
+function get_post_meta($id, $key, $single) { return $GLOBALS['meta'][$key] ?? ''; }
+function wp_slash($value) { return addslashes($value); }
+function update_post_meta($id, $key, $value) {
+    $GLOBALS['meta'][$key] = stripslashes($value);
+    return true;
+}
+
+function owner_mail($site, $data, $headers) {
+    global $site_key, $meta;
+    $site_key = $site;
+    $id = strtoupper($site) . '-TEST-123';
+    $meta = [];
+    foreach (['request_id' => $id] + $data as $key => $value) $meta['_' . $site . '_' . $key] = $value;
+    $original = "מספר פנייה: $id\nקישור לבקשה במערכת: " . admin_url('post.php?post=42&action=edit') . "\nFull request";
+    $mail = Rental_Request_Email::shorten(['subject' => "[$id] Test", 'message' => $original, 'headers' => $headers]);
+    check($meta['_rental_request_import_text'] === $original, 'Keep plain full request in the admin copy box.');
+    return $mail;
+}
+
+$reply = 'Reply-To: test@example.invalid';
+$input = ['notes' => "שורה ראשונה\n<script>alert(1)</script> & luggage"] + $request;
+foreach (['prc' => "$reply\r\nContent-Type: text/plain", 'trip' => [$reply, 'content-type: text/plain']] as $site => $headers) {
+    $mail = owner_mail($site, $input, $headers);
+    check($mail['headers'] === [$reply, 'Content-Type: text/html; charset=UTF-8'], 'Replace only the content type.');
+    $html = $mail['message'];
+    check(str_contains($html, 'dir="rtl" align="right"') && str_contains($html, 'direction:rtl;text-align:right'), 'Align Hebrew on the right.');
+    check(substr_count($html, 'dir="ltr"') >= 5, 'Keep both dates, phone, email and admin link readable.');
+    check(!str_contains($html, '<script>') && str_contains($html, '<a href="' . admin_url('post.php?post=42&amp;action=edit') . '"'), 'Escape customer content and link to the request.');
+    $copied = html_entity_decode(strip_tags(str_replace('<br>', "\n", $html)), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    $plain = Rental_Request_Email::summary(static fn($field) => $input[$field] ?? '', admin_url('post.php?post=42&action=edit'), $site === 'prc');
+    check($copied . "\n" === $plain, 'Preserve importable lines when copying from email.');
+}
+
 check(Rental_Form_Categories::legacy_trip_form(false, 'CP_CALCULATED_FIELDS', ['id' => 17]) === false, 'Leave unrelated forms outside the legacy rental adapter.');
 echo "Hebrew and English rental form tests passed.\n";
