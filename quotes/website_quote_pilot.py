@@ -145,27 +145,25 @@ class WebsiteQuotePilotForm(forms.Form):
         except (ValueError, TypeError):
             count = 1
         self.show_driver_details = source.get('driver_profile') == 'review'
+        self.multiple_drivers = count > 1
         self.driver_rows = []
         for index in range(1, self.maximum_drivers + 1):
             prefix = f'driver_{index}_'
             flag_name = prefix + 'young'
             active = self.show_driver_details and index <= count
-            if self.is_bound and active and count == 1:
-                self.data[flag_name] = True
-            flag = forms.BooleanField(label=self.wording['driver_exception_flag'], required=False, disabled=not active,
-                                      widget=forms.CheckboxInput(attrs={'data-price-driver-flag': ''}))
-            self.fields[flag_name] = flag
-            marked = active and bool(flag.to_python(source.get(flag_name)))
+            # Preserve the driver index for checkout. Zero months is a valid entry.
+            has_details = any(source.get(prefix + key) not in (None, '') for key in ('age', 'license_months'))
+            marked = active and (count == 1 or has_details or source.get(flag_name) in (True, 'on'))
             for name, label, low, high in (
                 ('age', 'driver_age', 16, 100), ('license_months', 'driver_months', 0, 1200),
             ):
-                field = forms.IntegerField(label=self.wording[label], required=marked, disabled=not marked,
-                                           min_value=low, max_value=high, widget=forms.NumberInput(attrs={'dir': 'ltr'}))
+                field = forms.IntegerField(label=self.wording[label], required=marked, disabled=not active,
+                                           min_value=low, max_value=high, widget=forms.NumberInput(attrs={'dir': 'ltr', 'inputmode': 'numeric'}))
                 field.error_messages.update(self.wording['errors'])
                 self.fields[prefix + name] = field
             self.driver_rows.append({
-                'index': index, 'flag': self[flag_name], 'age': self[prefix + 'age'],
-                'months': self[prefix + 'license_months'], 'active': active, 'marked': marked, 'single': count == 1,
+                'index': index, 'age': self[prefix + 'age'], 'months': self[prefix + 'license_months'],
+                'active': active, 'marked': marked,
             })
 
     def clean(self):
@@ -187,7 +185,9 @@ class WebsiteQuotePilotForm(forms.Form):
         count = data.get('driver_count')
         if data.get('driver_profile') != 'review' or not count:
             return {}
-        selected = [index for index in range(1, count + 1) if data.get(f'driver_{index}_young')]
+        for row in self.driver_rows:
+            data[f"driver_{row['index']}_young"] = row['marked']
+        selected = [row['index'] for row in self.driver_rows if row['marked']]
         if not selected:
             self.add_error('driver_profile', self.wording['driver_details_required'])
             return {}

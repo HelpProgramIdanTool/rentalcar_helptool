@@ -37,24 +37,22 @@ if (rentalForm) {
     const show = driverProfile.value === 'review';
     const count = Number(driverCount.value) || 1;
     driverSection.hidden = !show;
+    driverSection.querySelector('[data-single-help]').hidden = count > 1;
+    driverSection.querySelector('[data-multiple-help]').hidden = count === 1;
     for (const row of driverRows) {
       const active = show && Number(row.dataset.priceDriver) <= count;
-      const flag = row.querySelector('[data-price-driver-flag]');
-      const details = row.querySelector('[data-price-driver-details]');
       row.hidden = !active;
-      if (active && count === 1) flag.checked = true;
-      flag.disabled = !active;
-      row.querySelector('[data-price-driver-label]').hidden = count === 1;
-      const needed = active && flag.checked;
-      details.hidden = !needed;
-      for (const input of details.querySelectorAll('input')) {
-        input.disabled = !needed;
-        input.required = needed;
+      row.querySelector('legend').hidden = count === 1;
+      const inputs = [...row.querySelectorAll('input')];
+      const started = inputs.some(input => input.value !== '');
+      for (const input of inputs) {
+        input.disabled = !active;
+        input.required = active && (count === 1 || started);
       }
     }
   };
   driverProfile.addEventListener('change', syncDrivers);
   driverCount.addEventListener('input', syncDrivers);
-  driverSection.addEventListener('change', syncDrivers);
+  driverSection.addEventListener('input', syncDrivers);
   syncDrivers();
 }

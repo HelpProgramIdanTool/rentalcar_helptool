@@ -151,7 +151,8 @@ form { display: grid; gap: .85rem; }
 .price-drivers, .price-driver { min-inline-size: 0; border: 1px solid var(--border); border-radius: .65rem; }
 .price-drivers { margin: .85rem 0 0; padding: .6rem .8rem .85rem; background: #f0f7f4; }
 .price-driver { margin: .55rem 0 0; padding: .5rem .7rem .75rem; background: var(--paper); }
-.price-driver-flag { display: flex; align-items: flex-start; gap: .55rem; margin-block-end: .35rem; min-block-size: 2.5rem; }
+.price-driver .field-grid { max-inline-size: 36rem; }
+.price-driver .field > input { max-inline-size: 12rem; }
 .price-drivers legend, .price-driver legend { padding-inline: .35rem; color: var(--accent-dark); font-weight: 700; }
 .price-drivers p, .price-driver { font-size: 1.125rem; }
 input[type=checkbox] { flex: none; inline-size: 1.2rem; block-size: 1.2rem; margin: 0; accent-color: var(--accent); }
@@ -383,6 +384,17 @@ input[type=checkbox] { flex: none; inline-size: 1.2rem; block-size: 1.2rem; marg
   background: #eff7f3;
 }
 .chosen-offer h2 { font-size: 1.35rem; margin-block-end: .25rem; }
+.booking-stop {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .1rem 1rem;
+  margin-block-start: .45rem;
+  padding-block-start: .45rem;
+  border-block-start: 1px solid #c5dcd2;
+  font-variant-numeric: tabular-nums;
+}
+.booking-stop .stop-service { color: var(--accent-dark); font-weight: 700; }
 .chosen-offer p, .chosen-offer dt, .booking-stage .field-hint { color: var(--muted); font-size: 1.125rem; }
 .chosen-offer dd { font-weight: 750; color: var(--accent-dark); }
 .booking-fields { display: grid; gap: .55rem; }
@@ -428,6 +440,7 @@ input[type=checkbox] { flex: none; inline-size: 1.2rem; block-size: 1.2rem; marg
   .calculate button { inline-size: 100%; }
 }
 @media (max-width: 480px) {
+  .booking-stop { flex-direction: column; align-items: flex-start; }
   .vip .vip-benefits, .vip-policies, .handover .field-grid, .checkout .field-grid { grid-template-columns: minmax(0, 1fr); }
   .price-driver .field-grid, .booking-contact-fields, .booking-driver-details { grid-template-columns: minmax(0, 1fr); }
   .result-vehicle { grid-template-columns: minmax(0, .72fr) minmax(0, 1.28fr); }

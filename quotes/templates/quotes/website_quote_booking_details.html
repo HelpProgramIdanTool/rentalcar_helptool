@@ -14,7 +14,10 @@
         <h2><bdi>{{ booking_choice.supplier.supplier_name }}</bdi> · {{ booking_choice.category_name }}</h2>
         <p><bdi>{{ days }}</bdi> {% if days == 1 %}{{ copy.day_unit }}{% else %}{{ copy.days_unit }}{% endif %}</p>
         {% for stop in trip_summary.stops %}
-        <p><strong>{{ stop.label }}</strong> · <bdi>{{ stop.city }}</bdi> · <bdi dir="ltr">{{ stop.datetime|date:"d-m-Y H:i" }}</bdi></p>
+        <p class="booking-stop">
+          <span><strong>{{ stop.label }}</strong> · <bdi dir="ltr">{{ stop.city }}</bdi> · <span class="stop-service">{{ stop.service }}</span></span>
+          <bdi dir="ltr">{{ stop.datetime|date:"d-m-Y H:i" }}</bdi>
+        </p>
         {% endfor %}
       </div>
       <dl>

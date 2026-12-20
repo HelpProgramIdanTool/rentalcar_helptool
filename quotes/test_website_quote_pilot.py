@@ -381,6 +381,24 @@ class WebsiteQuotePilotTests(TestCase):
         self.assertContains(response, 'calculation has expired')
         self.assertFalse(WebsiteQuoteSubmission.objects.exists())
 
+    def test_checkout_shows_the_service_for_each_stop_in_both_languages(self):
+        self.configure_booking()
+        for language in ('he', 'en'):
+            url = f'{self.url}?lang={language}'
+            for pickup, dropoff in [('AIRPORT', 'CITY_BRANCH'), ('ADDRESS', 'AIRPORT'), ('CITY_BRANCH', 'ADDRESS')]:
+                with self.subTest(language=language, pickup=pickup, dropoff=dropoff):
+                    result = self.client.post(url, {**self.data, 'pickup_service': pickup, 'return_service': dropoff})
+                    copy = result.context['copy']
+                    page = self.client.post(url, {'action': 'choose', 'selection': result.context['selection_token'],
+                                                  'selected_options': [str(self.group.pk)]})
+                    self.assertContains(page, 'class="booking-stop"', count=2)
+                    _, first, second = page.content.decode().split('class="booking-stop"')
+                    self.assertIn(f'class="stop-service">{copy["services"][pickup]}</span>', first)
+                    expected = copy['return_address_service'] if dropoff == 'ADDRESS' else copy['services'][dropoff]
+                    self.assertIn(f'class="stop-service">{expected}</span>', second)
+                    self.assertIn('19-04-2027 08:00', first)
+                    self.assertIn('28-04-2027 19:00', second)
+
     def test_continue_opens_all_booking_details_without_creating_a_request(self):
         self.configure_booking()
         before = (Booking.all_objects.count(), Quote.objects.count())
@@ -459,9 +477,38 @@ class WebsiteQuotePilotTests(TestCase):
         self.assertContains(response, 'needs a price and availability check')
         self.assertEqual(response.context['results'], [])
 
+    def test_driver_yes_opens_details_and_no_ignores_stale_input_in_both_languages(self):
+        for language, yes, no in [('he', 'כן', 'לא'), ('en', 'Yes', 'No')]:
+            url = f'{self.url}?lang={language}'
+            response = self.client.get(url)
+            self.assertContains(response, f'<option value="review">{yes}</option>')
+            self.assertContains(response, f'<option value="standard">{no}</option>')
+            response = self.client.post(url, {**self.data, 'driver_profile': 'standard',
+                'driver_1_age': 20, 'driver_1_license_months': 5, 'driver_1_young': 'on'})
+            self.assertFalse(response.context['form'].show_driver_details)
+            self.assertEqual(response.context['form'].cleaned_data['driver_requirements'], {})
+            self.assertTrue(response.context['results'])
+
+    def test_multiple_drivers_only_require_complete_rows_for_affected_drivers(self):
+        reviewed = {**self.data, 'driver_count': 2, 'driver_profile': 'review'}
+        response = self.client.post(self.url, reviewed)
+        self.assertIn('driver_profile', response.context['form'].errors)
+        self.assertFalse(response.context['results'])
+        response = self.client.post(self.url, {**reviewed, 'driver_2_license_months': 0})
+        form = response.context['form']
+        self.assertIn('driver_2_age', form.errors)
+        self.assertNotIn('driver_1_age', form.errors)
+        self.assertFalse(response.context['results'])
+        response = self.client.post(self.url, {**reviewed, 'driver_1_age': 23, 'driver_1_license_months': 12,
+            'driver_2_age': 24, 'driver_2_license_months': 11})
+        self.assertEqual(response.context['form'].cleaned_data['driver_requirements']['drivers'],
+                         [{'age': 23, 'license_months': 12}, {'age': 24, 'license_months': 11}])
+        response = self.client.post(self.url, {**reviewed, 'driver_2_age': 24, 'driver_2_license_months': 12})
+        self.assertIn('driver_2_age', response.context['form'].errors)
+
     def test_driver_exception_requires_both_details_before_calculation(self):
         response = self.client.post(f'{self.url}?lang=en', {**self.data, 'driver_profile': 'review'})
-        self.assertContains(response, 'Licence held for (completed months)')
+        self.assertContains(response, response.context['copy']['driver_months'])
         self.assertIn('driver_1_age', response.context['form'].errors)
         self.assertIn('driver_1_license_months', response.context['form'].errors)
         self.assertEqual(response.context['results'], [])
@@ -471,7 +518,7 @@ class WebsiteQuotePilotTests(TestCase):
         self.configure_driver_terms()
         fee = self.add_extra('YOUNG_DRIVER', 30)
         fee.rates.update(calculation_type='PER_DRIVER_DAY')
-        reviewed = {**self.data, 'driver_count': 2, 'driver_profile': 'review', 'driver_2_young': 'on',
+        reviewed = {**self.data, 'driver_count': 2, 'driver_profile': 'review',
                     'driver_2_age': 20, 'driver_2_license_months': 8}
         response = self.client.post(f'{self.url}?lang=en', reviewed)
         result, = response.context['results']
