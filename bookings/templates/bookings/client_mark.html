@@ -1,0 +1,4 @@
+{% load i18n %}
+{% if record.has_no_show %}<strong style="display:block;color:#a51912;background:#ffedeb;padding:3px 6px;border-radius:4px">NO SHOW</strong>{% endif %}
+{% if record.has_open_tasks %}<small style="display:block;color:#79410b">{% translate "У клиента есть открытые задачи" %}</small>
+{% elif record.has_tasks %}<small style="display:block;color:#0b644a">{% translate "Задачи клиента решены" %}</small>{% endif %}

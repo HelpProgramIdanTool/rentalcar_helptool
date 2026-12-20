@@ -1,0 +1,12 @@
+{% load i18n %}
+<form method="post" action="#followups" enctype="multipart/form-data" class="task-fields">
+  {% csrf_token %}
+  {% if item %}<input type="hidden" name="task_id" value="{{ item.pk }}">{% endif %}
+  <input type="hidden" name="task_action" value="{% if item %}save{% else %}create{% endif %}">
+  {{ editor.non_field_errors }}
+  <div>{{ editor.kind.label_tag }}{{ editor.kind }}{{ editor.kind.errors }}</div>
+  <div>{{ editor.due.label_tag }}{{ editor.due }}{{ editor.due.errors }}</div>
+  <div class="task-wide">{{ editor.description.label_tag }}{{ editor.description }}{{ editor.description.errors }}</div>
+  <div>{{ editor.file.label_tag }} <small>PDF, JPG, PNG · {% translate "до 10 МБ" %}</small>{{ editor.file }}{{ editor.file.errors }}</div>
+  <button type="submit">{% if item %}{% translate "Сохранить" %}{% else %}{% translate "Создать задачу" %}{% endif %}</button>
+</form>

@@ -1,0 +1,36 @@
+{% load i18n %}
+<article class="task-row" id="task-{{ item.pk }}">
+  <div class="task-heading">
+    <strong>{{ item.get_kind_display }}</strong>
+    {% if item.resolved_at %}
+      <span class="task-done">{% translate "Решено" %} {{ item.resolved_at|date:'d.m.Y' }} · {{ item.resolved_by|default:"—" }}</span>
+    {% else %}
+      {% include "bookings/task_date.html" %}
+    {% endif %}
+  </div>
+  <p dir="auto">{{ item.description|linebreaksbr }}</p>
+  {% if item.outcome %}<p dir="auto"><strong>{% if item.resolved_at %}{% translate "Результат" %}{% else %}{% translate "Прошлый результат" %}{% endif %}</strong> · {{ item.outcome|linebreaksbr }}</p>{% endif %}
+  {% for doc in item.attachments.all %}
+    <a class="task-doc" href="{% url 'quotes:download_task_file' item.booking_id doc.pk %}">↓ <bdi>{{ doc.filename }}</bdi> · {{ doc.uploaded_at|date:'d.m.Y' }}</a>
+  {% endfor %}
+  {% if item.resolved_at %}
+    <form method="post" action="#followups">{% csrf_token %}
+      <input type="hidden" name="task_id" value="{{ item.pk }}">
+      <button class="task-secondary" type="submit" name="task_action" value="reopen">{% translate "Открыть снова" %}</button>
+    </form>
+  {% else %}
+    <details {% if item.editor.errors %}open{% endif %}>
+      <summary>{% translate "Изменить срок, задачу или добавить документ" %}</summary>
+      {% include "bookings/task_form.html" with editor=item.editor %}
+    </details>
+    <details>
+      <summary>{% translate "Закрыть задачу" %}</summary>
+      <form method="post" action="#followups" class="task-fields">{% csrf_token %}
+        <input type="hidden" name="task_id" value="{{ item.pk }}">
+        <div><label for="outcome-{{ item.pk }}">{% translate "Чем закончилось (необязательно)" %}</label>
+        <textarea id="outcome-{{ item.pk }}" name="outcome" rows="2" dir="auto" maxlength="2000">{{ item.outcome }}</textarea></div>
+        <button type="submit" name="task_action" value="resolve">{% translate "Отметить решённой" %}</button>
+      </form>
+    </details>
+  {% endif %}
+</article>

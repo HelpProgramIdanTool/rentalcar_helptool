@@ -1,0 +1,29 @@
+.booking-detail .change-count, .followups time, .followups .task-done {
+  display:inline-block; padding:.25rem .65rem; border-radius:.6rem; font-size:.9rem;
+  font-weight:600; color:#344963; background:#edf3fa;
+}
+.followups { min-width:0; overflow-wrap:anywhere; scroll-margin-top:1rem; }
+.task-queue { margin-block:1rem; background:white; border:1px solid #d5dfec; border-radius:14px; padding:1.15rem; }
+.task-queue h2 { margin:0; font-size:1.15rem; }
+.followups small { color:#52637c; font-size:.9rem; }
+.followups summary { color:#154fa8; font-weight:600; padding:.7rem 0; cursor:pointer; }
+.followups .task-row { display:grid; gap:.3rem; padding:.9rem 0; border-top:1px solid #dce5ef; scroll-margin-top:1rem; }
+.task-row:target { background:#f0f7ff; outline:4px solid #f0f7ff; }
+.followups .task-row summary { padding:.35rem 0; }
+.task-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; }
+.followups .task-doc { justify-self:start; max-width:100%; padding-block:.35rem; }
+.followups .task-late { background:#fee9e7; color:#9c1b15; }
+.followups .task-now { background:#fff0d6; color:#844107; }
+.followups .task-done { background:#dff4e9; color:#135d45; }
+.followups .task-fields { display:grid; grid-template-columns:minmax(0, 2fr) minmax(12rem, 1fr); gap:.85rem; padding:.85rem; background:#f4f7fb; border-radius:.75rem; align-items:end; }
+.task-wide { grid-column:1/-1; }
+.followups label { font-weight:600; }
+.followups :is(select, input, textarea, button) { box-sizing:border-box; font:inherit; max-width:100%; min-width:0; border-radius:.55rem; padding:.6rem .7rem; }
+.followups :is(select, input, textarea) { width:100%; display:block; margin-top:.4rem; border:1px solid #aebed4; background:white; color:#182f4b; }
+.followups button { cursor:pointer; border:0; background:#1b53b6; color:white; font-weight:600; min-height:44px; }
+.followups button.task-secondary { color:#154fa8; background:#edf3fa; }
+.followups .errorlist { color:#9c1b15; margin:.25rem 0; }
+@media (max-width:760px) {
+  .followups .task-fields { grid-template-columns:minmax(0,1fr); padding:.6rem; }
+  .followups .task-row { grid-template-columns:minmax(0,1fr); }
+}

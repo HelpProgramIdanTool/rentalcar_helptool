@@ -21,10 +21,11 @@ from django.views.decorators.http import require_POST
 from django.utils import timezone
 
 from customers.models import Customer
+from bookings.customer_flags import customer_flags, mark_customer_history
 from .country_rules import location_country_name
 
 from .forms import FirstInquiryForm, QuoteListFilterForm, QUOTE_STATUS_LABELS
-from .models import Quote, QuoteOption, QuoteEmailDelivery
+from .models import Quote, QuoteEdit, QuoteOption, QuoteEmailDelivery
 from .email_tools import load_email_template, seat_guides, child_seat_text
 from .email_forms import EmailSubjectForm, BlockFormSet, OptionFormSet
 from .email_content import REQUIRED_BLOCKS
@@ -77,7 +78,8 @@ def quote_list(request):
     allowed_sorts = {"created_at", "-created_at", "pickup_datetime", "-pickup_datetime"}
     if sort not in allowed_sorts:
         sort = "-created_at"
-    page = Paginator(quotes.order_by(sort, "-pk"), 25).get_page(request.GET.get("page"))
+    page = Paginator(quotes.annotate(edit_count=Count('edits', distinct=True)).order_by(sort, "-pk"), 25).get_page(request.GET.get("page"))
+    mark_customer_history(request.user, page)
     for quote in page:
         quote.status_label = QUOTE_STATUS_LABELS.get(quote.status, quote.status)
     query = request.GET.copy()
@@ -277,7 +279,7 @@ def inquiry_saved(request, quote_number):
         presentation_for(quote.language),
     )
     return render(request, "quotes/inquiry_saved.html", {
-        "quote": quote, "included_options": included_options,
+        "quote": quote, "included_options": included_options, "customer_flags": customer_flags(request.user, quote.customer),
     })
 
 
@@ -290,7 +292,10 @@ def edit_quote(request, quote_number):
     )
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
+            before = _quote_form_initial(quote)
             _update_quote_from_form(quote, form.cleaned_data)
+            if before != _quote_form_initial(quote):
+                QuoteEdit.objects.create(quote=quote, actor=request.user, section='rental')
         if form.cleaned_data.get("skipped_suppliers"):
             messages.warning(request, "Фирмы без машин выбранных классов не добавлены в расчёт: " + ", ".join(form.cleaned_data["skipped_suppliers"]) + ".")
         return redirect("quotes:calculate_quote", quote_number=quote.quote_number)
@@ -328,6 +333,7 @@ def duplicate_quote(request, quote_number):
 @login_required
 def calculate_quote(request, quote_number):
     quote = Quote.objects.select_related("customer").get(quote_number=quote_number)
+    quote.customer_flags = customer_flags(request.user, quote.customer)
     options = calculate_quote_options(quote)
     saved_options = {item.vehicle_group_id: item for item in quote.options.filter(is_included=True)}
     has_previous_selection = quote.options.exists()
@@ -371,9 +377,15 @@ def calculate_quote(request, quote_number):
                 "selection_error": adjustment_error,
             })
         with transaction.atomic():
+            selection = quote.options.filter(is_included=True).order_by('vehicle_group_id').values_list(
+                'vehicle_group_id', 'manual_adjustment_label', 'manual_adjustment_amount',
+                'total_price_gross', 'currency', 'deposit_amount', 'deposit_currency')
+            before = list(selection)
             quote.options.update(is_included=False)
             for order, option in enumerate(selected, start=1):
                 save_calculated_option(quote, option, order)
+            if before and before != list(selection.all()):
+                QuoteEdit.objects.create(quote=quote, actor=request.user, section='options')
         return redirect("quotes:email_editor", quote_number=quote.quote_number)
     return render(
         request,
@@ -394,6 +406,7 @@ def quote_preview(request, quote_number):
     from .validity import can_change_validity
     context = _quote_preview_context(quote)
     context['can_change_validity'] = can_change_validity(request.user)
+    context['customer_flags'] = customer_flags(request.user, quote.customer)
     return render(request, "quotes/quote_preview.html", context)
 
 
@@ -425,10 +438,15 @@ def email_editor(request, quote_number):
     ensure_quote_document_blocks(quote)
     if request.method == "POST" and request.POST.get("action") == "reset":
         with transaction.atomic():
+            contents = quote.document_blocks.order_by('block_key').values_list('block_key', 'title', 'content', 'is_enabled', 'display_order')
+            before = list(contents)
             load_email_template(quote, replace=True)
+            if before != list(contents.all()):
+                QuoteEdit.objects.create(quote=quote, actor=request.user, section='template')
         messages.success(request, "Загружен действующий шаблон. Отправленные письма сохранены в истории.")
         return redirect("quotes:email_editor", quote_number=quote.quote_number)
     data = request.POST if request.method == "POST" else None
+    old_subject = quote.email_subject or offer_subject(quote)
     subject_form = EmailSubjectForm(data, instance=quote)
     blocks = BlockFormSet(data, queryset=quote.document_blocks.all(), prefix="blocks")
     options = OptionFormSet(data, queryset=quote.options.filter(is_included=True), prefix="options")
@@ -446,6 +464,9 @@ def email_editor(request, quote_number):
         valid = [subject_form.is_valid(), blocks.is_valid(), options.is_valid()]
         if all(valid):
             with transaction.atomic():
+                if (old_subject != (quote.email_subject or offer_subject(quote)) or blocks.has_changed()
+                        or options.has_changed() or request.POST.get("action") == "add_block"):
+                    QuoteEdit.objects.create(quote=quote, actor=request.user, section='letter')
                 subject_form.save()
                 blocks.save()
                 options.save()
@@ -464,6 +485,7 @@ def email_editor(request, quote_number):
     configured_guides = seat_guides(quote, include_pending=True)
     guides = [guide for guide in configured_guides if not guide['pending']]
     return render(request, "quotes/email_editor.html", {
+        "customer_flags": customer_flags(request.user, quote.customer),
         "quote": quote, "subject_form": subject_form, "blocks": blocks, "options": options,
         "guides": guides, "child_seat_text": child_seat_text(quote, guides),
         "guide_uploads": [guide for guide in configured_guides if guide['private']],
@@ -752,6 +774,12 @@ def customer_lookup(request):
     customer_id = request.GET.get("customer_id", "")
     if not email and not phone and not customer_id.isdigit():
         return JsonResponse({"found": False})
+    def flags_for(customer=None):
+        flags = customer_flags(request.user, customer, email=email, phones=[phone, request.GET.get('phone_2'), request.GET.get('phone_3')])
+        if not flags:
+            return {}
+        return {'no_show': bool(flags['no_shows']), 'flags_html': render_to_string(
+            'bookings/customer_flags.html', {'customer_flags': flags})}
     query = Q()
     if email:
         query |= Q(email__iexact=email)
@@ -767,10 +795,10 @@ def customer_lookup(request):
             for term in request.GET.get('full_name', '').split():
                 candidates = candidates.filter(Q(first_name__icontains=term) | Q(last_name__icontains=term))
         if candidates.count() > 1:
-            return JsonResponse({'found': False, 'ambiguous': True})
+            return JsonResponse({'found': False, 'ambiguous': True, **flags_for()})
         customer = candidates.first()
     if not customer:
-        return JsonResponse({"found": False})
+        return JsonResponse({"found": False, **flags_for()})
     events = [
         {
             "date": event.event_date.strftime("%d-%m-%Y"),
@@ -793,6 +821,7 @@ def customer_lookup(request):
     }, request=request)
     return JsonResponse({
         "found": True,
+        **flags_for(customer),
         "id": customer.id,
         "name": str(customer),
         "email": customer.email,

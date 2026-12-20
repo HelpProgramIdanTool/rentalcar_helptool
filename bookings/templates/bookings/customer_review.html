@@ -1,6 +1,7 @@
 {% extends 'customers/base.html' %}{% load i18n static %}
 {% block title %}{% translate 'Заявка на проверку' %} {{ quote.quote_number }}{% endblock %}
 {% block content %}
+{% include "bookings/customer_flags.html" %}
 <style>
   .review-panel { background:white; border:1px solid #d7dfeb; border-radius:12px; padding:16px; margin-block:14px; }
   .review-panel h2 { margin-top:0; }

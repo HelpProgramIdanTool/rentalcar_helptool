@@ -1,0 +1,20 @@
+{% load i18n %}
+{% if customer_flags %}
+<aside dir="ltr" class="client-flags" style="text-align:left;margin:12px 0;padding:12px 16px;overflow-wrap:anywhere;border-radius:10px;{% if customer_flags.no_shows %}background:#fff0ee;border:2px solid #b42318;color:#8a1c13{% else %}background:#fff8e9;border:1px solid #e6bf75;color:#603a09{% endif %}">
+  {% if customer_flags.no_shows %}
+  <div role="alert"><strong>NO SHOW · {% translate "Неявка в истории заказов" %}</strong>
+    {% for row in customer_flags.no_shows %}<a style="color:inherit" href="{% url 'quotes:booking_detail' row.pk %}">{{ row.booking_number }}</a> {% endfor %}
+  </div>
+  {% endif %}
+  {% if customer_flags.possible %}<strong>{% translate "Есть совпадение контактов с другой карточкой. Проверьте, тот ли это клиент." %}</strong>{% endif %}
+  {% if customer_flags.tasks %}
+    <strong>{% translate "Обращения по другим заказам" %}</strong>
+    {% for task in customer_flags.tasks %}
+    <div style="margin-top:6px"><a style="color:inherit" href="{% url 'quotes:booking_detail' task.booking_id %}#followups">{{ task.booking.booking_number }}</a>
+      · {{ task.get_kind_display }} · <strong>{% if task.resolved_at %}{% translate "Решено" %} {{ task.resolved_at|date:'d.m.Y' }}{% else %}{% translate "Открыто" %} · {{ task.due|date:'d.m.Y' }}{% endif %}</strong>
+      <div dir="auto">{{ task.description|truncatechars:130 }}{% if task.outcome and task.resolved_at %} — {{ task.outcome|truncatechars:120 }}{% endif %}</div>
+    </div>
+    {% endfor %}
+  {% endif %}
+</aside>
+{% endif %}

@@ -1,0 +1,5 @@
+{% load i18n %}
+{% if quote and not is_email %}
+<div dir="ltr" style="text-align:left;margin:.6rem 0"><span style="display:inline-block;background:#e6eefb;color:#1b416f;font:600 .94rem/1.5 Arial,sans-serif;border-radius:.5rem;padding:.25rem .7rem">{% translate "Правок оферты" %} · {{ quote.edits.count }}</span></div>
+{% include "bookings/customer_flags.html" %}
+{% endif %}

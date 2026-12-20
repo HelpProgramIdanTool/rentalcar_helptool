@@ -71,6 +71,7 @@
 <body><div class="app">{% include 'quotes/sidebar.html' %}<main>
   <div class="inquiry-header"><h1>{% translate "Новое обращение" %}</h1><a class="icon-button" href="{% url 'quotes:home' %}" title="На главную" aria-label="На главную"><span aria-hidden="true">⌂</span></a></div>
   {% if selected_customer %}<p>{% translate "Оферта для" %}: <strong>{{ selected_customer }}</strong></p>{% endif %}
+  {% if is_editing %}{% include "quotes/edit_summary.html" %}{% endif %}
   <form id="inquiry-form" method="post" novalidate autocomplete="off">
     {% csrf_token %}
     {{ form.non_field_errors }}
@@ -109,6 +110,7 @@
         <div class="phone-line optional-phone" id="phone-3-box" hidden><label>{{ form.phone_3.label }}{{ form.phone_3 }}{{ form.phone_3.errors }}</label></div>
       </div>
       {% for field in form %}{% if field.name in "country preferred_language sub_agent address referral_contact" %}<label class="{% if field.name == 'address' %}full{% endif %}">{{ field.label }}{{ field }}{% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}{{ field.errors }}</label>{% endif %}{% endfor %}
+      <div id="prior-issues" style="grid-column:1/-1" hidden></div>
       <div class="customer-history" id="customer-history" hidden></div>
     </div></fieldset>
     <fieldset><legend>{% translate "2. Инвойс" %}</legend>
@@ -294,22 +296,27 @@
   addPhone.addEventListener('click',()=>{if(phone2Box.hidden)phone2Box.hidden=false;else phone3Box.hidden=false;addPhone.hidden=!phone2Box.hidden&&!phone3Box.hidden;});
 
   const historyBox=document.querySelector('#customer-history');let lookupTimer,lookupVersion=0;
+  const priorIssues=document.querySelector('#prior-issues');
   function safe(value){const element=document.createElement('div');element.textContent=value??'';return element.innerHTML;}
   async function lookupCustomer(){
     const version=++lookupVersion;
     const email=document.querySelector('#id_email').value.trim(),phone=['#id_phone_1','#id_phone_2','#id_phone_3'].map(id=>document.querySelector(id).value.trim()).find(Boolean)||'';
     if(!email&&!phone{% if selected_customer %}&&false{% endif %}){historyBox.hidden=true;return;}
     const params=new URLSearchParams({email,phone,full_name:document.querySelector('#id_full_name').value.trim()});
+    for (const field of ['phone_2','phone_3']) params.set(field,document.getElementById('id_'+field).value.trim());
     {% if selected_customer %}params.set('customer_id', '{{ selected_customer.pk }}');{% endif %}
     const response=await fetch(`{% url 'quotes:customer_lookup' %}?${params}`);
     const data=await response.json();if(version!==lookupVersion)return;historyBox.hidden=false;historyBox.className='customer-history';
+    priorIssues.innerHTML=data.flags_html||'';
+    priorIssues.hidden=!data.flags_html;
+    if(data.no_show)historyBox.classList.add('serious');
     if(data.ambiguous){historyBox.textContent='Найдено несколько клиентов с этими контактами. Уточните имя и телефон или выберите клиента через поиск.';return;}
-    if(!data.found){historyBox.innerHTML='<h3>Новый клиент</h3><div>Предыдущих обращений по этому e-mail или телефону не найдено.</div>';return;}
+    if(!data.found){historyBox.hidden=!!data.flags_html;historyBox.innerHTML='<h3>Новый клиент</h3><div>Предыдущих обращений по этому e-mail или телефону не найдено.</div>';return;}
     if(data.warning_code==='SERIOUS')historyBox.classList.add('serious');else if(data.warning_code==='WARNING')historyBox.classList.add('warning');
     const events=data.events.map(e=>`<li>${safe(e.date)} — ${safe(e.title)} (${safe(e.type)})</li>`).join('');
     historyBox.innerHTML=`<h3>Клиент найден: ${safe(data.name)}</h3><div><strong>Обращений:</strong> ${data.quote_count} · <strong>Заказов:</strong> ${data.booking_count}</div><div><strong>Алерт:</strong> ${safe(data.warning_level)}${data.warning_text?' — '+safe(data.warning_text):''}</div>${events?'<ul>'+events+'</ul>':''}${data.booking_history_html||''}<a href="${data.admin_url}" target="_blank">Открыть всю историю клиента</a>`;
   }
-  function scheduleLookup(){++lookupVersion;historyBox.hidden=true;clearTimeout(lookupTimer);lookupTimer=setTimeout(lookupCustomer,450);}
+  function scheduleLookup(){++lookupVersion;historyBox.hidden=true;priorIssues.hidden=true;clearTimeout(lookupTimer);lookupTimer=setTimeout(lookupCustomer,450);}
   document.querySelector('#id_email').addEventListener('input',scheduleLookup);
   document.querySelector('#id_full_name').addEventListener('input',scheduleLookup);
   document.querySelector('#id_phone_1').addEventListener('input',scheduleLookup);

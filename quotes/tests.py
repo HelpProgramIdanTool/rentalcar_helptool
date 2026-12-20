@@ -334,6 +334,10 @@ class FirstInquiryTests(TestCase):
         self.assertEqual([o["group"].pk for o in reopened.context["options"] if o["was_selected"]], [chosen])
         invalid = self.client.post(url, {})
         self.assertFalse(any(o["was_selected"] for o in invalid.context["options"]))
+        self.client.post(url, {"selected_options": [str(chosen)]})
+        self.assertEqual(quote.edits.count(), 0)
+        self.client.post(url, {"selected_options": [str(options[1]["group"].pk)]})
+        self.assertEqual(quote.edits.get().section, 'options')
 
     def test_customer_section_uses_one_name_field_and_compact_phone_button(self):
         response = self.client.get(reverse("quotes:new_inquiry"))
@@ -1282,6 +1286,10 @@ class FirstInquiryTests(TestCase):
         self.assertEqual(Customer.objects.count(), 1)
         self.assertEqual(quote.rental_days, 6)
         self.assertTrue(quote.document_blocks.exists())
+        self.assertEqual(quote.edits.get().section, 'rental')
+        self.client.post(reverse("quotes:edit_quote", args=[quote.quote_number]),
+            self.data(return_date=(self.pickup + timedelta(days=6)).strftime("%d-%m-%Y"), return_time="14:00"))
+        self.assertEqual(quote.edits.count(), 1)
 
     def test_duplicate_creates_new_quote_for_same_customer_without_prices(self):
         self.client.post(reverse("quotes:new_inquiry"), self.data())

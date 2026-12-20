@@ -1,0 +1,4 @@
+{% load i18n %}
+<time datetime="{{ item.due|date:'Y-m-d' }}" class="{% if item.due < today %}task-late{% elif item.due == today %}task-now{% endif %}">
+  {% if item.due < today %}{% translate "Просрочено" %} · {% elif item.due == today %}{% translate "Сегодня" %} · {% endif %}{{ item.due|date:'d.m.Y' }}
+</time>

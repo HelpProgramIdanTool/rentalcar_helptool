@@ -9,7 +9,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -19,11 +19,13 @@ from django.views.decorators.cache import never_cache
 
 from employees.models import Employee
 from config.email_addresses import parse_email_addresses
-from .models import Booking, BookingHistoryEvent, BookingVoucher, SupplierEmailDelivery
+from .models import Booking, BookingAmendment, BookingHistoryEvent, BookingVoucher, SupplierEmailDelivery
 from .message_content import booking_price_error
 from .supplier_format import render_supplier_booking, new_booking_html, has_new_booking_format, supplier_extra_name
 from .vehicle_history import booking_vehicle_label
 
+
+BOOKING_CHANGE = Q(messages__0__kind__in=['UPDATE', 'CANCEL'])  # A supplier switch starts with CANCEL.
 
 RESERVATION_STATUSES = {
     Booking.Status.DRAFT: _("Черновик"),
@@ -71,11 +73,11 @@ class ReservationForm(forms.Form):
         return data
 
 
-class VoucherUploadForm(forms.Form):
-    file = forms.FileField(label="Ваучер поставщика")
-
-    def clean_file(self):
-        uploaded = self.cleaned_data["file"]
+class PrivateDocumentField(forms.FileField):
+    def clean(self, data, initial=None):
+        uploaded = super().clean(data, initial)
+        if not uploaded:
+            return uploaded
         if uploaded.size > 10 * 1024 * 1024:
             raise forms.ValidationError("Файл слишком большой. Максимум 10 МБ.")
         extension = uploaded.name.rsplit(".", 1)[-1].lower() if "." in uploaded.name else ""
@@ -88,12 +90,16 @@ class VoucherUploadForm(forms.Form):
         return uploaded
 
 
+class VoucherUploadForm(forms.Form):
+    file = PrivateDocumentField(label="Ваучер поставщика")
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 @transaction.atomic
 @never_cache
 def attention_queue(request):
-    from .attention import attention_bookings, attention_customer_requests, visible_bookings
+    from .attention import attention_bookings, attention_customer_requests, visible_bookings, open_tasks
     from quotes.models import QuoteOption
     error = ""
     number = ""
@@ -168,7 +174,10 @@ def attention_queue(request):
         review.option = option if option and option.quote_id == review.quote_id else None
     for row in page:
         row.queue_number = number if row.pk == edited_booking_id else row.supplier_booking_number
+    today = timezone.localdate()
+    tasks = open_tasks(request.user).select_related('booking')
     return render(request, "bookings/attention.html", {
+        "due_tasks": tasks.filter(due__lte=today), "future_tasks": tasks.filter(due__gt=today), "today": today,
         "page_obj": page, 'review_page': review_page, "edited_booking_id": edited_booking_id,
         'show_dismissed': show_dismissed,
         'has_dismissed': show_dismissed or attention_customer_requests(request.user, dismissed=True).exists(),
@@ -237,8 +246,15 @@ def booking_list(request):
     if supplier.isdigit():
         bookings = bookings.filter(supplier_id=supplier)
     from suppliers.models import Supplier
+    from .customer_flags import mark_customer_history
+    page = Paginator(bookings.order_by("-created_at", "-pk"), 30).get_page(request.GET.get("page"))
+    mark_customer_history(request.user, page)
+    changes = dict(BookingAmendment.objects.filter(BOOKING_CHANGE, booking_id__in=[b.pk for b in page])
+                   .values_list('booking_id').annotate(total=Count('pk')))
+    for booking in page:
+        booking.change_count = changes.get(booking.pk, 0)
     return render(request, "bookings/list.html", {
-        "page_obj": Paginator(bookings.order_by("-created_at", "-pk"), 30).get_page(request.GET.get("page")),
+        "page_obj": page,
         "q": query, "status": status, "supplier_id": supplier, "suppliers": Supplier.objects.all(),
         "statuses": Booking.Status.choices, "active_menu": "orders",
         "archived": archived,
@@ -253,11 +269,17 @@ def booking_detail(request, pk):
         return redirect("quotes:archive_booking", pk=pk)
     # PostgreSQL cannot lock the nullable side of the vehicle/quote outer joins.
     booking = get_object_or_404(Booking.objects.select_for_update(of=("self",)).select_related("supplier", "vehicle_group", "source_quote"), pk=pk)
-    form = ReservationForm(request.POST or None, booking=booking, initial={
+    from .followups import task_panel
+    from .customer_flags import customer_flags
+    panel = task_panel(request, booking)
+    if not isinstance(panel, dict):
+        return panel
+    editing_task = 'task_action' in request.POST
+    form = ReservationForm(None if editing_task else request.POST or None, booking=booking, initial={
         "supplier_booking_number": booking.supplier_booking_number, "status": booking.status,
         "flight_number": booking.flight_number,
     })
-    if request.method == "POST" and form.is_valid():
+    if request.method == "POST" and not editing_task and form.is_valid():
         changes = {field: {"old": getattr(booking, field), "new": value}
                    for field, value in form.cleaned_data.items() if getattr(booking, field) != value}
         if changes:
@@ -298,6 +320,9 @@ def booking_detail(request, pk):
     vehicle_name, vehicle_code = booking_vehicle_label(booking)
     deposit_amount = booking.source_quote_snapshot.get("deposit")
     return render(request, "bookings/detail.html", {
+        **panel,
+        "customer_flags": customer_flags(request.user, booking.customer, exclude=booking.pk),
+        "change_count": booking.amendments.filter(BOOKING_CHANGE).count(),
         "booking": booking, "reservation_form": form,
         "reservation_status": RESERVATION_STATUSES.get(booking.status, booking.get_status_display()),
         "vehicle_name": vehicle_name, "vehicle_code": vehicle_code,

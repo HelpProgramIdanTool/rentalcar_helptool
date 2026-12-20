@@ -1,10 +1,11 @@
 """The operator's queue; reading it never changes booking prices."""
 from django.db.models import Exists, Q, F, OuterRef, Subquery
 from django.db.models.functions import Coalesce
+from django.utils import timezone
 
 from employees.models import Employee
 from quotes.models import CustomerBookingLink
-from .models import Booking, SupplierEmailDelivery
+from .models import Booking, BookingTask, SupplierEmailDelivery
 
 
 def _manages_all_bookings(user, employee):
@@ -55,8 +56,13 @@ def attention_bookings(user):
     ).select_related('supplier', 'salesperson_employee', 'created_by_employee').prefetch_related('drivers').order_by(F('pickup_datetime').asc(nulls_last=True), 'pk')
 
 
+def open_tasks(user):
+    return BookingTask.objects.filter(booking__in=visible_bookings(user), resolved_at__isnull=True)
+
+
 def attention_count(request):
     if not request.user.is_authenticated:
         return {}
     reviews = attention_customer_requests(request.user).count()
-    return {'booking_attention_count': attention_bookings(request.user).count() + reviews}
+    due = open_tasks(request.user).filter(due__lte=timezone.localdate()).count()
+    return {'booking_attention_count': attention_bookings(request.user).count() + reviews + due}

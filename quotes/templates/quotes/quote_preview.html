@@ -26,6 +26,7 @@
   {% endif %}
   {% if not is_email %}
   {% include "quotes/offer_navigation.html" %}
+  {% include "quotes/edit_summary.html" %}
   {% if can_change_validity %}
   <form method="post" action="{% url 'quotes:quote_validity' quote.quote_number %}" dir="ltr" style="display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:12px;background:#fff;border:1px solid #dce5f0;border-radius:10px;margin-bottom:12px;font-size:14px">
     {% csrf_token %}<label for="offer-validity">Срок гарантии цены для клиента</label>

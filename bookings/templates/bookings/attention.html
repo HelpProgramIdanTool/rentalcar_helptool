@@ -1,7 +1,22 @@
-{% extends 'customers/base.html' %}{% load i18n %}
+{% extends 'customers/base.html' %}{% load i18n static %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'quotes/followups.css' %}">{% endblock %}
 {% block title %}{% translate "Требуют внимания" %}{% endblock %}
 {% block content %}
 <h1>{% translate "Требуют внимания" %} — {{ booking_attention_count }}</h1>
+{% if not show_dismissed %}
+  {% if due_tasks or future_tasks %}
+    <section class="followups task-queue">
+      <h2>{% translate "Задачи по заказам" %} · {{ due_tasks|length }}</h2>
+      {% include "bookings/task_queue.html" with tasks=due_tasks %}
+      {% if future_tasks %}
+      <details>
+        <summary>{% translate "На следующие дни" %} · {{ future_tasks|length }}</summary>
+        {% include "bookings/task_queue.html" with tasks=future_tasks %}
+      </details>
+      {% endif %}
+    </section>
+  {% endif %}
+{% endif %}
 {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
 {% if has_dismissed %}<p>
   {% if show_dismissed %}<a href="{% url 'quotes:attention_queue' %}">← {% translate 'К текущим заявкам' %}</a>
@@ -66,7 +81,7 @@
     <button type="submit">{% if booking.status == 'UPDATE_PENDING' %}{% translate "Изменения" %} подтверждены{% else %}{% translate "Сохранить" %} номер и подтвердить{% endif %}</button>
   </form>{% endif %}
 </section>
-{% empty %}<p>{% translate "Заказов" %}, требующих внимания, нет.</p>{% endfor %}
+{% empty %}{% if not due_tasks %}<p>{% translate "Заказов" %}, требующих внимания, нет.</p>{% endif %}{% endfor %}
 {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}{% if show_dismissed %}&amp;requests=removed{% endif %}">{% translate "Назад" %}</a>{% endif %}
 <span>{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
 {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}{% if show_dismissed %}&amp;requests=removed{% endif %}">{% translate "Далее" %}</a>{% endif %}

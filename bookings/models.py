@@ -1067,6 +1067,40 @@ class BookingVoucher(models.Model):
         ordering = ["-received_at", "-id"]
 
 
+class BookingTask(models.Model):
+    class Kind(models.TextChoices):
+        EXPENSE = 'EXPENSE', 'Возмещение расходов'
+        COMPENSATION = 'COMPENSATION', 'Компенсация'
+        DEPOSIT = 'DEPOSIT', 'Депозит или списание'
+        SERVICE = 'SERVICE', 'Проблема с автомобилем или обслуживанием'
+        OTHER = 'OTHER', 'Другое'
+
+    booking = models.ForeignKey(Booking, on_delete=models.PROTECT, related_name='followups')
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    description = models.TextField(max_length=2000)
+    due = models.DateField(db_index=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+')
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    outcome = models.TextField(max_length=2000, blank=True)
+
+    class Meta:
+        ordering = ['due', 'pk']
+
+
+def task_file_path(instance, filename):
+    return f'booking-tasks/{instance.task_id}/{uuid4().hex}{Path(filename).suffix.lower()}'
+
+
+class BookingTaskFile(models.Model):
+    task = models.ForeignKey(BookingTask, on_delete=models.CASCADE, related_name='attachments')
+    file = models.FileField(upload_to=task_file_path)
+    filename = models.CharField(max_length=255)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+    uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+
+
 class OrderFileSync(models.Model):
     """Private, reviewable exchange; original uploads and results are immutable."""
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)

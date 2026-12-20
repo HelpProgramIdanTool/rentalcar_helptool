@@ -67,6 +67,9 @@ class EmailEditorTests(TestCase):
         preview = self.client.get(reverse("quotes:quote_preview", args=[self.quote.quote_number]))
         self.assertContains(preview, "הערה ללקוח")
         self.assertContains(preview, "&lt;script&gt;")
+        self.assertEqual(self.quote.edits.get().section, 'letter')
+        self.assertEqual(self.client.post(self.url, self.payload()).status_code, 302)
+        self.assertEqual(self.quote.edits.count(), 1)
 
     def test_english_quote_uses_english_template_and_labels(self):
         self.quote.language = "English"

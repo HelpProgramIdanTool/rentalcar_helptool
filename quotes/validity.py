@@ -8,7 +8,8 @@ from django.shortcuts import get_object_or_404, redirect
 from django.views.decorators.http import require_POST
 
 from employees.models import Employee
-from .models import Quote
+from django.db import transaction
+from .models import Quote, QuoteEdit
 
 
 def can_change_validity(user):
@@ -22,15 +23,18 @@ class OfferValidityForm(forms.Form):
 
 @login_required
 @require_POST
+@transaction.atomic
 def update_validity(request, quote_number):
     if not can_change_validity(request.user):
         return HttpResponseForbidden()
-    quote = get_object_or_404(Quote, quote_number=quote_number)
+    quote = get_object_or_404(Quote.objects.select_for_update(), quote_number=quote_number)
     form = OfferValidityForm(request.POST)
     if not form.is_valid():
         from django.http import HttpResponseBadRequest
         return HttpResponseBadRequest('Choose 7, 10 or 14 days.')
     days = form.cleaned_data['validity_days']
+    if days != quote.validity_days:
+        QuoteEdit.objects.create(quote=quote, actor=request.user, section='validity')
     # Keep the original issue time even after repeated sends.
     if quote.valid_until:
         quote.valid_until += timedelta(days=days - quote.validity_days)

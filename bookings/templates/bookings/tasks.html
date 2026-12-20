@@ -1,0 +1,18 @@
+{% load i18n %}
+{% if new_task %}
+<section id="followups" class="booking-panel followups">
+  <h2>{% translate "Задачи и документы" %} · {{ pending_tasks|length }}</h2>
+  <small>{% translate "Только для сотрудников. В день напоминания задача появится в счётчике «Требуют внимания»." %}</small>
+  <details {% if new_task.errors %}open{% endif %}>
+    <summary>{% translate "Добавить задачу или чек" %}</summary>
+    {% include "bookings/task_form.html" with editor=new_task %}
+  </details>
+  {% for item in pending_tasks %}{% include "bookings/task_card.html" %}{% endfor %}
+  {% if finished_tasks %}
+  <details>
+    <summary>{% translate "Решённые задачи и документы" %} · {{ finished_tasks|length }}</summary>
+    {% for item in finished_tasks %}{% include "bookings/task_card.html" %}{% endfor %}
+  </details>
+  {% endif %}
+</section>
+{% endif %}

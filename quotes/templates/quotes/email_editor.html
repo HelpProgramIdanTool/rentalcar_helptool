@@ -1,6 +1,7 @@
 {% extends 'customers/base.html' %}{% load i18n %}
 {% block title %}{% translate "Подготовить письмо" %} {{ quote.quote_number }}{% endblock %}
 {% block content %}
+{% include "quotes/edit_summary.html" %}
 <style>.editor-block{padding:18px;margin:14px 0;background:white;border:1px solid #dfe5ee;border-radius:10px}.editor-block label{display:block;font-weight:600;margin:10px 0 5px}.editor-block input:not([type=checkbox]),.editor-block textarea{width:100%;font:16px Arial;line-height:1.6;padding:9px;border:1px solid #cdd5df;border-radius:6px}.editor-block input[type=number]{max-width:90px}.editor-actions{position:sticky;bottom:0;background:#f4f6fa;padding:15px 0;display:flex;gap:12px;flex-wrap:wrap}.editor-actions button{padding:12px 16px;border:0;border-radius:7px;background:#2563eb;color:white;font-weight:bold;cursor:pointer}.editor-block h2{font-size:17px}.editor-block .help{color:#667085}.editor-notice{padding:12px;background:#edf8f0;border-radius:7px;margin-bottom:12px}</style>
 <header class="workspace-header"><div><h1>{% translate "Подготовить письмо" %}</h1><p>{{ quote.quote_number }} · {{ quote.customer }}</p></div><a href="{% url 'quotes:calculate_quote' quote.quote_number %}">← {% translate "К расчёту" %}</a></header>
 {% for message in messages %}<div class="editor-notice">{{ message }}</div>{% endfor %}

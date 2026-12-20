@@ -8,6 +8,7 @@ body{font-size:13px;line-height:1.4}.page{max-width:1500px;margin:16px auto;padd
 @media(max-width:1150px){.offers{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:850px){.offers{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:550px){.offers{grid-template-columns:1fr}}
 </style>{% if not is_email %}{% include 'application_meta.html' %}{% endif %}</head><body><main class="page">
 {% for message in messages %}<div class="card" role="status" style="background:#fff7e8;border:1px solid #e9c67b">{{ message }}</div>{% endfor %}
+{% include "quotes/edit_summary.html" with customer_flags=quote.customer_flags %}
 <nav class="steps" aria-label="Этапы оферты">
   <a href="{% url 'quotes:home' %}">← {% translate "На главную" %}</a><span class="arrow">·</span>
   <a href="{% url 'quotes:quote_list' %}">← {% translate "Все оферты" %}</a><span class="arrow">·</span>

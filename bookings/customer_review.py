@@ -157,6 +157,8 @@ def _save_reviewed_booking(link, option, prepared, user):
 
 
 def _show_review(request, context):
+    from .customer_flags import customer_flags
+    context['customer_flags'] = customer_flags(request.user, context['quote'].customer)
     return render(request, 'bookings/customer_review.html', context)
 
 

@@ -41,6 +41,8 @@ class OfferValidityTests(TestCase):
             self.quote.refresh_from_db()
             self.assertEqual(self.quote.validity_days, days)
             self.assertIsNone(self.quote.valid_until)
+        self.client.post(self.url, {'validity_days': 7})
+        self.assertEqual(self.quote.edits.count(), 3)
 
     def test_agent_cannot_change_validity_even_by_direct_post(self):
         self.client.force_login(self.agent)

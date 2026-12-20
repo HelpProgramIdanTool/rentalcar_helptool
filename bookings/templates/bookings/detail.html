@@ -1,7 +1,10 @@
 {% extends 'customers/base.html' %}
 {% load i18n static %}
 {% block title %}{{ booking.booking_number }}{% endblock %}
-{% block extra_head %}<link rel="stylesheet" href="{% static 'quotes/booking_detail.css' %}">{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{% static 'quotes/booking_detail.css' %}">
+<link rel="stylesheet" href="{% static 'quotes/followups.css' %}">
+{% endblock %}
 {% block content %}
 {% with snapshot=booking.source_quote_snapshot trip=booking.source_quote_snapshot.request historical=booking.source_quote_snapshot.historical_import drivers=booking.drivers.all extras=booking.extras.all %}
 <div class="booking-detail">
@@ -12,6 +15,8 @@
   <header class="booking-panel booking-overview">
     <div class="booking-title-row">
       <h1>{{ booking.booking_number }}</h1>
+      <span class="change-count">{% translate "Изменений заказа" %} · {{ change_count }}</span>
+      {% if new_task %}<a href="#followups">{% translate "Задачи" %} · {{ pending_tasks|length }}</a>{% endif %}
       <span class="booking-status status-badge status-{{ booking.status }}">{{ reservation_status }}</span>
     </div>
     <p class="booking-vehicle"><strong>{{ booking.supplier.supplier_name }}</strong>{% if vehicle_name %} <span aria-hidden="true">·</span> <bdi>{{ vehicle_name }}{% if vehicle_code %} ({{ vehicle_code }}){% endif %}</bdi>{% endif %}</p>
@@ -62,6 +67,8 @@
       </details>
     </nav>
   </header>
+  {% include "bookings/customer_flags.html" %}
+  {% include "bookings/tasks.html" %}
 
   {% if booking.status == 'UPDATE_PENDING' and booking.supplier_booking_number %}
   <p class="booking-notice" role="status">

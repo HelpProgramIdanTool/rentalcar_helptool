@@ -1,0 +1,10 @@
+{% load i18n %}
+{% for item in tasks %}
+<div class="task-row">
+  <div class="task-heading">
+    <a href="{% url 'quotes:booking_detail' item.booking_id %}#task-{{ item.pk }}">{{ item.booking.booking_number }} · {{ item.get_kind_display }}</a>
+    {% include "bookings/task_date.html" %}
+  </div>
+  <div><bdi>{{ item.booking.customer_name_snapshot }}</bdi> · <bdi>{{ item.description|truncatechars:170 }}</bdi></div>
+</div>
+{% endfor %}

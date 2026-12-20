@@ -4,6 +4,7 @@ from . import views
 from .validity import update_validity
 from bookings import quote_conversion
 from bookings import workspace
+from bookings.followups import download_task_file
 from bookings.customer_review import customer_review
 from bookings import manual
 from bookings import amendments
@@ -48,6 +49,7 @@ urlpatterns = [
     path("bookings/<int:pk>/amendments/<int:amendment_id>/", amendments.amendment_messages, name="booking_amendment"),
     path("bookings/<int:pk>/supplier-message/", workspace.supplier_message, name="supplier_message"),
     path("bookings/<int:pk>/vouchers/", workspace.upload_voucher, name="upload_voucher"),
+    path("bookings/<int:pk>/tasks/files/<int:file_id>/", download_task_file, name="download_task_file"),
     path("bookings/<int:pk>/vouchers/<int:voucher_id>/download/", workspace.download_voucher, name="download_voucher"),
     path("bookings/<int:pk>/", workspace.booking_detail, name="booking_detail"),
     path("bookings/<int:pk>/archive/", workspace.archive_booking, name="archive_booking"),

@@ -118,6 +118,13 @@ class Quote(models.Model):
         return f"{self.quote_number} - {self.customer}"
 
 
+class QuoteEdit(models.Model):
+    quote = models.ForeignKey(Quote, on_delete=models.CASCADE, related_name='edits')
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+    section = models.CharField(max_length=30)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 class QuoteOption(models.Model):
     quote = models.ForeignKey(Quote, on_delete=models.CASCADE, related_name="options")
     supplier = models.ForeignKey("suppliers.Supplier", on_delete=models.PROTECT, related_name="quote_options")
