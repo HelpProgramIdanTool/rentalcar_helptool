@@ -32,6 +32,22 @@ class DriverRequirementsFlowTests(TestCase):
     def details(self, age=22, months=4):
         return {'exception': True, 'drivers': [{'age': age, 'license_months': months}] * 2}
 
+    def test_compact_email_drives_price_and_eligibility_for_new_licence(self):
+        from .test_inquiry_import import COMPACT_SAMPLE
+        self.configure(minimum_months=3)
+        for months, eligible in [(2, False), (3, True)]:
+            text = COMPACT_SAMPLE.replace('ימי השכרה: 12', 'ימי השכרה: 12\nנהגים צעירים או חדשים: 1\n'
+                                          f'נהג 1: גיל 32 · ותק רישיון בחודשים: {months}')
+            data, _, _ = parse_inquiry(text)
+            self.quote.driver_requirements = data['driver_requirements']
+            option, = calculate_quote_options(self.quote)
+            self.assertEqual(option['available'], eligible)
+            if eligible:
+                self.assertTrue(any(line['extra'].extra_code == 'YOUNG_DRIVER' for line in option['extra_lines']))
+            else:
+                self.assertTrue(option['driver_ineligible'])
+                self.assertIsNone(option['total'])
+
     def test_preview_counts_each_person_once_and_caps_each_separately(self):
         extra = self.configure()
         response = self.client.post(self.url, {**self.data, 'driver_requirements': json.dumps(self.details())})

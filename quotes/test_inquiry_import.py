@@ -65,6 +65,30 @@ COMPACT_SAMPLE = '''שם ושם משפחה: Test Customer
 
 
 class ParserTests(SimpleTestCase):
+    def test_compact_driver_rows_precede_notes_and_preserve_zero_months(self):
+        raw = '\u200f' + COMPACT_SAMPLE.replace('ימי השכרה: 12', 'ימי השכרה: 12\n'
+            '**נהגים צעירים או חדשים:** 2\nנהג 1: גיל 21 · ותק רישיון בחודשים: 18\n'
+            'נהג 2: גיל 32 · ותק רישיון בחודשים: \u200e0\u200f\n')
+        data, _, warnings = parse_inquiry(raw)
+        self.assertEqual(data['driver_count'], 2)
+        self.assertEqual(data['driver_requirements'], {'exception': True, 'drivers': [
+            {'age': 21, 'license_months': 18}, {'age': 32, 'license_months': 0}]})
+        self.assertFalse(any('возраст и стаж' in w for w in warnings))
+
+    def test_compact_driver_normal_and_incomplete_declarations(self):
+        def read(block):
+            return parse_inquiry(COMPACT_SAMPLE.replace('ימי השכרה: 12', 'ימי השכרה: 12\n' + block))
+        label = 'נהגים צעירים או חדשים: '
+        standard, _, _ = read(label + 'אין')
+        self.assertEqual(standard['driver_requirements'], {'exception': False, 'drivers': []})
+        for block in (label + 'יש לבדוק', label + '2\nנהג 1: גיל 21 · ותק רישיון בחודשים: 18',
+                      label + '1\nנהג 1: גיל 24 · ותק רישיון בחודשים: 12',
+                      label + '1\nהערות הלקוח:\nנהג 1: גיל 21 · ותק רישיון בחודשים: 18'):
+            with self.subTest(block=block):
+                data, _, warnings = read(block)
+                self.assertEqual(data['driver_requirements'], {'exception': True, 'drivers': []})
+                self.assertTrue(any('до расчёта' in w for w in warnings))
+
     def test_compact_request_imports_route_and_extras_without_guessing_details(self):
         data, requirements, warnings = parse_inquiry(COMPACT_SAMPLE)
         self.assertEqual(data['full_name'], 'Test Customer')

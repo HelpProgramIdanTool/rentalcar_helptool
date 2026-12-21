@@ -73,6 +73,29 @@ final class Rental_Request_Email {
             . implode('<br>', $lines) . '</div></body></html>';
     }
 
+    private static function driver_summary(string $notes, string $standard): string {
+        // The two forms append their validated declaration to the stored notes.
+        // Only drivers below the age or experience threshold have individual rows.
+        $label = 'נהגים צעירים או חדשים: ';
+        $missing = $label . 'יש לבדוק את הגיל ואת ותק הרישיון לפני החישוב';
+        if (!preg_match_all('/^Driver requirements JSON:([^\r\n]*)/m', $notes, $matches)) {
+            if ($standard === 'כן') return $label . 'אין';
+            return $standard === '' ? '' : $missing;
+        }
+        $declaration = json_decode(trim(end($matches[1])), true);
+        $drivers = $declaration['drivers'] ?? null;
+        if (($declaration['exception'] ?? null) !== true || !is_array($drivers)
+            || !$drivers || count($drivers) > 9 || !array_is_list($drivers)) return $missing;
+        $lines = [$label . count($drivers)];
+        foreach ($drivers as $index => $driver) {
+            $age = $driver['age'] ?? null;
+            $months = $driver['license_months'] ?? null;
+            if (!is_int($age) || !is_int($months)) return $missing;
+            $lines[] = sprintf('נהג %d: גיל %d · ותק רישיון בחודשים: %d', $index + 1, $age, $months);
+        }
+        return implode("\n", $lines);
+    }
+
     public static function summary(callable $get, string $url, bool $include_location_notes): string {
         $trip = json_decode((string) $get('trip_ui'), true);
         $route = static function ($side) use ($get, $trip) {
@@ -109,6 +132,9 @@ final class Rental_Request_Email {
         $transmission = trim((string) $get('transmission'));
         if ($transmission !== '') $vehicle_details[] = 'תיבת הילוכים: ' . $transmission;
         if ($vehicle_details) $blocks[] = implode("\n", $vehicle_details);
+        $stored_notes = (string) $get('notes');
+        $drivers = self::driver_summary($stored_notes, trim((string) $get('driver_age')));
+        if ($drivers !== '') $blocks[] = $drivers;
         $groups = [];
         foreach ((array) $get('car_group') as $group) {
             if (preg_match('/\[car-category:(?:website-v1|hybrid-only)\]\s*$/i', $group)) continue;
@@ -136,7 +162,7 @@ final class Rental_Request_Email {
         if (in_array($advice, $priorities, true)) $extras[] = 'המלצה על תוספות: כן';
         if ($extras) $blocks[] = "תוספות:\n" . implode("\n", $extras);
 
-        $notes = trim(preg_replace('/^Driver requirements JSON:[^\r\n]*\R?/m', '', $get('notes')));
+        $notes = trim(preg_replace('/^Driver requirements JSON:[^\r\n]*\R?/m', '', $stored_notes));
         $priorities = implode(', ', array_diff($priorities, [$advice]));
         if ($priorities && $priorities !== 'לא צוין') $blocks[] = 'מה חשוב ללקוח: ' . $priorities;
         if ($include_location_notes && trim($get('location_notes'))) {

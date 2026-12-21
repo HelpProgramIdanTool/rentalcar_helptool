@@ -108,6 +108,20 @@ function owner_mail($site, $data, $headers) {
 }
 
 $reply = 'Reply-To: test@example.invalid';
+$declaration = ['exception' => true, 'drivers' => [
+    ['age' => 21, 'license_months' => 18], ['age' => 32, 'license_months' => 0],
+]];
+foreach (['prc', 'trip'] as $site) {
+    $customer = ['driver_age' => 'לא', 'notes' => "TEST NOTES\nDriver requirements JSON: " . json_encode($declaration)] + $request;
+    $html = owner_mail($site, $customer, [])['message'];
+    $plain = strip_tags(str_replace('<br>', "\n", $html));
+    check(str_contains($plain, "נהגים צעירים או חדשים: 2\nנהג 1: גיל 21 · ותק רישיון בחודשים: 18\nנהג 2: גיל 32 · ותק רישיון בחודשים: 0"), 'Report both drivers, including zero months.');
+    check(str_contains($plain, 'TEST NOTES') && !str_contains($plain, 'Driver requirements JSON'), 'Keep the customer note only.');
+    $customer['notes'] = 'TEST NOTES';
+    check(str_contains(owner_mail($site, $customer, [])['message'], 'יש לבדוק את הגיל'), 'Flag missing information.');
+    $customer['driver_age'] = 'כן';
+    check(str_contains(strip_tags(owner_mail($site, $customer, [])['message']), 'נהגים צעירים או חדשים: אין'), 'Explicit standard declaration.');
+}
 $input = ['notes' => "שורה ראשונה\n<script>alert(1)</script> & luggage"] + $request;
 foreach (['prc' => "$reply\r\nContent-Type: text/plain", 'trip' => [$reply, 'content-type: text/plain']] as $site => $headers) {
     $mail = owner_mail($site, $input, $headers);

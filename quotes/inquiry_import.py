@@ -310,6 +310,38 @@ def _read_compact_extras(fields, data, notes, warnings):
         notes.append(f"Страны выезда: {countries}")
 
 
+def _read_compact_drivers(fields, data, warnings):
+    from config.driver_eligibility import validate_driver_details
+
+    count = fields.get("נהגים צעירים או חדשים")
+    rows = {key: value for key, value in fields.items() if re.fullmatch(r"נהג \d+", key)}
+    if count is None and not rows:
+        warnings.append("Проверьте язык клиента, число водителей, их возраст и стаж по полной заявке.")
+        return
+    # Only the affected drivers are listed. Others may also be travelling.
+    warnings.append("Проверьте язык клиента и общее число водителей по полной заявке.")
+    if count == "אין" and not rows:
+        data["driver_requirements"] = {"exception": False, "drivers": []}
+        return
+    profiles = []
+    if re.fullmatch(r"[1-9]", count or "") and int(count) == len(rows):
+        data["driver_count"] = int(count)
+        for index in range(1, int(count) + 1):
+            match = re.fullmatch(r"גיל\s+([0-9]{1,3})\s*·\s*ותק רישיון בחודשים:\s*([0-9]{1,4})",
+                                 rows.get(f"נהג {index}", ""))
+            if not match:
+                profiles = []
+                break
+            profiles.append({"age": int(match[1]), "license_months": int(match[2])})
+    try:
+        data["driver_requirements"] = validate_driver_details(
+            {"exception": True, "drivers": profiles}, data["driver_count"]
+        )
+    except ValueError:
+        data["driver_requirements"] = {"exception": True, "drivers": []}
+        warnings.append("Не удалось прочесть возраст и стаж. Проверьте каждого водителя до расчёта.")
+
+
 def _parse_compact_inquiry(lines, raw, city_names):
     fields = {}
     for line in lines:
@@ -318,11 +350,9 @@ def _parse_compact_inquiry(lines, raw, city_names):
         if key in {"הערות לקבלה ולהחזרה", "הערות הלקוח", "פתיחת הבקשה המלאה"}:
             break
         if separator:
-            fields.setdefault(key, value.strip())
+            fields.setdefault(key, value.removeprefix("**").strip())
 
-    warnings = [
-        "Проверьте язык клиента, число водителей, их возраст и стаж по полной заявке.",
-    ]
+    warnings = []
     passenger_text = fields.get("מספר נוסעים כולל הנהג", "")
     luggage_text = fields.get("מספר מזוודות משוער", "")
     passengers = int(passenger_text) if re.fullmatch(r"[1-9]", passenger_text) else None
@@ -364,6 +394,7 @@ def _parse_compact_inquiry(lines, raw, city_names):
         })
     _read_route(sections, city_names, data, warnings, compact=True)
 
+    _read_compact_drivers(fields, data, warnings)
     _read_compact_extras(fields, data, details, warnings)
     data["internal_notes"] = "\n".join(details + warnings)
     requirements = {
@@ -376,6 +407,8 @@ def _parse_compact_inquiry(lines, raw, city_names):
 
 def _parse_inquiry(raw, city_names=None):
     text = html.unescape(raw).replace("\\", "").replace("\u00a0", " ")
+    # Mail clients can insert invisible direction marks even before the first label.
+    text = re.sub(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]", "", text)
     # Pasted mail may contain Markdown links instead of plain contact values.
     text = re.sub(r"\[([^\]\n]+)\]\([^\n)]*\)", r"\1", text)
     lines = [line.strip().strip("*").strip() for line in text.splitlines()]
