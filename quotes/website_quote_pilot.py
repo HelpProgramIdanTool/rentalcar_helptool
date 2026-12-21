@@ -136,6 +136,7 @@ class WebsiteQuotePilotForm(forms.Form):
             if name in wording['hints']:
                 field.help_text = wording['hints'][name]
                 field.widget.attrs['aria-describedby'] = f'hint-{name}'
+        self.fields['categories'].error_messages['required'] = wording['choose_categories']
         self.add_driver_fields()
 
     def add_driver_fields(self):
@@ -397,7 +398,7 @@ def website_quote_pilot(request):
             notice = wording['price_changed']
             token = selection_token(request.user, lang, form.cleaned_data, results)
         elif booking_action and len(chosen) != 1:
-            notice = wording['one_for_booking']
+            selection.add_error('selected_options', wording['one_for_booking'])
         elif booking_action:
             cfg = booking_settings()
             booking_labels = cfg.wording.get(trip.language) if cfg and cfg.enabled and cfg.owner_email else None

@@ -315,6 +315,37 @@ class WebsiteQuotePilotTests(TestCase):
         self.assertIn('/customer-booking/', message.alternatives[0].content)
         self.assertIn('1075.00 PLN', message.body)
 
+    def test_missing_selection_explains_the_requested_action_in_both_languages(self):
+        for language in ('he', 'en'):
+            url = f'{self.url}?lang={language}'
+            result = self.client.post(url, self.data)
+            self.assertContains(result, 'class="selection-tip"')
+            self.assertNotContains(result, 'class="errorlist"')
+            for action, key in [('choose', 'one_for_booking'), ('offer', 'choose_for_email')]:
+                with self.subTest(language=language, action=action):
+                    response = self.client.post(url, {
+                        'selection': result.context['selection_token'], 'action': action,
+                        'customer_name': 'Test Renter', 'customer_email': 'test@example.com',
+                    })
+                    self.assertContains(response, response.context['copy'][key])
+                    self.assertContains(response, 'id="id_selected_options_error"')
+                    self.assertContains(response, 'aria-describedby="id_selected_options_error"')
+        self.assertFalse(WebsiteQuoteSubmission.objects.exists())
+        self.assertFalse(mail.outbox)
+
+    def test_invalid_offer_email_identifies_the_field_without_sending(self):
+        response = self.client.post(self.url, {**self.selection(), 'customer_email': 'invalid@'})
+        self.assertFormError(response.context['selection'], 'customer_email', response.context['copy']['invalid_email'])
+        self.assertContains(response, 'id="id_customer_email_error"')
+        self.assertFalse(mail.outbox)
+
+    def test_category_error_is_linked_to_choices_and_distinct_from_guidance(self):
+        response = self.client.post(self.url, {**self.data, 'categories': []})
+        self.assertContains(response, response.context['copy']['choose_categories'])
+        self.assertContains(response, 'id="id_categories_error"')
+        self.assertContains(response, 'aria-describedby="id_categories_error"')
+        self.assertContains(response, 'class="notice" role="alert"')
+
     def test_comparison_explains_both_actions_before_the_options(self):
         for language in ('he', 'en'):
             with self.subTest(language=language):

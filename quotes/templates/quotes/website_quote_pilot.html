@@ -23,7 +23,7 @@
     </div>
   </header>
 
-  <main class="frame">
+  <main class="frame" data-required-message="{{ copy.errors.required }}" data-email-message="{{ copy.invalid_email }}">
     {% if not results and not offer_sent %}
     <div class="welcome">
       <div class="intro">
@@ -120,7 +120,7 @@
     <section id="results" class="results" aria-labelledby="results-title">
       <div id="calculated-prices">
         {% if form.errors or notice %}
-        <div class="notice">
+        <div class="notice" role="alert" tabindex="-1">
           {% if not results %}<h2 id="results-title">{{ copy.empty_heading }}</h2>{% endif %}
           {% if form.errors %}
           <a href="#rental-form">{{ copy.form_review }}</a>
@@ -158,7 +158,7 @@
                   <h3>{{ option.category_name }}{% if option.hybrid %} <span class="hybrid-label">{{ copy.hybrid }}</span>{% endif %}</h3>
                 </div>
                 <label class="select-option">
-                  <input type="checkbox" name="{{ selection.selected_options.html_name }}" value="{{ option.group.pk }}" aria-label="{{ copy.select_option }} · {{ option.supplier.supplier_name }} · {{ option.category_name }}"{% if option.checked %} checked{% endif %}>
+                  <input type="checkbox" name="{{ selection.selected_options.html_name }}" value="{{ option.group.pk }}" aria-label="{{ copy.select_option }} · {{ option.supplier.supplier_name }} · {{ option.category_name }}"{% if option.checked %} checked{% endif %}{% if selection.selected_options.errors %} aria-invalid="true" aria-describedby="{{ selection.selected_options.auto_id }}_error"{% endif %}>
                   {{ copy.select_option }}
                 </label>
               </div>
@@ -212,7 +212,7 @@
           <section class="checkout form-section" aria-labelledby="checkout-title">
             <div class="section-title">
               <h2 id="checkout-title">{{ copy.selection_title }}</h2>
-              <p>{{ copy.selection_help }}</p>
+              <p class="selection-tip">{{ copy.selection_help }}</p>
             </div>
             <div class="checkout-paths">
               <div class="checkout-path booking-path">

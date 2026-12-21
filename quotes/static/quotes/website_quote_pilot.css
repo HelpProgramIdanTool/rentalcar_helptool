@@ -8,7 +8,8 @@
   --paper: #fff;
   --canvas: #f2f5f6;
   --border: #c4d2d7;
-  --danger: #8d2919;
+  --danger: #901c25;
+  --error-edge: #bc2632;
   --text-font: system-ui, "Segoe UI", Arial, sans-serif;
 }
 *, *::before, *::after { box-sizing: border-box; }
@@ -145,7 +146,15 @@ form { display: grid; gap: .85rem; }
 }
 .date-control input[type=date]::-webkit-datetime-edit { display: none; }
 .date-control input[type=date]::-webkit-calendar-picker-indicator { inline-size: 100%; block-size: 1.55rem; margin: 0; padding: 0; cursor: pointer; }
-.field:has(.errorlist) :is(input, select) { border-color: var(--danger); }
+.field-grid:has(.errorlist:not([hidden])) > .field { align-self: start; }
+form :is(input, select, textarea):is([aria-invalid="true"], :user-invalid) {
+  box-shadow: 0 0 0 2px var(--error-edge);
+  border-color: var(--error-edge);
+}
+form :is(input, select, textarea):is([aria-invalid="true"], :user-invalid):focus {
+  outline: 3px solid var(--ink);
+  outline-offset: 4px;
+}
 .trip-extras { display: flex; flex-wrap: wrap; gap: .15rem 1.5rem; border-block-start: 1px solid #dbe5e8; margin-block-start: .8rem; padding-block-start: .4rem; }
 .checkbox-field .field-heading { min-block-size: 2.75rem; margin: 0; }
 .price-drivers, .price-driver { min-inline-size: 0; border: 1px solid var(--border); border-radius: .65rem; }
@@ -184,7 +193,44 @@ input[type=checkbox] { flex: none; inline-size: 1.2rem; block-size: 1.2rem; marg
   background: var(--paper);
   box-shadow: 0 .45rem 1.35rem #122a3a24;
 }
-.errorlist { color: var(--danger); margin: .35rem 0; padding-inline-start: 1.15rem; font-size: 1.125rem; }
+.errorlist, .notice, .section-title .selection-tip {
+  position: relative;
+  min-inline-size: 0;
+  margin: .6rem 0;
+  padding: .65rem .8rem;
+  padding-inline-start: 2.65rem;
+  border: 1px solid #edb2b7;
+  border-inline-start: .3rem solid var(--error-edge);
+  border-radius: .6rem;
+  background: #fff1f2;
+  color: var(--danger);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.45;
+  list-style: none;
+  scroll-margin-block: 1.5rem;
+}
+.errorlist::before, .notice::before, .selection-tip::before {
+  content: "!";
+  position: absolute;
+  inset-inline-start: .65rem;
+  inset-block-start: .7rem;
+  inline-size: 1.45rem;
+  border-radius: 50%;
+  background: var(--error-edge);
+  color: white;
+  font: 800 1.1rem/1.45rem var(--text-font);
+  text-align: center;
+}
+.section-title .selection-tip {
+  background: #edf5ff;
+  border-color: #b6d2ed;
+  border-inline-start-color: #205a91;
+  color: #173f65;
+  font-weight: 600;
+}
+.selection-tip::before { content: "i"; background: #205a91; }
+.errorlist:focus, .notice:focus { outline: 2px solid var(--error-edge); outline-offset: -2px; }
 
 .section-title .vehicle-selection-intro, .vehicle-group-guidance p { color: var(--ink); }
 .vehicle-group-guidance {
@@ -315,8 +361,7 @@ input[type=checkbox] { flex: none; inline-size: 1.2rem; block-size: 1.2rem; marg
 .trip-inclusions { font-size: 1.125rem; }
 .comparison-link { display: inline-block; margin-block-start: .35rem; }
 .vehicle-specs { display: flex; flex-wrap: wrap; gap: .2rem .75rem; }
-.notice { padding: .8rem .9rem; border: 1px solid #d8b7a3; border-radius: .7rem; background: #fff5ed; color: #682c17; }
-.notice a { color: #682c17; }
+.notice a { color: inherit; }
 .notice h2 { margin-block-end: .35rem; }
 .driver-reasons { margin-block: .4rem 0; padding-inline-start: 1.2rem; }
 .result {

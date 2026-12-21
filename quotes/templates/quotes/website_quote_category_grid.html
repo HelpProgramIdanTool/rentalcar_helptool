@@ -10,7 +10,7 @@
       {% if card.photo %}<span class="model-example">{{ copy.model_example }}</span>{% endif %}
       {% if card.request_only %}<span class="request-only">{{ copy.request_only }}</span>{% endif %}
     </span>
-    <input type="checkbox" name="{{ form.categories.html_name }}" value="{{ card.code }}"{% if card.checked %} checked{% endif %}>
+    <input type="checkbox" name="{{ form.categories.html_name }}" value="{{ card.code }}"{% if card.checked %} checked{% endif %}{% if form.categories.errors %} aria-invalid="true" aria-describedby="{{ form.categories.auto_id }}_error"{% endif %}>
   </label>
   {% endfor %}
 </div>

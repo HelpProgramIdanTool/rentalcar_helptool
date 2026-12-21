@@ -41,6 +41,10 @@ class QuoteSelectionForm(forms.Form):
             field.error_messages.update(wording['errors'])
             if not require_contact and name != 'selected_options':
                 field.required = False
+        self.fields['selected_options'].error_messages['required'] = wording[
+            'choose_for_email' if require_contact else 'one_for_booking'
+        ]
+        self.fields['customer_email'].error_messages['invalid'] = wording['invalid_email']
 
 
 def _price_stamp(option):

@@ -25,7 +25,7 @@ if (rentalForm) {
     text.addEventListener('input', syncCalendar);
     calendar.addEventListener('change', () => {
       text.value = calendar.value.split('-').reverse().join('-');
-      syncCalendar();
+      text.dispatchEvent(new Event('input', { bubbles: true }));
     });
     syncCalendar();
   }
@@ -56,3 +56,57 @@ if (rentalForm) {
   driverSection.addEventListener('input', syncDrivers);
   syncDrivers();
 }
+
+// Keep native validation and its focus behaviour, with a persistent message
+// after the browser bubble disappears. Review and back buttons bypass it.
+document.addEventListener('invalid', event => {
+  const field = event.target;
+  if (!field.id || !field.validationMessage) return;
+  const id = field.id + '_error';
+  let message = document.getElementById(id);
+  if (!message) {
+    message = document.createElement('p');
+    message.id = id;
+    message.className = 'errorlist';
+    message.setAttribute('role', 'alert');
+    const anchor = field.closest('.stepper, .date-control, .checkbox-row') || field;
+    anchor.after(message);
+  }
+  const copy = field.closest('main').dataset;
+  const emailError = field.type === 'email' && field.validity.typeMismatch;
+  const text = field.validity.valueMissing ? copy.requiredMessage :
+    emailError ? copy.emailMessage : field.validationMessage;
+  const line = message.querySelector('li') || message;
+  line.textContent = text;
+  message.hidden = false;
+  field.setAttribute('aria-invalid', 'true');
+  const description = new Set((field.getAttribute('aria-describedby') || '').split(' ').filter(Boolean));
+  description.add(id);
+  field.setAttribute('aria-describedby', [...description].join(' '));
+}, true);
+
+document.addEventListener('input', event => {
+  const field = event.target;
+  if (!field.form || !field.name) return;
+  const group = field.name === 'categories' || field.name === 'selected_options';
+  const message = document.getElementById((group ? 'id_' + field.name : field.id) + '_error');
+  if (!message || message.hidden) return;
+  message.hidden = true;
+  const fields = group ? field.form.querySelectorAll('[name="' + field.name + '"]') : [field];
+  for (const control of fields) {
+    control.removeAttribute('aria-invalid');
+    const ids = (control.getAttribute('aria-describedby') || '').split(' ').filter(id => id && id !== message.id);
+    if (ids.length) control.setAttribute('aria-describedby', ids.join(' '));
+    else control.removeAttribute('aria-describedby');
+  }
+});
+
+// A response normally jumps to #results, often far from the invalid field.
+window.addEventListener('pageshow', event => {
+  if (event.persisted) return;
+  const first = [...document.querySelectorAll('.errorlist, .notice')].find(item => item.getClientRects().length);
+  if (!first) return;
+  first.tabIndex = -1;
+  first.focus({preventScroll: true});
+  first.scrollIntoView({block: 'center'});
+});
