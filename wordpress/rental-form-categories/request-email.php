@@ -4,6 +4,9 @@ defined('ABSPATH') || exit;
 final class Rental_Request_Email {
     private static function key(): string {
         $key = defined('RENTAL_HANDOFF_KEY') ? RENTAL_HANDOFF_KEY : getenv('RENTAL_HANDOFF_KEY');
+        if (!$key && function_exists('get_option')) {
+            $key = get_option('_rental_handoff_key', '');
+        }
         return is_string($key) && strlen($key) >= 32 ? $key : '';
     }
 
