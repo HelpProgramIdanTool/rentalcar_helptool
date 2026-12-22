@@ -3,7 +3,7 @@
   if (!status) return;
   const form = status.closest('form');
   const fields = new Set(['suppliers','sub_agent','driver_count','driver_requirements','extra_choices','child_seat_quantity','young_driver_quantity','cross_border_requested','rental_country','local_rental_branch']);
-  const relevant = name => name.startsWith('pickup_') || name.startsWith('return_') || fields.has(name);
+  const relevant = name => name === 'transmission_filter' || name.startsWith('pickup_') || name.startsWith('return_') || fields.has(name);
   const groups = Array.from(form.querySelectorAll('input[name="vehicle_groups"]'), input => {
     const label = input.closest('label');
     const span = document.createElement('span');
@@ -14,15 +14,17 @@
   let timer, controller, version = 0;
 
   function syncSuppliers() {
+    const gearbox = form.elements.transmission_filter?.value || 'ANY';
     const suppliers = new Map(Array.from(
       form.querySelectorAll('input[name="suppliers"]'), input => [input.value, input.checked && !input.disabled]
     ));
     let hasVisibleGroups = false;
     for (const {input, label} of groups) {
-      const excluded = !suppliers.get(input.dataset.supplierId);
+      const excluded = !suppliers.get(input.dataset.supplierId) ||
+        (gearbox !== 'ANY' && input.dataset.transmission !== gearbox);
       const unavailable = label.dataset.availabilityHidden === '1';
-      input.disabled = excluded || unavailable;
-      label.hidden = input.disabled || label.dataset.classHidden === '1';
+      input.disabled = excluded || unavailable || label.dataset.classHidden === '1';
+      label.hidden = input.disabled;
       if (excluded) input.checked = false;
       if (!label.hidden) hasVisibleGroups = true;
     }
@@ -58,6 +60,10 @@
     const payload = new FormData();
     for (const [name, value] of new FormData(form)) {
       if (relevant(name) || name === 'csrfmiddlewaretoken') payload.append(name, value);
+    }
+    if (groups.some(({label}) => label.dataset.classHidden === '1')) {
+      const visible = groups.filter(({label}) => label.dataset.classHidden !== '1');
+      payload.set('preview_groups', visible.map(({input}) => input.value).join(','));
     }
     try {
       const response = await fetch(status.dataset.url, {method:'POST',body:payload,signal:controller.signal});

@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from config.rental_duration import calculate_rental_days
 from suppliers.models import VehicleGroup, Supplier
-from .forms import FirstInquiryForm
+from .forms import FirstInquiryForm, filter_transmission
 from .models import Quote
 from .services import calculate_quote_options
 
@@ -45,6 +45,11 @@ def preview_prices(request):
     quote = quote_for_price_preview(data)
     groups = VehicleGroup.objects.filter(supplier__in=data['suppliers'],
         supplier__status=Supplier.Status.ACTIVE, is_active=True, show_in_offers=True).select_related('supplier')
+    groups = filter_transmission(groups, data.get('transmission_filter'))
+    if 'preview_groups' in request.POST:
+        # Empty after import means no category matched, not the entire catalogue.
+        ids = request.POST['preview_groups'].split(',')
+        groups = groups.filter(pk__in=[int(pk) for pk in ids if pk.isdecimal() and len(pk) <= 18])
     prices = {}
     for group in groups:
         if group.available_from and timezone.localtime(quote.pickup_datetime).date() < group.available_from:

@@ -43,6 +43,9 @@ msgstr "Oczekiwanie na aktualizację"
 msgid "Waiting confirmation"
 msgstr "Oczekiwanie na potwierdzenie"
 
+msgid "Автомат и ручная"
+msgstr "Automatyczna i ręczna"
+
 msgid "Автомобиль и фирма"
 msgstr "Samochód i firma"
 
@@ -639,6 +642,9 @@ msgstr "Kontakty polecające"
 
 msgid "Копий пока нет."
 msgstr "Brak kopii."
+
+msgid "Коробка передач"
+msgstr "Skrzynia biegów"
 
 msgid "Кресло"
 msgstr "Fotelik"
@@ -1489,11 +1495,17 @@ msgstr "Typ"
 msgid "Тип или номер кресла"
 msgstr "Typ lub numer fotelika"
 
+msgid "Только автомат"
+msgstr "Tylko automatyczna"
+
 msgid "Только для этого заказа"
 msgstr "Tylko dla tej rezerwacji"
 
 msgid "Только заказы с датой возврата в карточке"
 msgstr "Tylko rezerwacje z zapisaną datą zwrotu"
+
+msgid "Только ручная коробка"
+msgstr "Tylko ręczna"
 
 msgid "Топ-10 групп по дням аренды"
 msgstr "10 najpopularniejszych grup według liczby dni wynajmu"

@@ -13,6 +13,52 @@ from .views import _quote_preview_context
 
 
 class PricePreviewTests(TestCase):
+    def test_preview_calculates_only_matching_transmissions_and_imported_categories(self):
+        from unittest.mock import patch
+        from suppliers.models import VehicleGroup, WebsiteVehicleCategory, WebsiteVehicleGroup
+        self.group.transmission = 'AUTOMATIC'
+        self.group.save(update_fields=['transmission'])
+        manual, unknown = [
+            VehicleGroup.objects.create(supplier=self.supplier, group_code=code, group_name=code,
+                                        rate_source_group=self.group)
+            for code in ('TEST-M', 'TEST-U')
+        ]
+        WebsiteVehicleGroup.objects.create(vehicle_group=manual, transmission='MANUAL',
+            category=WebsiteVehicleCategory.objects.get(code='midsize-suv'))
+        all_ids = {self.group.pk, manual.pk, unknown.pk}
+        cases = [
+            ({}, all_ids),
+            ({'transmission_filter': 'AUTOMATIC'}, {self.group.pk}),
+            ({'transmission_filter': 'MANUAL'}, {manual.pk}),
+            ({'transmission_filter': 'ANY'}, all_ids),
+            ({'transmission_filter': 'ANY', 'preview_groups': str(manual.pk)}, {manual.pk}),
+            ({'transmission_filter': 'AUTOMATIC', 'preview_groups': str(manual.pk)}, set()),
+            ({'preview_groups': ''}, set()),
+        ]
+        for filters, expected in cases:
+            with self.subTest(filters=filters), patch('quotes.price_preview.calculate_quote_options', return_value=[]) as calculate:
+                response = self.client.post(self.url, {**self.data, **filters})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(set(map(int, response.json()['prices'])), expected)
+                self.assertCountEqual([c.kwargs['vehicle_group'].pk for c in calculate.call_args_list], expected)
+
+    def test_picker_defaults_to_automatic_and_keeps_existing_manual_and_mixed_quotes(self):
+        from .forms import FirstInquiryForm
+        from suppliers.models import VehicleGroup
+        self.group.transmission = 'AUTOMATIC'
+        self.group.save(update_fields=['transmission'])
+        manual = VehicleGroup.objects.create(supplier=self.supplier, group_code='TEST-M', group_name='TEST-M',
+                                             rate_source_group=self.group, transmission='MANUAL')
+        for ids, expected in [([], 'AUTOMATIC'), ([manual.pk], 'MANUAL'), ([self.group.pk, manual.pk], 'ANY')]:
+            with self.subTest(ids=ids):
+                form = FirstInquiryForm(initial={'vehicle_groups': ids})
+                self.assertEqual(form['transmission_filter'].value(), expected)
+        html = self.client.get(reverse('quotes:new_inquiry')).content.decode()
+        self.assertLess(html.index('name="cross_border_requested"'), html.index('name="transmission_filter"'))
+        self.assertLess(html.index('name="transmission_filter"'), html.index('name="suppliers"'))
+        self.assertIn('data-transmission="MANUAL"', html)
+        self.assertEqual(html.count('name="transmission_filter"'), 3)
+
     def test_corrected_vehicle_names_reach_saved_offer_and_email_without_repricing(self):
         self.group.customer_name_he = 'TEST-HE-NINE-SEATS'
         self.group.customer_name_en = 'TEST-EN-NINE-SEATS'

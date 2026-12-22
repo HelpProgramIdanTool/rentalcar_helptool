@@ -600,6 +600,8 @@ class WebsiteCategoryImportTests(TestCase):
                 self.assertEqual(response.status_code, 200)
                 result = response.json()
                 self.assertEqual(result['fields']['vehicle_groups'], [group.pk])
+                self.assertEqual(result['fields']['transmission_filter'], group.transmission)
+                self.assertCountEqual(result['category_groups'], [automatic.pk, manual.pk])
                 self.assertEqual(result['fields']['extra_choices'], ['CHILD_SEAT', 'SNOW_CHAINS', 'NAVIGATION'])
                 self.assertEqual(result['fields']['child_seat_quantity'], '3')
                 self.assertTrue(result['fields']['cross_border_requested'])
@@ -645,6 +647,15 @@ class WebsiteCategoryImportTests(TestCase):
         self.assertEqual(self.select_groups(['SUV בינוני [car-category:midsize-suv]'], transmission='ידני')['vehicle_groups'], [manual.pk])
         self.assertEqual(self.select_groups(['Midsize SUV [car-category:midsize-suv]'], english=True)['vehicle_groups'], [])
         self.assertEqual(self.select_groups(['רכב קטן'])['vehicle_groups'], [original.pk])
+
+    def test_import_either_gearbox_keeps_both_and_recognizes_english(self):
+        auto = self.group('WEB-AUTO', 'midsize-suv')
+        manual = self.group('WEB-MANUAL', 'midsize-suv', transmission='MANUAL')
+        for text, mode, ids in [('לא משנה', 'ANY', [auto.pk, manual.pk]),
+                                ('Manual', 'MANUAL', [manual.pk]), ('Automatic', 'AUTOMATIC', [auto.pk])]:
+            fields = self.select_groups(['Midsize SUV [car-category:midsize-suv]'], transmission=text, english=True)
+            self.assertEqual(fields['transmission_filter'], mode)
+            self.assertCountEqual(fields['vehicle_groups'], ids)
 
     def test_premium_suv_sizes_use_the_same_memberships_as_the_public_catalogue(self):
         small = self.group('WEB-PREM-S', 'premium-suv', website_variant='premium-small-suv', is_hybrid=False)

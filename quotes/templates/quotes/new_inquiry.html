@@ -33,6 +33,16 @@
 <style>
   .date-control{grid-template-columns:minmax(140px,1fr) 42px}.date-control input{min-width:0}.date-control .native-date-picker{width:42px}
   .vehicle-picker [hidden]{display:none!important}
+  .gearbox{margin:0;padding:0;box-shadow:none;border-radius:0;container-type:inline-size}
+  .gearbox legend{font-size:1rem;padding:0;margin-bottom:7px}
+  .gearbox-options{display:grid;grid-template-columns:1fr 1.35fr 1.2fr;gap:4px;padding:4px;background:#eef3fa;border-radius:10px}
+  .gearbox-options label{position:relative;cursor:pointer;min-width:0}
+  .gearbox-options input{position:absolute;opacity:0;width:1px;height:1px;margin:0;padding:0}
+  .gearbox-options span{display:grid;place-items:center;min-height:44px;padding:6px;border-radius:7px;text-align:center;color:#284366;font-size:.9rem;line-height:1.25}
+  .gearbox-options label:hover span{background:#dbe7fd}
+  .gearbox-options input:checked + span{background:#1555c0;color:white;box-shadow:0 1px 3px #153d7626}
+  .gearbox-options input:focus-visible + span{outline:2px solid #142238;outline-offset:2px}
+  @container(max-width:420px){.gearbox-options{grid-template-columns:1fr}}
   @media(min-width:901px){.vehicle-suppliers{grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr))}}
   #import-result{flex:0 1 180px;font-size:14px;line-height:1.4}
   .message-panel .customer-message{min-height:140px}
@@ -64,7 +74,7 @@
   .location-zone h2{margin:0;font-size:18px;color:#173b72}
   .location-zone .address-field{grid-column:auto}
   .app .work-area{grid-template-columns:minmax(240px,36%) minmax(0,1fr)}
-  @media(max-width:800px){.app .work-area{grid-template-columns:minmax(0,1fr);gap:18px}.app .message-panel{width:100%;position:sticky;top:0}.app .message-panel textarea{height:clamp(168.48px,32.4dvh,362.88px)}.app .message-panel small{display:none}.inquiry-header h1{font-size:20px}}
+  @media(max-width:800px){.app .work-area{grid-template-columns:minmax(0,1fr);gap:18px}.app .message-panel{width:100%;position:static}.app .message-panel textarea{height:clamp(168.48px,32.4dvh,362.88px)}.app .message-panel small{display:none}.inquiry-header h1{font-size:20px}}
   @media(max-width:700px){.rental-locations{grid-template-columns:1fr}}
 </style>
 <style>.vehicle-price{font-weight:700;color:#155eef;white-space:nowrap}.vehicle-supplier label{flex-wrap:wrap}.vehicle-supplier label input{flex-shrink:0}#price-preview-status{margin:4px 0;font-size:12px;color:#475467}</style>{% if not is_email %}{% include 'application_meta.html' %}{% endif %}<link rel="stylesheet" href="{% static 'quotes/driver_details.css' %}?v=20261127-2"></head>
@@ -92,6 +102,7 @@
       <label class="customer-message">{{ form.customer_notes }}{{ form.customer_notes.errors }}</label>
       <button type="button" id="import-inquiry" title="Заполнить из заявки и подобрать машины">{% translate "Подобрать авто" %}</button>
       <input type="hidden" name="imported_inquiry" id="imported-inquiry" value="{{ request.POST.imported_inquiry }}">
+      <input type="hidden" name="category_filter" value="{{ request.POST.category_filter }}">
       <button type="button" class="small-button" id="show-all-groups">{% translate "Показать все группы с ценой" %}</button>
       <div id="import-result" role="status" style="white-space:pre-line"></div>
       <small class="hint">Вставь сюда исходный текст письма клиента. Для иврита текст выравнивается справа.</small>
@@ -153,6 +164,15 @@
       </div>
       <label id="child-seat-count" hidden>{{ form.child_seat_quantity.label }}{{ form.child_seat_quantity }}{{ form.child_seat_quantity.errors }}</label>
       <label>{{ form.rental_country.label }}{{ form.rental_country }}{{ form.rental_country.help_text }}{{ form.rental_country.errors }}</label><label class="check full">{{ form.cross_border_requested }} {{ form.cross_border_requested.label }}</label>
+      <fieldset class="gearbox full">
+        <legend>{{ form.transmission_filter.label }}</legend>
+        <div class="gearbox-options">
+          {% for option in form.transmission_filter %}
+            <label>{{ option.tag }}<span>{{ option.choice_label }}</span></label>
+          {% endfor %}
+        </div>
+        {{ form.transmission_filter.errors }}
+      </fieldset>
       <label class="supplier-choice">{{ form.suppliers.label }}{{ form.suppliers }}{{ form.suppliers.errors }}</label>
       <p id="price-preview-status" class="full" role="status" aria-live="polite"
          data-url="{% url 'quotes:preview_prices' %}" data-no-prices="{% translate 'Нет вариантов с ценой для этих параметров.' %}">Заполните параметры аренды, чтобы увидеть цены.</p>
@@ -196,12 +216,22 @@
   });
   function filterGroups(ids) {
     const allowed = ids === null ? null : new Set(ids.map(String));
+    form.elements.category_filter.value = ids === null ? '*' : ids.join(',');
     document.querySelectorAll('.vehicle-picker input[type="checkbox"]').forEach(input => {
       input.closest('label').dataset.classHidden = allowed !== null && !allowed.has(input.value) ? '1' : '0';
     });
     form.dispatchEvent(new Event('pricingchange'));
   }
-  document.querySelector('#show-all-groups').addEventListener('click', () => filterGroups(null));
+  function restoreGroupFilter() {
+    const saved = form.elements.category_filter.value;
+    if (saved === '*' || document.querySelector('#imported-inquiry').value !== '1') return filterGroups(null);
+    const selected = Array.from(form.querySelectorAll('input[name="vehicle_groups"]:checked'), input => input.value);
+    filterGroups(saved ? saved.split(',') : selected);
+  }
+  document.querySelector('#show-all-groups').addEventListener('click', () => {
+    filterGroups(null);
+    {% if not is_editing and not selected_customer %}saveDraft();{% endif %}
+  });
   document.querySelector('#import-inquiry').addEventListener('click', async function () {
     const result = document.querySelector('#import-result');
     this.disabled = true;
@@ -222,12 +252,13 @@
         }
         form.querySelectorAll('[name="'+name+'"]').forEach(el => {
           if (el.type === 'checkbox') el.checked = Array.isArray(value) ? value.map(String).includes(el.value) : Boolean(value);
+          else if (el.type === 'radio') el.checked = el.value === value;
           else el.value = name === 'driver_requirements' ? JSON.stringify(value) : (value ?? '');
         });
       });
       pickupCalendar.value = isoDate(pickupText.value);
       document.dispatchEvent(new Event('driverdetailsloaded'));
-      if(Array.isArray(data.fields.vehicle_groups))filterGroups(data.fields.vehicle_groups);
+      filterGroups(data.category_groups ?? data.fields.vehicle_groups ?? null);
       returnCalendar.value = isoDate(returnText.value);
       returnCalendar.min = pickupCalendar.value;
       returnServiceChanged = returnService.value !== pickupService.value;
@@ -323,11 +354,16 @@
   document.querySelector('#id_phone_2').addEventListener('input',scheduleLookup);
   document.querySelector('#id_phone_3').addEventListener('input',scheduleLookup);
 
+  const draftLists = new Set(['vehicle_groups', 'suppliers', 'extra_choices']);
   function saveDraft() {
     const data = {};
     form.querySelectorAll('input, select, textarea').forEach(el => {
       if (!el.name || el.name === 'csrfmiddlewaretoken') return;
-      data[el.name] = el.type === 'checkbox' ? el.checked : el.value;
+      if (el.type === 'radio' && !el.checked) return;
+      if (draftLists.has(el.name)) {
+        data[el.name] ??= [];
+        if (el.checked) data[el.name].push(el.value);
+      } else data[el.name] = el.type === 'checkbox' ? el.checked : el.value;
     });
     localStorage.setItem(draftKey, JSON.stringify(data));
   }
@@ -336,6 +372,10 @@
       const data = JSON.parse(localStorage.getItem(draftKey) || '{}');
       Object.entries(data).forEach(([name, value]) => {
         const el = form.elements[name]; if (!el) return;
+        if (Array.isArray(value) && draftLists.has(name)) {
+          form.querySelectorAll('input[name="'+name+'"]').forEach(input => { input.checked = value.includes(input.value); });
+          return;
+        }
         if((name==='pickup_time'||name==='return_time')&&value&&!Array.from(el.options).some(option=>option.value===value))el.add(new Option(value,value));
         if (el.type === 'checkbox') el.checked = value; else el.value = value;
       });
@@ -343,8 +383,7 @@
       returnCalendar.value = isoDate(returnText.value);
       returnCalendar.min = pickupCalendar.value;
       returnServiceChanged = returnService.value !== pickupService.value;
-      const selectedGroups = Array.from(document.querySelectorAll('.vehicle-picker input[type="checkbox"]:checked'), input => input.value);
-      filterGroups(document.querySelector('#imported-inquiry').value === '1' ? selectedGroups : null);
+      restoreGroupFilter();
       toggleInvoice(); toggleAddresses(); updatePhones(); toggleChildSeats(); syncCrossBorder();
       document.dispatchEvent(new Event('driverdetailsloaded'));
       lookupCustomer();
@@ -362,11 +401,15 @@
   returnCalendar.min = pickupCalendar.value;
   toggleInvoice();
   toggleAddresses(); updatePhones(); toggleChildSeats();
-  const initiallySelectedGroups = Array.from(document.querySelectorAll('.vehicle-picker input[type="checkbox"]:checked'), input => input.value);
-  filterGroups(document.querySelector('#imported-inquiry').value === '1' ? initiallySelectedGroups : null);
+  restoreGroupFilter();
   lookupCustomer();
-  {% if not is_editing and not selected_customer %}form.addEventListener('input', saveDraft);
-  form.addEventListener('change', saveDraft);{% endif %}
+  {% if not is_editing and not selected_customer %}
+  // The driver editor emits a change during setup. Don't overwrite a saved draft with an empty form.
+  document.addEventListener('DOMContentLoaded', () => {
+    form.addEventListener('input', saveDraft);
+    form.addEventListener('change', saveDraft);
+  });
+  {% endif %}
   toggleInvoice();
   const errorSummary=document.querySelector('#form-errors');
   syncCrossBorder();

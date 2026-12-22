@@ -586,7 +586,9 @@ def import_inquiry(request):
     structured = structured or ('תאריך קבלת הרכב:' in raw and 'שם ושם המשפחה:' in raw)
     if not structured and not any(data.get(name) for name in ("pickup_date", "return_date", "pickup_city", "return_city")):
         return JsonResponse({"error": "Не удалось уверенно распознать даты или город. Существующие поля сохранены."}, status=400)
-    groups = []
+    data["transmission_filter"] = ("AUTOMATIC" if requirements["automatic"] else
+                                   "MANUAL" if requirements.get("manual") else "ANY")
+    category_groups = None
     if compact or structured:
         if compact:
             codes, unknown = compact_category_codes(requirements["categories"])
@@ -599,11 +601,15 @@ def import_inquiry(request):
             approved = category_map()
             website = website_group_choices(requirements, approved)
         candidates = form.fields["vehicle_groups"].queryset
+        # Keep category and capacity matches when the operator switches gearbox.
+        criteria = {**requirements, "automatic": False, "manual": False}
         if website is None:
-            groups = [group for group in candidates if suitable_group(group, requirements, approved)]
+            matches = [group for group in candidates if suitable_group(group, criteria, approved)]
         else:
-            groups = [group for group in candidates.filter(pk__in=website)
-                      if suitable_group(group, requirements, website_choice=website[group.pk])]
+            matches = [group for group in candidates.filter(pk__in=website)
+                       if suitable_group(group, criteria, website_choice=website[group.pk])]
+        category_groups = [group.pk for group in matches]
+        groups = [group for group in matches if data["transmission_filter"] in ("ANY", group.offer_transmission)]
         data["vehicle_groups"] = [g.pk for g in groups]
         data["suppliers"] = sorted({g.supplier_id for g in groups})
         if any(group.seats is None and (website is None or website[group.pk].seats is None) for group in groups):
@@ -613,4 +619,5 @@ def import_inquiry(request):
                 warnings.append("Группы для указанных категорий не найдены. Проверьте выбор в полной заявке.")
             else:
                 warnings.append("Подходящие категории не найдены. Проверьте число мест и коробку передач в справочнике.")
-    return JsonResponse({"fields": data, "warnings": warnings, "requirements": requirements})
+    return JsonResponse({"fields": data, "warnings": warnings, "requirements": requirements,
+                         "category_groups": category_groups})

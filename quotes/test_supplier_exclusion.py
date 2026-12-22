@@ -25,3 +25,17 @@ class SupplierExclusionTests(TestCase):
         form=FirstInquiryForm(data)
         self.assertFalse(form.is_valid())
         self.assertIn('vehicle_groups',form.errors)
+
+    def test_hidden_manual_group_cannot_be_submitted_under_automatic_filter(self):
+        auto, manual = self.form_groups[:2]
+        VehicleGroup.objects.filter(pk=auto.pk).update(transmission='AUTOMATIC')
+        VehicleGroup.objects.filter(pk=manual.pk).update(transmission='MANUAL')
+        data = inquiry_tests.FirstInquiryTests.data(self)
+        data.update(transmission_filter='AUTOMATIC', vehicle_groups=[str(auto.pk), str(manual.pk)])
+        form = FirstInquiryForm(data)
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(list(form.cleaned_data['vehicle_groups']), [auto])
+        data.update(vehicle_groups=[str(manual.pk)])
+        form = FirstInquiryForm(data)
+        self.assertFalse(form.is_valid())
+        self.assertIn('vehicle_groups', form.errors)

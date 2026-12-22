@@ -7,6 +7,46 @@ const {JSDOM} = require('../tmp/wordpress-qa/node_modules/jsdom');
 const script = fs.readFileSync(path.join(__dirname, 'static/quotes/price_preview.js'), 'utf8');
 const priced = total => ({available: true, total, currency: 'PLN'});
 
+test('opening a new form preserves the saved gearbox and restores all checked groups and extras', t => {
+  const template = fs.readFileSync(path.join(__dirname, 'templates/quotes/new_inquiry.html'), 'utf8');
+  const {window} = new JSDOM(`<form>
+    <input type="radio" name="transmission_filter" value="AUTOMATIC" checked>
+    <input type="radio" name="transmission_filter" value="MANUAL">
+    <input type="checkbox" name="vehicle_groups" value="11">
+    <input type="checkbox" name="vehicle_groups" value="22">
+    <input type="checkbox" name="extra_choices" value="CHILD_SEAT">
+    <input type="checkbox" name="extra_choices" value="GPS">
+    <input type="hidden" name="driver_requirements">
+  </form>`, {url:'https://example.invalid/',runScripts:'outside-only'});
+  t.after(() => window.close());
+  const form = window.document.querySelector('form');
+  const key = 'test-draft';
+  const draft = {transmission_filter:'MANUAL', vehicle_groups:['11','22'], extra_choices:['CHILD_SEAT']};
+  window.localStorage.setItem(key, JSON.stringify(draft));
+  const functions = template.slice(template.indexOf('  const draftLists'), template.indexOf('  {% if', template.indexOf('  function restoreDraft')));
+  const setup = template.match(/document\.addEventListener\('DOMContentLoaded',[\s\S]*?\n  \}\);/)[0];
+  window.eval(`
+    const form=document.querySelector('form'), draftKey='test-draft';
+    const pickupCalendar={},returnCalendar={},pickupText={},returnText={},pickupService={},returnService={};
+    const noop=()=>{},isoDate=noop,restoreGroupFilter=noop,toggleInvoice=noop,toggleAddresses=noop,
+          updatePhones=noop,toggleChildSeats=noop,syncCrossBorder=noop,lookupCustomer=noop;
+    ${functions}
+    ${setup}
+    window.restore=restoreDraft;
+  `);
+  const change = el => el.dispatchEvent(new window.Event('change',{bubbles:true}));
+  change(form.elements.driver_requirements);
+  assert.deepEqual(JSON.parse(window.localStorage.getItem(key)),draft);
+  window.document.dispatchEvent(new window.Event('DOMContentLoaded'));
+  window.restore();
+  assert.equal(form.elements.transmission_filter.value,'MANUAL');
+  assert.deepEqual(new window.FormData(form).getAll('vehicle_groups'),draft.vehicle_groups);
+  assert.deepEqual(new window.FormData(form).getAll('extra_choices'),draft.extra_choices);
+  form.elements.transmission_filter.value='AUTOMATIC';
+  change(form.elements.transmission_filter[0]);
+  assert.equal(JSON.parse(window.localStorage.getItem(key)).transmission_filter,'AUTOMATIC');
+});
+
 function pricePreview() {
   const {window} = new JSDOM(`
     <form>
@@ -32,10 +72,13 @@ function pricePreview() {
       </div>
     </form>`, {runScripts: 'outside-only'});
   const form = window.document.querySelector('form');
-  let scheduled, resolveResponse;
+  let scheduled, resolveResponse, payload;
   window.setTimeout = callback => { scheduled = callback; return 1; };
   window.clearTimeout = () => { scheduled = undefined; };
-  window.fetch = () => new Promise(resolve => { resolveResponse = resolve; });
+  window.fetch = (_, request) => new Promise(resolve => {
+    payload = request.body;
+    resolveResponse = resolve;
+  });
   window.eval(script);
 
   function startPreview() {
@@ -50,8 +93,39 @@ function pricePreview() {
   const supplier = id => form.querySelector(`input[name="suppliers"][value="${id}"]`);
   const change = input => input.dispatchEvent(new window.Event('change', {bubbles: true}));
   const selected = () => new window.FormData(form).getAll('vehicle_groups');
-  return {window, form, group, supplier, change, startPreview, selected};
+  return {window, form, group, supplier, change, startPreview, selected, sent: () => payload};
 }
+
+test('switching gearbox drops hidden selections, keeps the imported category and ignores stale totals', async t => {
+  const {window, form, group, change, startPreview, selected, sent} = pricePreview();
+  t.after(() => window.close());
+  form.insertAdjacentHTML('afterbegin', ['AUTOMATIC', 'MANUAL', 'ANY'].map(value =>
+    '<input type="radio" name="transmission_filter" value="'+value+'">').join(''));
+  group(11).dataset.transmission = 'AUTOMATIC';
+  group(12).dataset.transmission = 'MANUAL';
+  for (const id of [22,31]) group(id).closest('label').dataset.classHidden = '1';
+  function choose(mode) {
+    form.elements.transmission_filter.value = mode;
+    change(form.querySelector('input[name="transmission_filter"]:checked'));
+    const reply = startPreview();
+    assert.equal(sent().get('transmission_filter'), mode);
+    assert.equal(sent().get('preview_groups'), '11,12');
+    return reply;
+  }
+  const older = choose('AUTOMATIC');
+  await choose('MANUAL')({12: priced('210.00')});
+  await older({11: priced('320.00')});
+  assert(group(11).disabled);
+  assert(!group(11).checked);
+  assert(!group(12).disabled);
+  group(12).checked = true;
+  await choose('ANY')({11: priced('320.00'), 12: priced('210.00'), 22: priced('40.00')});
+  assert(!group(11).disabled);
+  assert.deepEqual(selected(), ['12']);
+  await choose('AUTOMATIC')({11: priced('320.00')});
+  assert.deepEqual(selected(), []);
+  assert(!group(12).checked);
+});
 
 test('only priced groups are shown and submitted, including a zero price', async t => {
   const {window, form, group, startPreview, selected} = pricePreview();

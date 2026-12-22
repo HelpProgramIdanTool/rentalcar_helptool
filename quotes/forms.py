@@ -1,6 +1,7 @@
 from django.utils.translation import gettext_lazy as _
 from django import forms
-from django.db.models import Q
+from django.db.models import Q, Value
+from django.db.models.functions import Coalesce, NullIf
 from django.utils import timezone
 from suppliers.models import Supplier, VehicleComparisonClass, VehicleGroup, OfferCity, RentalCountry
 from employees.models import SubAgent
@@ -12,6 +13,19 @@ QUOTE_STATUS_LABELS = {
     "DRAFT": _("Черновик"), "SENT": _("Отправлена"), "ACCEPTED": _("Принята"),
     "REJECTED": _("Отклонена"), "CANCELLED": _("Отменена"), "CLOSED": _("Закрыта"),
 }
+
+
+def with_offer_transmission(groups):
+    """Use the same catalogue corrections as the website inquiry importer."""
+    return groups.annotate(offer_transmission=Coalesce(
+        NullIf("websitevehiclegroup__transmission", Value("")), "transmission",
+    ))
+
+
+def filter_transmission(groups, mode):
+    if mode in (VehicleGroup.Transmission.AUTOMATIC, VehicleGroup.Transmission.MANUAL):
+        return with_offer_transmission(groups).filter(offer_transmission=mode)
+    return groups
 
 
 def offered_vehicle_groups(*, price_list_id=None):
@@ -101,6 +115,7 @@ class VehicleGroupCheckboxes(forms.CheckboxSelectMultiple):
             for option in options:
                 supplier = self.suppliers_by_group[str(option["value"])]
                 option["attrs"]["data-supplier-id"] = self.supplier_ids_by_group[str(option["value"])]
+                option["attrs"]["data-transmission"] = self.transmissions[str(option["value"])]
                 columns.setdefault(supplier, []).append(option)
             sections.append({"name": section_name, "columns": columns.items()})
         context["widget"]["sections"] = sections
@@ -192,6 +207,13 @@ class FirstInquiryForm(forms.Form):
         widget=forms.CheckboxSelectMultiple,
         required=False,
     )
+    transmission_filter = forms.ChoiceField(
+        label=_("Коробка передач"), initial=VehicleGroup.Transmission.AUTOMATIC,
+        choices=[(VehicleGroup.Transmission.AUTOMATIC, "Только автомат"),
+                 (VehicleGroup.Transmission.MANUAL, "Только ручная коробка"),
+                 ("ANY", "Автомат и ручная")],
+        widget=forms.RadioSelect, required=False,
+    )
     vehicle_groups = forms.ModelMultipleChoiceField(
         label=_("Категории автомобилей поставщиков"),
         queryset=VehicleGroup.objects.none(),
@@ -278,26 +300,8 @@ class FirstInquiryForm(forms.Form):
         self.fields["vehicle_classes"].queryset = VehicleComparisonClass.objects.filter(
             is_active=True
         ).order_by("display_order", "name")
-        self.fields["vehicle_groups"].queryset = offered_vehicle_groups().select_related(
-            "supplier"
-        ).prefetch_related("comparison_classes").order_by(
-            "supplier__supplier_name", "display_order", "group_name"
-        )
-        section_labels = dict(VEHICLE_GROUP_SECTIONS)
-        grouped_choices = {code: [] for code, _label in VEHICLE_GROUP_SECTIONS}
-        self.fields["vehicle_groups"].widget.suppliers_by_group = {}
-        self.fields["vehicle_groups"].widget.supplier_ids_by_group = {}
-        for group in self.fields["vehicle_groups"].queryset:
-            grouped_choices[vehicle_group_section(group)].append(
-                (group.pk, f"{group.supplier_display_name} ({group.group_code})")
-            )
-            self.fields["vehicle_groups"].widget.suppliers_by_group[str(group.pk)] = group.supplier.supplier_name
-            self.fields["vehicle_groups"].widget.supplier_ids_by_group[str(group.pk)] = str(group.supplier_id)
-        self.fields["vehicle_groups"].widget.choices = [
-            (section_labels[code], choices)
-            for code, choices in grouped_choices.items()
-            if choices
-        ]
+        if not self.pricing_only:
+            self._prepare_vehicle_picker()
         supplier_queryset = Supplier.objects.filter(status=Supplier.Status.ACTIVE).order_by(
             "supplier_name"
         )
@@ -321,13 +325,38 @@ class FirstInquiryForm(forms.Form):
                 if len(parts) == 2:
                     self.initial[f"{side}_other_country"] = parts[1]
         if self.pricing_only:
-            keep = {"suppliers", "sub_agent", "driver_count", "extra_choices",
+            keep = {"suppliers", "transmission_filter", "sub_agent", "driver_count", "extra_choices",
                     "child_seat_quantity", "young_driver_quantity", "driver_requirements", "cross_border_requested", "rental_country", "local_rental_branch"}
             self.fields = {name: field for name, field in self.fields.items()
                            if name.startswith(("pickup_", "return_")) or name in keep}
         for field in self.fields.values():
             if isinstance(field, forms.ChoiceField) and not isinstance(field, forms.ModelChoiceField):
                 field.choices = [(value, _(label)) for value, label in field.choices]
+
+    def _prepare_vehicle_picker(self):
+        field = self.fields["vehicle_groups"]
+        field.queryset = with_offer_transmission(offered_vehicle_groups()).select_related(
+            "supplier"
+        ).prefetch_related("comparison_classes").order_by(
+            "supplier__supplier_name", "display_order", "group_name"
+        )
+        grouped = {code: [] for code, _ in VEHICLE_GROUP_SECTIONS}
+        widget = field.widget
+        widget.suppliers_by_group = {}
+        widget.supplier_ids_by_group = {}
+        widget.transmissions = {}
+        for group in field.queryset:
+            grouped[vehicle_group_section(group)].append(
+                (group.pk, f"{group.supplier_display_name} ({group.group_code})")
+            )
+            widget.suppliers_by_group[str(group.pk)] = group.supplier.supplier_name
+            widget.supplier_ids_by_group[str(group.pk)] = str(group.supplier_id)
+            widget.transmissions[str(group.pk)] = group.offer_transmission
+        widget.choices = [(label, grouped[code]) for code, label in VEHICLE_GROUP_SECTIONS if grouped[code]]
+        if not self.is_bound and self.initial.get("vehicle_groups"):
+            modes = {widget.transmissions.get(str(pk)) for pk in self.initial["vehicle_groups"]}
+            mode = next(iter(modes)) if len(modes) == 1 else None
+            self.initial.setdefault("transmission_filter", mode if mode in ("AUTOMATIC", "MANUAL") else "ANY")
 
     def clean(self):
         cleaned = super().clean()
@@ -371,7 +400,7 @@ class FirstInquiryForm(forms.Form):
                 suppliers = suppliers.exclude(subagent_pricing_method=Supplier.SubagentPricingMethod.UNAVAILABLE)
                 cleaned["suppliers"] = suppliers
         if groups is not None and suppliers is not None:
-            groups=groups.filter(supplier__in=suppliers)
+            groups = filter_transmission(groups.filter(supplier__in=suppliers), cleaned.get("transmission_filter"))
             cleaned['vehicle_groups']=groups
             if not self.pricing_only and not groups.exists():
                 self.add_error('vehicle_groups', _('Выберите автомобиль у включённой фирмы.'))

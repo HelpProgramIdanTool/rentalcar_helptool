@@ -43,6 +43,9 @@ msgstr "Update pending"
 msgid "Waiting confirmation"
 msgstr "Waiting confirmation"
 
+msgid "Автомат и ручная"
+msgstr "Automatic and manual"
+
 msgid "Автомобиль и фирма"
 msgstr "Vehicle and supplier"
 
@@ -639,6 +642,9 @@ msgstr "Referring contacts"
 
 msgid "Копий пока нет."
 msgstr "No copies yet."
+
+msgid "Коробка передач"
+msgstr "Transmission"
 
 msgid "Кресло"
 msgstr "Child seat"
@@ -1489,11 +1495,17 @@ msgstr "Type"
 msgid "Тип или номер кресла"
 msgstr "Seat type or number"
 
+msgid "Только автомат"
+msgstr "Automatic only"
+
 msgid "Только для этого заказа"
 msgstr "For this reservation only"
 
 msgid "Только заказы с датой возврата в карточке"
 msgstr "Bookings with a recorded return date only"
+
+msgid "Только ручная коробка"
+msgstr "Manual only"
 
 msgid "Топ-10 групп по дням аренды"
 msgstr "Top 10 vehicle groups by rental days"

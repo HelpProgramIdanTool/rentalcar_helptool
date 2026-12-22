@@ -21,10 +21,12 @@ async function run(ok) {
     fields[name] = {...field('select-one'), options: [{value: '10:00'}], add(option) {this.options.push(option);}};
   }
   fields.cross_border_requested = {...field('checkbox'), checked:false};
+  const modes = ['AUTOMATIC','MANUAL','ANY'].map(value => ({...field('radio', value), checked:value==='AUTOMATIC'}));
   const groupChoices = ['TEST-GROUP-A','TEST-GROUP-B','TEST-OTHER'].map(value => ({...field('checkbox', value), checked:false}));
   const extras = ['NAVIGATION','SNOW_CHAINS'].map(value => ({...field('checkbox', value), checked:false}));
   const inquiryForm = {elements: fields, querySelectorAll(selector) {
     const name = selector.match(/\[name="([^"]+)"\]/)[1];
+    if (name === 'transmission_filter') return modes;
     return name === 'vehicle_groups' ? groupChoices : name === 'extra_choices' ? extras : fields[name] ? [fields[name]] : [];
   }};
   const button = {disabled:false, addEventListener(event, callback) {this.callback = callback;}};
@@ -47,7 +49,7 @@ async function run(ok) {
     fetch: async (_url, request) => {
       posted = request.body;
       return {ok, json:async()=>ok ? {fields:{full_name:'TEST IMPORTED NAME',email:'test@example.invalid',phone_1:'TEST-PHONE',
-        preferred_language:'Hebrew',pickup_date:'01-12-2030',return_date:'03-12-2030',pickup_time:'14:15',return_time:'22:00',
+        preferred_language:'Hebrew',transmission_filter:'MANUAL',pickup_date:'01-12-2030',return_date:'03-12-2030',pickup_time:'14:15',return_time:'22:00',
         cross_border_requested:true,vehicle_groups:['TEST-GROUP-A','TEST-GROUP-B'],suppliers:['TEST-SUPPLIER'],extra_choices:['NAVIGATION']},
         warnings:['TEST WARNING']} : {error:'TEST IMPORT ERROR'}};
     },
@@ -69,6 +71,7 @@ async function run(ok) {
     assert.equal(fields.return_time.value,'22:00');
     assert(fields.pickup_time.options.some(option=>option.value==='14:15'));
     assert.equal(fields.cross_border_requested.checked,true);
+    assert.deepEqual(modes.filter(m=>m.checked).map(m=>m.value),['MANUAL']);
     assert.deepEqual(groupChoices.map(input=>input.checked),[true,true,false]);
     assert.deepEqual(extras.map(input=>input.checked),[true,false]);
     assert.equal(context.pickupCalendar.value,'2030-12-01');
