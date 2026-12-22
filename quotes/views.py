@@ -188,10 +188,25 @@ def _update_quote_from_form(quote, data):
     # Email wording is a separate draft and survives changes to rental dates.
 
 
+@never_cache
 @login_required
-def new_inquiry(request, customer_id=None):
+def new_inquiry(request, customer_id=None, site=None, post_id=None, signature=None):
+    from . import handoff
+    from .models import WebsiteInquiryLink
+
     selected_customer = get_object_or_404(Customer, pk=customer_id) if customer_id is not None else None
     initial = {}
+    if site:
+        key = handoff.check_link(request.user, site, post_id, signature)
+        source = f"{site}:{post_id}"
+        existing = WebsiteInquiryLink.objects.select_related("quote").filter(pk=source).first()
+        if existing and existing.quote_id:
+            return redirect("quotes:inquiry_saved", quote_number=existing.quote.quote_number)
+        if request.method == "GET":
+            text = handoff.read_request(site, post_id, key)
+            if not text:
+                return render(request, "quotes/handoff_error.html", status=503)
+            initial["customer_notes"] = text
     if selected_customer:
         initial = {field: getattr(selected_customer, field) for field in (
             "first_name", "last_name", "email", "phone_1", "phone_2", "phone_3",
@@ -204,6 +219,10 @@ def new_inquiry(request, customer_id=None):
     form = FirstInquiryForm(request.POST or None, initial=initial)
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
+            if site:
+                link, _ = WebsiteInquiryLink.objects.select_for_update().get_or_create(pk=source)
+                if link.quote_id:
+                    return redirect("quotes:inquiry_saved", quote_number=link.quote.quote_number)
             customer, customer_created = find_or_create_customer(
                 form.cleaned_data, selected_customer=selected_customer,
             )
@@ -256,6 +275,9 @@ def new_inquiry(request, customer_id=None):
                 customer_notes=form.cleaned_data["customer_notes"],
                 internal_notes=form.cleaned_data["internal_notes"],
             )
+            if site:
+                link.quote = quote
+                link.save(update_fields=["quote"])
             quote.requested_vehicle_groups.set(form.cleaned_data["vehicle_groups"])
             comparison_ids = form.cleaned_data["vehicle_groups"].values_list(
                 "comparison_classes__id", flat=True
@@ -267,6 +289,7 @@ def new_inquiry(request, customer_id=None):
         return redirect("quotes:calculate_quote" if request.POST.get("imported_inquiry") else "quotes:inquiry_saved", quote_number=quote.quote_number)
     return render(request, "quotes/new_inquiry.html", {
         "form": form, "selected_customer": selected_customer,
+        "handoff": bool(site), "auto_import": bool(site and request.method == "GET"),
     })
 
 

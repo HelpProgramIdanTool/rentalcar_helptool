@@ -2,6 +2,42 @@
 defined('ABSPATH') || exit;
 
 final class Rental_Request_Email {
+    private static function key(): string {
+        $key = defined('RENTAL_HANDOFF_KEY') ? RENTAL_HANDOFF_KEY : getenv('RENTAL_HANDOFF_KEY');
+        return is_string($key) && strlen($key) >= 32 ? $key : '';
+    }
+
+    public static function routes() {
+        if (!self::key()) return;
+        register_rest_route('rental-inquiry/v1', '/read', [
+            'methods' => 'POST',
+            'permission_callback' => [self::class, 'authorized'],
+            'callback' => [self::class, 'read_request'],
+        ]);
+    }
+
+    public static function authorized($request): bool {
+        $data = $request->get_json_params();
+        $site = $data['site'] ?? '';
+        $id = $data['id'] ?? 0;
+        $time = (string) $request->get_header('X-Rental-Time');
+        if (!self::key() || !in_array($site, ['prc','trip'], true) || !is_int($id) || $id <= 0
+            || !ctype_digit($time) || abs(time() - (int)$time) > 90) return false;
+        return hash_equals(hash_hmac('sha256', "read:$site:$id:$time", self::key()),
+            (string) $request->get_header('X-Rental-Signature'));
+    }
+
+    public static function read_request($request) {
+        $data = $request->get_json_params();
+        $id = $data['id'];
+        if (get_post_type($id) !== $data['site'] . '_request'
+            || in_array(get_post_status($id), [false, 'trash', 'auto-draft'], true)) {
+            return new WP_Error('missing', 'Unavailable', ['status' => 404]);
+        }
+        $text = get_post_meta($id, '_rental_request_import_text', true);
+        return new WP_REST_Response(['id' => $id, 'text' => $text], 200, ['Cache-Control' => 'private, no-store']);
+    }
+
     public static function shorten(array $mail) {
         $body = $mail['message'] ?? '';
         if (!preg_match('/\A(?:Client language: (?:English|Hebrew)\R)?מספר פנייה: ((?:PRC|TRIP)-[0-9A-Z-]+)\Rקישור לבקשה במערכת: (https?:\/\/[^\s]+)/u', $body, $match)) {
@@ -25,7 +61,15 @@ final class Rental_Request_Email {
         }
         $edit_url = admin_url('post.php?post=' . $id . '&action=edit');
         $summary = self::summary($get, $edit_url, $type === 'prc_request');
-        $mail['message'] = self::owner_html($summary, $edit_url);
+        $button = '';
+        if (self::key()) {
+            $site = $type === 'prc_request' ? 'prc' : 'trip';
+            $signature = hash_hmac('sha256', "open:$site:$id", self::key());
+            $link = "https://rentalcar-helptool.onrender.com/offers/from-site/$site/$id/$signature/";
+            $button = '<div dir="ltr" align="right" style="padding:14px 0"><a href="' . $link
+                . '" style="display:inline-block;background:#075e55;color:#fff;font:bold 17px Arial;padding:14px 20px;border-radius:8px;text-decoration:none">Передать программе</a></div>';
+        }
+        $mail['message'] = self::owner_html($summary, $edit_url, $button);
         $headers = $mail['headers'] ?? [];
         if (!is_array($headers)) $headers = preg_split('/\r\n|\r|\n/', $headers);
         $mail['headers'] = array_values(array_filter($headers, static fn($header) =>
@@ -35,7 +79,7 @@ final class Rental_Request_Email {
         return $mail;
     }
 
-    private static function owner_html(string $summary, string $edit_url): string {
+    private static function owner_html(string $summary, string $edit_url, string $button): string {
         // Keep the text and line breaks intact when copied from the email to the quote form.
         $escape = static fn($value) => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $ltr = static fn($value) => '<span dir="ltr" style="direction:ltr;unicode-bidi:isolate">' . $value . '</span>';
@@ -70,7 +114,7 @@ final class Rental_Request_Email {
         }
         return '<!doctype html><html lang="he" dir="rtl"><body dir="rtl" style="text-align:right">'
             . '<div lang="he" dir="rtl" align="right" style="direction:rtl;text-align:right;font-family:Arial,sans-serif;font-size:17px;line-height:1.55;overflow-wrap:anywhere">'
-            . implode('<br>', $lines) . '</div></body></html>';
+            . implode('<br>', $lines) . '</div>' . $button . '</body></html>';
     }
 
     private static function driver_summary(string $notes, string $standard): string {

@@ -1,5 +1,6 @@
 <?php
 define('ABSPATH', __DIR__);
+putenv('RENTAL_HANDOFF_KEY');
 function add_filter(...$arguments) {}
 function add_action(...$arguments) {}
 function wp_enqueue_style(...$arguments) {}
@@ -136,4 +137,31 @@ foreach (['prc' => "$reply\r\nContent-Type: text/plain", 'trip' => [$reply, 'con
 }
 
 check(Rental_Form_Categories::legacy_trip_form(false, 'CP_CALCULATED_FIELDS', ['id' => 17]) === false, 'Leave unrelated forms outside the legacy rental adapter.');
+check(!str_contains($html, 'Передать программе'), 'Disabled until configured.');
+function get_post_status($id) { return 'private'; }
+class WP_REST_Response {
+    function __construct(public $data, public $status, public $headers) {}
+}
+$key = str_repeat('x', 40);
+define('RENTAL_HANDOFF_KEY', $key);
+foreach (['prc', 'trip'] as $site) {
+    $html = owner_mail($site, $input, [])['message'];
+    $sig = hash_hmac('sha256', "open:$site:42", $key);
+    check(str_contains($html, "/offers/from-site/$site/42/$sig/") && !str_contains($html, $key), 'Private link.');
+    check(str_contains($html, 'Передать программе</a></div></body></html>'), 'Button inside email body.');
+    $req = new class($site) {
+        function __construct(public $site, public $headers = []) {}
+        function get_json_params() { return ['site' => $this->site, 'id' => 42]; }
+        function get_header($name) { return $this->headers[$name] ?? ''; }
+    };
+    $now = time();
+    $req->headers = ['X-Rental-Time' => $now, 'X-Rental-Signature' => $sig];
+    check(!Rental_Request_Email::authorized($req), 'Email link cannot read WordPress data.');
+    $req->headers['X-Rental-Signature'] = hash_hmac('sha256', "read:$site:42:$now", $key);
+    check(Rental_Request_Email::authorized($req), 'Signed request.');
+    check(Rental_Request_Email::read_request($req)->data['text'] === $meta['_rental_request_import_text'], 'Full request.');
+    $req->headers['X-Rental-Time'] = 1;
+    $req->headers['X-Rental-Signature'] = hash_hmac('sha256', "read:$site:42:1", $key);
+    check(!Rental_Request_Email::authorized($req), 'Expired request.');
+}
 echo "Hebrew and English rental form tests passed.\n";

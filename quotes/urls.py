@@ -61,6 +61,8 @@ urlpatterns = [
     path("", views.quote_list, name="home"),
     path("offers/", views.quote_list, name="quote_list"),
     path("offers/new/", views.new_inquiry, name="new_inquiry"),
+    path("offers/from-site/<slug:site>/<int:post_id>/<slug:signature>/",
+         views.new_inquiry, name="website_inquiry"),
     path("offers/new/", views.new_inquiry, name="new_inquiry_alias"),
     path("offers/<str:quote_number>/", views.inquiry_saved, name="inquiry_saved"),
     path("offers/<str:quote_number>/edit/", views.edit_quote, name="edit_quote"),

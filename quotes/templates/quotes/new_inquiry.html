@@ -82,11 +82,11 @@
   <div class="inquiry-header"><h1>{% translate "Новое обращение" %}</h1><a class="icon-button" href="{% url 'quotes:home' %}" title="На главную" aria-label="На главную"><span aria-hidden="true">⌂</span></a></div>
   {% if selected_customer %}<p>{% translate "Оферта для" %}: <strong>{{ selected_customer }}</strong></p>{% endif %}
   {% if is_editing %}{% include "quotes/edit_summary.html" %}{% endif %}
-  <form id="inquiry-form" method="post" novalidate autocomplete="off">
+  <form id="inquiry-form" method="post" novalidate autocomplete="off"{% if handoff %} data-handoff="1"{% endif %}>
     {% csrf_token %}
     {{ form.non_field_errors }}
     {% if not is_editing and not selected_customer %}
-    <div class="inquiry-tools" role="group" aria-label="Действия с черновиком">
+    <div class="inquiry-tools" role="group" aria-label="Действия с черновиком" {% if handoff %}hidden style="display:none"{% endif %}>
       <button class="icon-button" id="clear-draft" type="button" title="Очистить и начать новый запрос" aria-label="Очистить и начать новый запрос"><span aria-hidden="true">＋</span></button>
       <button class="icon-button" id="restore-draft" type="button" title="Восстановить черновик" aria-label="Восстановить черновик"><span aria-hidden="true">↶</span></button>
     </div>
@@ -356,6 +356,7 @@
 
   const draftLists = new Set(['vehicle_groups', 'suppliers', 'extra_choices']);
   function saveDraft() {
+    if (form.dataset.handoff) return;
     const data = {};
     form.querySelectorAll('input, select, textarea').forEach(el => {
       if (!el.name || el.name === 'csrfmiddlewaretoken') return;
@@ -414,4 +415,7 @@
   const errorSummary=document.querySelector('#form-errors');
   syncCrossBorder();
   if(errorSummary)errorSummary.focus();
+  {% if auto_import %}
+  document.addEventListener('DOMContentLoaded', () => document.querySelector('#import-inquiry').click(), {once:true});
+  {% endif %}
 </script><script src="{% static 'quotes/local_rental_mode.js' %}"></script><script src="{% static 'quotes/price_preview.js' %}"></script><script src="{% static 'quotes/driver_details.js' %}?v=20261127-2"></script></body></html>

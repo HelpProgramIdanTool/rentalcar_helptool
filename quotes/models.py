@@ -18,6 +18,11 @@ class QuoteNumberSequence(models.Model):
             return f"OF-{year}-{sequence.last_number:05d}"
 
 
+class WebsiteInquiryLink(models.Model):
+    source = models.CharField(max_length=32, primary_key=True)
+    quote = models.OneToOneField("Quote", null=True, on_delete=models.CASCADE)
+
+
 class Quote(models.Model):
     referral_contact = models.ForeignKey('customers.ReferralContact', null=True, blank=True,
         on_delete=models.PROTECT, related_name='quotes')
