@@ -52,6 +52,44 @@ class FollowUpTests(TestCase):
             'description': 'AdBlue test <internal>', 'due': due.isoformat(),
             'file': SimpleUploadedFile(name, b'%PDF-1.4 Test')})
 
+    def test_private_note_follows_customer_without_creating_a_task(self):
+        Booking.objects.filter(pk=self.booking.pk).update(supplier_booking_number='EXAMPLE-123')
+        response = self.client.post(self.url, {'task_action': 'note', 'note-text': 'מרוצה מאוד <test>'})
+        self.assertRedirects(response, self.url + '#customer-notes')
+        self.assertContains(self.client.get(self.url), 'מרוצה מאוד &lt;test&gt;')
+        self.assertFalse(self.booking.followups.exists())
+        self.assertNotContains(self.client.get(self.queue), 'מרוצה מאוד')
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.COMPLETED)
+        Booking.objects.filter(pk=self.booking.pk).update(supplier_booking_number='NEW')
+        for contact in [{'email':'TEST@example.com'}, {'phone':'+972-50-1234567'}]:
+            result = self.client.get(self.lookup, contact).json()
+            self.assertFalse(result['no_show'])
+            for value in ['מרוצה מאוד &lt;test&gt;', self.supplier.supplier_name, 'EXAMPLE-123',
+                          self.booking.booking_number, self.url + '#note-']:
+                self.assertIn(value, result['flags_html'])
+        other = self.new_order()
+        self.assertContains(self.client.get(reverse('quotes:booking_detail', args=[other.pk])), 'מרוצה מאוד')
+        start = timezone.now() + timedelta(days=30)
+        quote = Quote.objects.create(customer=self.customer, pickup_datetime=start, return_datetime=start+timedelta(days=2))
+        self.assertContains(self.client.get(reverse('quotes:quote_preview', args=[quote.quote_number])), 'מרוצה מאוד')
+        ctx = _quote_preview_context(quote, is_email=True)
+        for template in ['quotes/quote_preview.html', 'quotes/quote_email.txt']:
+            self.assertNotIn('מרוצה מאוד', render_to_string(template, ctx))
+
+    def test_note_validation_and_scope(self):
+        for value in ['   ', 'x'*501]:
+            result = self.client.post(self.url, {'task_action':'note', 'note-text':value})
+            self.assertTrue(result.context['note_form'].errors)
+        self.assertFalse(self.booking.customer_notes.exists())
+        data = {'task_action':'note', 'note-text':'private test feedback'}
+        self.client.post(self.url, data)
+        self.assertNotIn('flags_html', self.client.get(self.lookup, {'email':'other@example.com'}).json())
+        self.client.force_login(get_user_model().objects.create_user(username='other'))
+        self.assertNotContains(self.client.get(self.url), 'private test feedback')
+        self.assertNotIn('flags_html', self.client.get(self.lookup, {'email':self.customer.email}).json())
+        self.assertEqual(self.client.post(self.url, data).status_code, 404)
+
     def test_reminder_and_receipts_after_return(self):
         self.assertRedirects(self.save_task(self.today + timedelta(days=2)), self.url + '#followups')
         task = self.booking.followups.get()

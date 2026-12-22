@@ -68,6 +68,19 @@
     </nav>
   </header>
   {% include "bookings/customer_flags.html" %}
+  {% if note_form %}
+  <section id="customer-notes" class="booking-panel followups">
+    <h2><label for="{{ note_form.text.id_for_label }}">{% translate "Заметки о клиенте" %}</label></h2>
+    <small>{% translate "Только для сотрудников. Появятся при следующем обращении клиента." %}</small>
+    <form method="post" action="#customer-notes" class="note-entry">
+      {% csrf_token %}
+      <input type="hidden" name="task_action" value="note">
+      <div>{{ note_form.text }}{{ note_form.text.errors }}</div>
+      <button type="submit">{% translate "Сохранить заметку" %}</button>
+    </form>
+    {% for note in order_notes %}{% include "bookings/note.html" %}{% endfor %}
+  </section>
+  {% endif %}
   {% include "bookings/tasks.html" %}
 
   {% if booking.status == 'UPDATE_PENDING' and booking.supplier_booking_number %}

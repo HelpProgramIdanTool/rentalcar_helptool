@@ -1,0 +1,8 @@
+<div id="note-{{ note.pk }}" style="border-top:1px solid #b8d7cf;margin-top:.65rem;padding-top:.65rem;overflow-wrap:anywhere">
+  <strong><bdi>{{ note.supplier_name }}</bdi></strong>
+  · <a style="color:inherit" href="{% url 'quotes:booking_detail' note.booking_id %}#note-{{ note.pk }}">{{ note.booking.booking_number }}</a>
+  {% if note.reservation %} · № <bdi>{{ note.reservation }}</bdi>{% endif %}
+  {% if note.vehicle %} · <bdi>{{ note.vehicle }}</bdi>{% endif %}
+  · {{ note.created_at|date:"d.m.Y" }}
+  <div dir="auto" style="text-align:start;margin-top:.3rem">{{ note.text|linebreaksbr }}</div>
+</div>

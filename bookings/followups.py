@@ -9,8 +9,15 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
 from .attention import visible_bookings
-from .models import BookingHistoryEvent, BookingTask, BookingTaskFile
+from .models import BookingHistoryEvent, BookingNote, BookingTask, BookingTaskFile
 from .workspace import PrivateDocumentField
+
+
+class NoteForm(forms.ModelForm):
+    class Meta:
+        model = BookingNote
+        fields = ['text']
+        widgets = {'text': forms.Textarea(attrs={'rows': 2, 'dir': 'auto'})}
 
 
 class TaskForm(forms.ModelForm):
@@ -35,6 +42,16 @@ def task_panel(request, booking):
         if action:
             raise Http404
         return {}
+    note_form = NoteForm(request.POST if action == 'note' else None, prefix='note')
+    if action == 'note':
+        if note_form.is_valid():
+            BookingNote.objects.create(
+                booking=booking, text=note_form.cleaned_data['text'], created_by=request.user,
+                supplier_name=booking.supplier.supplier_name, reservation=booking.supplier_booking_number,
+                vehicle=booking.vehicle_group.supplier_display_name if booking.vehicle_group else '',
+            )
+            return redirect(reverse('quotes:booking_detail', args=[booking.pk]) + '#customer-notes')
+        action = None
     today = timezone.localdate()
     tasks = list(booking.followups.select_related('created_by', 'resolved_by').prefetch_related('attachments'))
     target = None
@@ -81,7 +98,8 @@ def task_panel(request, booking):
             booking.log_history(BookingHistoryEvent.EventType.NOTE, 'Booking follow-up ' + action,
                 changes={'task_id': task.pk, 'operator_user_id': request.user.pk})
             return redirect(reverse('quotes:booking_detail', args=[booking.pk]) + '#followups')
-    return {'new_task': create, 'today': today, 'pending_tasks': [t for t in tasks if not t.resolved_at],
+    return {'note_form': note_form, 'order_notes': booking.customer_notes.all(),
+            'new_task': create, 'today': today, 'pending_tasks': [t for t in tasks if not t.resolved_at],
             'finished_tasks': [t for t in tasks if t.resolved_at]}
 
 

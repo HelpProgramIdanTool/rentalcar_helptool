@@ -463,6 +463,9 @@ msgstr "Notatka"
 msgid "Заметка клиента"
 msgstr "Notatka klienta"
 
+msgid "Заметки о клиенте"
+msgstr "Notatki o kliencie"
+
 msgid "Заполните возраст и стаж только у отмеченных молодых или новых водителей."
 msgstr "Podaj wiek i staż tylko zaznaczonych młodych lub nowych kierowców."
 
@@ -1366,6 +1369,9 @@ msgstr "Zapisz"
 msgid "Сохранить ваучер"
 msgstr "Zapisz voucher"
 
+msgid "Сохранить заметку"
+msgstr "Zapisz notatkę"
+
 msgid "Сохранить номер и статус"
 msgstr "Zapisz numer i status"
 
@@ -1497,6 +1503,9 @@ msgstr "Typ lub numer fotelika"
 
 msgid "Только автомат"
 msgstr "Tylko automatyczna"
+
+msgid "Только для сотрудников. Появятся при следующем обращении клиента."
+msgstr "Tylko dla pracowników. Notatki pojawią się przy kolejnym zapytaniu klienta."
 
 msgid "Только для этого заказа"
 msgstr "Tylko dla tej rezerwacji"

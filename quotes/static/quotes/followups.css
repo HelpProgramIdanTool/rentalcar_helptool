@@ -23,6 +23,10 @@
 .followups button { cursor:pointer; border:0; background:#1b53b6; color:white; font-weight:600; min-height:44px; }
 .followups button.task-secondary { color:#154fa8; background:#edf3fa; }
 .followups .errorlist { color:#9c1b15; margin:.25rem 0; }
+.followups .note-entry { display:flex; flex-wrap:wrap; align-items:center; gap:.75rem; margin-top:.5rem; }
+.note-entry div { flex:1 1 19rem; min-width:0; }
+.followups .note-entry textarea { resize:vertical; margin:0; }
+.followups .note-entry button { background:#126451; }
 @media (max-width:760px) {
   .followups .task-fields { grid-template-columns:minmax(0,1fr); padding:.6rem; }
   .followups .task-row { grid-template-columns:minmax(0,1fr); }

@@ -1,5 +1,5 @@
 {% load i18n %}
-{% if customer_flags %}
+{% if customer_flags.no_shows or customer_flags.tasks %}
 <aside dir="ltr" class="client-flags" style="text-align:left;margin:12px 0;padding:12px 16px;overflow-wrap:anywhere;border-radius:10px;{% if customer_flags.no_shows %}background:#fff0ee;border:2px solid #b42318;color:#8a1c13{% else %}background:#fff8e9;border:1px solid #e6bf75;color:#603a09{% endif %}">
   {% if customer_flags.no_shows %}
   <div role="alert"><strong>NO SHOW · {% translate "Неявка в истории заказов" %}</strong>
@@ -16,5 +16,12 @@
     </div>
     {% endfor %}
   {% endif %}
+</aside>
+{% endif %}
+{% if customer_flags.notes %}
+<aside style="margin:12px 0;padding:14px 16px;border-radius:10px;background:#edf8f5;border:1px solid #b8d7cf;border-left:4px solid #167461;color:#144d43">
+  <strong>{% translate "Заметки о клиенте" %}</strong>
+  {% if customer_flags.possible %}<div>{% translate "Есть совпадение контактов с другой карточкой. Проверьте, тот ли это клиент." %}</div>{% endif %}
+  {% for note in customer_flags.notes %}{% include "bookings/note.html" %}{% endfor %}
 </aside>
 {% endif %}

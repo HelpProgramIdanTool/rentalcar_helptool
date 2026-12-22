@@ -1067,6 +1067,20 @@ class BookingVoucher(models.Model):
         ordering = ["-received_at", "-id"]
 
 
+class BookingNote(models.Model):
+    """Private customer feedback. Keep the original rental details even after an amendment."""
+    booking = models.ForeignKey(Booking, on_delete=models.CASCADE, related_name='customer_notes')
+    text = models.CharField(max_length=500)
+    supplier_name = models.TextField()
+    reservation = models.CharField(max_length=100, blank=True)
+    vehicle = models.TextField(blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-pk']
+
+
 class BookingTask(models.Model):
     class Kind(models.TextChoices):
         EXPENSE = 'EXPENSE', 'Возмещение расходов'

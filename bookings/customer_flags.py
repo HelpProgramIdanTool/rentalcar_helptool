@@ -1,7 +1,7 @@
 """Private context for the operator. Matching a contact never merges customer records."""
 from django.db.models import Exists, OuterRef, Q
 from .attention import visible_bookings
-from .models import Booking, BookingTask
+from .models import Booking, BookingNote, BookingTask
 
 
 def phone_key(value):
@@ -47,6 +47,7 @@ def customer_flags(user, customer=None, *, email='', phones=(), exclude=None):
         return {}
     relevant = visible_bookings(user).exclude(pk=exclude).filter(
         Q(status=Booking.Status.NO_SHOW) | Exists(BookingTask.objects.filter(booking_id=OuterRef('pk')))
+        | Exists(BookingNote.objects.filter(booking_id=OuterRef('pk')))
     ).values('pk', 'booking_number', 'customer_id', 'status', 'customer_email_snapshot', 'customer__email',
              *[f'customer_phone_{i}_snapshot' for i in range(1, 4)], *[f'customer__phone_{i}' for i in range(1, 4)])
     no_shows, possible, ids = [], False, []
@@ -63,4 +64,6 @@ def customer_flags(user, customer=None, *, email='', phones=(), exclude=None):
     if not ids:
         return {}
     tasks = BookingTask.objects.filter(booking_id__in=ids).select_related('booking').order_by('-created_at')
-    return {'no_shows': no_shows, 'possible': possible, 'tasks': list(tasks)}
+    notes = BookingNote.objects.filter(booking_id__in=ids).select_related('booking').only(
+        'text', 'supplier_name', 'reservation', 'vehicle', 'created_at', 'booking__booking_number')
+    return {'no_shows': no_shows, 'possible': possible, 'tasks': list(tasks), 'notes': list(notes)}

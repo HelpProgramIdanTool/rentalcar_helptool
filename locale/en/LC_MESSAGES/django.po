@@ -463,6 +463,9 @@ msgstr "Note"
 msgid "Заметка клиента"
 msgstr "Customer note"
 
+msgid "Заметки о клиенте"
+msgstr "Customer notes"
+
 msgid "Заполните возраст и стаж только у отмеченных молодых или новых водителей."
 msgstr "Enter age and licence experience only for the marked young or new drivers."
 
@@ -1366,6 +1369,9 @@ msgstr "Save"
 msgid "Сохранить ваучер"
 msgstr "Save voucher"
 
+msgid "Сохранить заметку"
+msgstr "Save note"
+
 msgid "Сохранить номер и статус"
 msgstr "Save number and status"
 
@@ -1497,6 +1503,9 @@ msgstr "Seat type or number"
 
 msgid "Только автомат"
 msgstr "Automatic only"
+
+msgid "Только для сотрудников. Появятся при следующем обращении клиента."
+msgstr "Staff only. Notes will appear on the customer's next inquiry."
 
 msgid "Только для этого заказа"
 msgstr "For this reservation only"
