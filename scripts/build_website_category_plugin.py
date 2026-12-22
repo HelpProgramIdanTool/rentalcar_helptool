@@ -68,6 +68,8 @@ def build(output_directory):
     cars.mkdir(exist_ok=True)
     fleet = image_from_catalogue('rental-fleet.jpg')
     images = {code: tile(fleet, index, 4, 4) for code, index in FLEET.items()}
+    for code, model in {'large-suv': 'kodiaq', 'seven-seat-suv': 'peugeot5008', 'executive-saloon': 'superb'}.items():
+        images[code] = Image.open(ROOT / 'quotes/static/quotes' / f'rental-{model}.webp').convert('RGB')
     images['nine-seat-minibus'] = image_from_catalogue('rental-minibus.webp')
     special_fleet = image_from_catalogue('rental-fleet-special.jpg')
     images['small-suv'] = tile(special_fleet, 3, 3, 2)

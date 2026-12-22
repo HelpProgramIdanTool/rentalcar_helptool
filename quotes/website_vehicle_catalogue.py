@@ -35,14 +35,16 @@ FLEET_PHOTOS = (
     ('q7', 'Audi Q7'),
 )
 PHOTO_NAMES = dict(FLEET_PHOTOS)
+PHOTO_NAMES.update({'superb': 'Škoda Superb', 'peugeot5008': 'Peugeot 5008'})
+CATEGORY_PORTRAITS = {'large-suv': 'kodiaq', 'seven-seat-suv': 'peugeot5008', 'executive-saloon': 'superb'}
 CATEGORY_EXAMPLES = {
     'small-car': 'yaris', 'family-car': 'corolla',
     'family-estate': 'octavia-estate', 'large-estate': 'superb-estate',
-    'executive-saloon': 'camry', 'premium-saloon': 'a6',
-    'small-suv': 'juke', 'midsize-suv': 'qashqai', 'large-suv': 'kodiaq',
+    **CATEGORY_PORTRAITS, 'premium-saloon': 'a6',
+    'small-suv': 'juke', 'midsize-suv': 'qashqai',
     'premium-suv': 'xc60', 'premium-small-suv': 'xc40',
     'premium-midsize-suv': 'xc60', 'premium-large-suv': 'q7',
-    'seven-seat-minivan': 'caddy', 'seven-seat-suv': 'xtrail',
+    'seven-seat-minivan': 'caddy',
     'nine-seat-minibus': 'proace', 'special-vehicles': 'proace-city',
     'special-pickup': 'd-max', 'special-m-passenger': 'proace-city',
     'special-m-cargo': 'proace-city-van', 'special-n-cargo': 'transit',
@@ -166,7 +168,7 @@ def catalogue(hebrew, wording):
         if not row.photo:
             row.photo = category_example(row.web_kind, named=False)
     for card in [*regular.values(), *hybrids.values(), *special.values()]:
-        if not card.get('photo'):
+        if card['code'] in CATEGORY_PORTRAITS or not card.get('photo'):
             card['photo'] = category_example(card['code'], named=True)
         card['examples'] = card_model_examples(card.get('supplier_models', {}),
             wording['category_examples'].get(card['code'], []))

@@ -147,7 +147,7 @@ class WebsiteQuotePilotTests(TestCase):
         self.assertContains(response, '<html lang="he" dir="rtl">')
         self.assertContains(response, 'TEST רכב בינוני')
         self.assertContains(response, 'value="19-04-2027"')
-        for photo in ('yaris', 'corolla', 'octavia-estate', 'qashqai', 'xc40', 'xc60', 'q7', 'lexus-nx', 'proace', 'd-max', 'transit'):
+        for photo in ('kodiaq', 'peugeot5008', 'superb', 'yaris', 'corolla', 'octavia-estate', 'qashqai', 'xc40', 'xc60', 'q7', 'lexus-nx', 'proace', 'd-max', 'transit'):
             self.assertContains(response, f'fleet-{photo}')
         self.assertContains(response, 'תמונה להמחשה')
         self.assertContains(response, 'בלי תוספות נסתרות')

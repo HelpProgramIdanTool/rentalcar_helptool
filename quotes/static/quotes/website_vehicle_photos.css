@@ -38,6 +38,15 @@
 }
 .fleet-xc40, .fleet-q7 { background-image: url('rental-premium-suvs.webp'); background-size: 200% 100%; }
 .fleet-q7 { --tile-x: 100%; }
+.fleet-kodiaq, .fleet-peugeot5008, .fleet-superb {
+  inset: 0;
+  block-size: 100%;
+  transform: none;
+  background: center / contain no-repeat;
+}
+.fleet-kodiaq { background-image: url('rental-kodiaq.webp'); }
+.fleet-peugeot5008 { background-image: url('rental-peugeot5008.webp'); }
+.fleet-superb { background-image: url('rental-superb.webp'); }
 .website-offer-image {
   max-inline-size: 22rem;
   padding: .65rem;
