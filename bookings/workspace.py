@@ -21,6 +21,7 @@ from employees.models import Employee
 from config.email_addresses import parse_email_addresses
 from .models import Booking, BookingAmendment, BookingHistoryEvent, BookingVoucher, SupplierEmailDelivery
 from .message_content import booking_price_error
+from .mail_status import mail_panel
 from .supplier_format import render_supplier_booking, new_booking_html, has_new_booking_format, supplier_extra_name
 from .vehicle_history import booking_vehicle_label
 
@@ -320,6 +321,7 @@ def booking_detail(request, pk):
     vehicle_name, vehicle_code = booking_vehicle_label(booking)
     deposit_amount = booking.source_quote_snapshot.get("deposit")
     return render(request, "bookings/detail.html", {
+        "mail_panel": mail_panel(request.user, booking),
         **panel,
         "customer_flags": customer_flags(request.user, booking.customer, exclude=booking.pk),
         "change_count": booking.amendments.filter(BOOKING_CHANGE).count(),
@@ -515,6 +517,7 @@ def supplier_message(request, pk):
             created_by=Employee.objects.filter(login_user=request.user).first())
         return redirect(reverse("quotes:supplier_message", args=[booking.pk]) + ("?change=1" if change_mode else ""))
     return render(request, "bookings/supplier_message.html", {
+        "mail_panel": mail_panel(request.user, booking),
         "booking": booking, "active_menu": "orders",
         "form": form,
         "recipient": form["recipient"].value(), "subject": form["subject"].value(), "body": form["body"].value(),

@@ -131,6 +131,8 @@ class BookingFromOfferForm(FirstInquiryForm):
                 groups = VehicleGroup.objects.filter(Q(pk__in=groups.values("pk")) | Q(pk=selected_group)).distinct()
         self.fields.pop("vehicle_classes")
         self.fields.pop("suppliers")
+        # A booking selects a specific supplier group, not a quote search filter.
+        self.fields.pop("transmission_filter")
         self.fields["vehicle_group"] = forms.ModelChoiceField(
             label=_("Автомобиль и фирма"), queryset=groups,
         )

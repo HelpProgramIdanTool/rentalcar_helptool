@@ -382,6 +382,36 @@ class BookingWorkspaceTests(TestCase):
         return url, {"recipient": "supplier@example.com", "subject": "Test reservation", "body": "Exact test message",
                      "action": "send", "send_token": response.context["send_token"]}
 
+    def test_failed_notice_and_explicit_customer_only_retry(self):
+        from unittest.mock import patch
+        url, data = self.send_data()
+        with patch("bookings.customer_submission_email.submission_email", side_effect=OSError()), self.captureOnCommitCallbacks(execute=True):
+            self.client.post(url, data)
+        event = self.booking.history_events.get(description='Customer booking receipt delivery not confirmed')
+        retry = reverse('quotes:retry_receipt', args=[self.booking.pk, event.pk])
+        self.assertEqual(self.client.post(retry).status_code, 403)
+        self.user.is_staff = True
+        self.user.save()
+        for page in [self.url, url]:
+            response = self.client.get(page)
+            self.assertContains(response, 'Отправка не подтверждена')
+            self.assertContains(response, retry)
+        self.assertEqual(self.client.get(retry).status_code, 405)
+        self.client.post(retry)
+        self.client.post(retry)
+        self.assertEqual([m.to for m in mail.outbox], [['supplier@example.com'], ['test@example.com']])
+        response = self.client.get(self.url)
+        self.assertNotContains(response, retry)
+        self.assertContains(response, '<time>', count=2)
+        self.assertEqual(response.context['mail_panel']['event'].description, 'Customer booking receipt sent')
+
+    def test_missing_notice_flag_only_after_transmission(self):
+        self.assertNotContains(self.client.get(self.url), 'Проверьте почту.')
+        url, data = self.send_data()
+        self.client.post(url, data)
+        self.assertContains(self.client.get(self.url), 'Проверьте почту.')
+        self.assertEqual(len(mail.outbox), 1)
+
     def test_recording_manual_supplier_transmission_sends_only_customer_receipt(self):
         url, data = self.send_data()
         with self.captureOnCommitCallbacks(execute=True):
@@ -389,6 +419,7 @@ class BookingWorkspaceTests(TestCase):
             self.assertEqual(len(mail.outbox), 0)
         self.assertEqual([message.to for message in mail.outbox], [['test@example.com']])
         self.assertEqual(self.booking.supplier_deliveries.get().status, 'MANUAL')
+        self.assertContains(self.client.get(self.url), 'Отмечено вручную')
         self.booking.refresh_from_db()
         self.assertEqual(self.booking.submission_email_status, Booking.SubmissionEmailStatus.SENT)
 

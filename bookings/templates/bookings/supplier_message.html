@@ -5,6 +5,7 @@
 <a href="{% url 'quotes:booking_detail' booking.pk %}">← {{ booking.booking_number }}</a>
 <h1>{% if change_mode %}{% translate "Изменение заказа" %}{% else %}{% translate "Письмо поставщику" %}{% endif %} — {{ booking.supplier }}</h1>
 {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+{% include 'bookings/mail_status.html' %}
 {% if format_error %}<p class="errorlist" role="alert">{{ format_error }}</p>{% endif %}
 <p>Проверьте данные и заполните пометки в квадратных скобках. Редактирование письма не меняет расчёт заказа. Сохраните черновик, чтобы вернуться к нему позже.</p>
 {% if draft_saved %}<p>Открыт сохранённый черновик. Если условия заказа изменились, проверьте текст письма.</p>{% endif %}

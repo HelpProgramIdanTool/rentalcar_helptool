@@ -47,6 +47,8 @@
       </div>
     </dl>
 
+    {% include 'bookings/mail_status.html' %}
+
     <nav class="booking-actions" aria-label="{% translate 'Действия с заказом' %}">
       {% if booking.status == 'CONFIRMED' and booking.supplier_booking_number %}
       <a class="booking-button booking-button-primary" href="{% url 'quotes:booking_amendment_estimate' booking.pk %}">{% translate "Сколько стоит изменить?" %}</a>

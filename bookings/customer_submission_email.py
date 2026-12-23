@@ -85,7 +85,7 @@ def submission_email(booking, copy, recipient, *, reply_to='', payment_on_pickup
     return message
 
 
-def send_submission_receipt(booking, delivery, cfg):
+def send_submission_receipt(booking, delivery, cfg, *, retry_event=None):
     """Send once after a new supplier transmission has been recorded."""
     if (delivery.status not in ('SENT', 'MANUAL') or delivery.booking_id != booking.pk
             or not cfg or not cfg.submission_email_copy
@@ -99,9 +99,15 @@ def send_submission_receipt(booking, delivery, cfg):
         return
     order = Booking.all_objects.filter(pk=booking.pk)
     state = Booking.SubmissionEmailStatus
-    if not order.filter(submission_email_status='', status=Booking.Status.WAITING_CONFIRMATION,
-                        is_archived=False).update(submission_email_status=state.SENDING):
-        return
+    expected = state.FAILED if retry_event else ''
+    from django.db import transaction
+    with transaction.atomic():
+        if not order.select_for_update().filter(submission_email_status=expected,
+                status=Booking.Status.WAITING_CONFIRMATION, is_archived=False).exists():
+            return
+        if retry_event and receipt_event(booking, state.FAILED) != retry_event:
+            return
+        order.update(submission_email_status=state.SENDING)
 
     recipient = booking.customer_email_snapshot.strip()
     try:
@@ -118,5 +124,15 @@ def send_submission_receipt(booking, delivery, cfg):
     else:
         status = state.SENT
         description = 'Customer booking receipt sent'
-    order.update(submission_email_status=status)
-    booking.log_history(BookingHistoryEvent.EventType.NOTE, description, changes={'delivery_id': delivery.pk})
+    with transaction.atomic():
+        order.update(submission_email_status=status)
+        booking.log_history(BookingHistoryEvent.EventType.NOTE, description, changes={'delivery_id': delivery.pk})
+    return status
+
+
+def receipt_event(booking, status):
+    description = {'SENT': 'Customer booking receipt sent',
+                   'FAILED': 'Customer booking receipt delivery not confirmed'}.get(status)
+    if description:
+        return booking.history_events.filter(event_type=BookingHistoryEvent.EventType.NOTE,
+                                             description=description).first()

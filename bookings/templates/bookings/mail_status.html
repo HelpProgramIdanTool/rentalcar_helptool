@@ -1,0 +1,45 @@
+{% load i18n %}
+{% with d=mail_panel.latest status=booking.submission_email_status %}
+<style>
+.mail-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:.65rem;margin:1rem 0}
+.mail-pair>div{border:1px solid #d5dfec;background:#f6f8fc;color:#40546c;border-radius:12px;padding:.8rem 1rem;overflow-wrap:anywhere;font-size:.96rem;line-height:1.55}
+.mail-pair .sent{background:#edf9f4;color:#125541;border-color:#acdccc}
+.mail-pair .problem{background:#fff1ef;color:#90231a;border-color:#eaa69d}
+.mail-pair .pending{background:#fff8e6;color:#784400;border-color:#efd18c}
+.mail-pair strong{display:block;font-size:1.04rem}
+.mail-pair time{display:inline-block;font-variant-numeric:tabular-nums}
+.mail-pair summary{cursor:pointer;text-decoration:underline;font-weight:bold}
+.mail-pair button{padding:.65rem 1rem;background:#93281f;color:white;border:0;border-radius:8px;cursor:pointer;font:inherit}
+</style>
+<section class="mail-pair" aria-label="{% translate 'Статус писем' %}">
+<div {% if d.status == 'SENT' or d.status == 'MANUAL' %}class="sent"{% elif d.status == 'FAILED' %}class="problem" role="alert"{% elif d.status == 'SENDING' %}class="pending"{% endif %}>
+<strong>{% translate "Последнее письмо поставщику" %}</strong>
+{% if d.status == 'SENT' %}✓ {% translate "Отправлено" %}
+{% elif d.status == 'MANUAL' %}✓ {% translate "Отмечено вручную" %}
+{% elif d.status == 'FAILED' %}⚠ {% translate "Отправка не подтверждена" %}
+{% elif d.status == 'SENDING' %}{% translate "Ожидаем ответ почтового сервера" %}
+{% else %}{% translate "Нет записи об отправке" %}{% endif %}
+{% if d.sent_at %} · <time>{{ d.sent_at|date:"d.m.Y H:i" }}</time>{% elif d.created_at %} · {% translate "Попытка" %} <time>{{ d.created_at|date:"d.m.Y H:i" }}</time>{% endif %}
+</div>
+<div {% if status == 'SENT' %}class="sent"{% elif status == 'FAILED' or mail_panel.missing %}class="problem" role="alert"{% elif status == 'SENDING' %}class="pending"{% endif %}>
+<strong>{% translate "Клиенту о передаче заказа" %}</strong>
+{% if status == 'SENT' %}✓ {% translate "Отправлено" %}
+{% elif status == 'FAILED' %}⚠ {% translate "Отправка не подтверждена" %}
+{% elif status == 'SENDING' %}{% translate "Ожидаем ответ почтового сервера" %}
+{% elif mail_panel.missing %}⚠ {% translate "Нет записи об отправке клиенту. Проверьте почту." %}
+{% elif booking.status == 'DRAFT' %}{% translate "Ещё не отправлено" %}
+{% else %}{% translate "Нет записи об отправке" %}{% endif %}
+{% if mail_panel.event %} · <time>{{ mail_panel.event.created_at|date:"d.m.Y H:i" }}</time>{% endif %}
+{% if status == 'FAILED' %}
+<br>{% translate "Проверьте адрес и папку «Отправленные» перед повторной отправкой." %}
+{% if mail_panel.retry %}
+<details><summary>{% translate "Повторить отправку клиенту" %}</summary>
+<form method="post" action="{% url 'quotes:retry_receipt' booking.pk mail_panel.event.pk %}">{% csrf_token %}
+<p><bdi>{{ booking.customer_email_snapshot }}</bdi></p>
+<button type="submit">{% translate "Отправить только клиенту" %}</button>
+</form></details>
+{% endif %}
+{% endif %}
+</div>
+</section>
+{% endwith %}
