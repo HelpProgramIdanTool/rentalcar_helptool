@@ -43,9 +43,9 @@ from .website_vehicle_catalogue import PREMIUM_SUV_SIZES, catalogue
 
 EXAMPLE = {
     'pickup_city': 'Kraków', 'pickup_service': 'AIRPORT',
-    'pickup_date': '19-04-2027', 'pickup_time': '08:00',
+    'pickup_date': '19.04.2027', 'pickup_time': '08:00',
     'return_city': 'Kraków', 'return_service': 'AIRPORT',
-    'return_date': '28-04-2027', 'return_time': '19:00',
+    'return_date': '28.04.2027', 'return_time': '19:00',
     'passengers': 3, 'driver_count': 1, 'driver_profile': 'standard',
     'transmission': 'AUTOMATIC', 'cross_border_requested': True,
     'categories': ['midsize-suv'],
@@ -89,7 +89,9 @@ class WebsiteQuotePilotForm(forms.Form):
             for name in ('pickup_date', 'return_date'):
                 value = data.get(name, '')
                 if isinstance(value, str) and len(value) == 10 and value[4] == '-' and value[7] == '-':
-                    data[name] = '-'.join(reversed(value.split('-')))
+                    data[name] = '.'.join(reversed(value.split('-')))
+                elif isinstance(value, str) and len(value) == 10 and value[2] == value[5] == '-':
+                    data[name] = value.replace('-', '.')
             selected = data.getlist('categories') if hasattr(data, 'getlist') else data.get('categories', [])
             if 'premium-suv' in selected:
                 updated = [code for code in selected if code != 'premium-suv'] + list(PREMIUM_SUV_SIZES)
@@ -117,9 +119,9 @@ class WebsiteQuotePilotForm(forms.Form):
             self.fields[f'{side}_city'] = forms.ChoiceField(choices=cities)
             self.fields[f'{side}_service'] = forms.ChoiceField(choices=services)
             self.fields[f'{side}_date'] = forms.DateField(
-                input_formats=['%d-%m-%Y'],
-                widget=forms.DateInput(format='%d-%m-%Y', attrs={
-                    'dir': 'ltr', 'placeholder': 'DD-MM-YYYY', 'autocomplete': 'off', 'data-rental-date': side,
+                input_formats=['%d.%m.%Y', '%d-%m-%Y'],
+                widget=forms.DateInput(format='%d.%m.%Y', attrs={
+                    'dir': 'ltr', 'placeholder': 'DD.MM.YYYY', 'autocomplete': 'off', 'data-rental-date': side,
                 }),
             )
             self.fields[f'{side}_time'] = forms.TypedChoiceField(
@@ -217,7 +219,7 @@ class WebsiteQuotePilotForm(forms.Form):
         for side in ('pickup', 'return'):
             fields[f'{side}_city'] = data[f'{side}_city']
             fields[f'{side}_service'] = data[f'{side}_service']
-            fields[f'{side}_date'] = data[f'{side}_date'].strftime('%d-%m-%Y')
+            fields[f'{side}_date'] = data[f'{side}_date'].strftime('%d.%m.%Y')
             fields[f'{side}_time'] = data[f'{side}_time'].strftime('%H:%M')
         if data['child_seat_quantity']:
             fields['extra_choices'].append('CHILD_SEAT')
@@ -458,7 +460,7 @@ def website_quote_pilot(request):
     special_mailto = ''
     if owner_email and manual_selected:
         data = form.cleaned_data
-        route = [f'{english_city_name(data[f"{side}_city"])} · {data[f"{side}_date"]:%d-%m-%Y} {data[f"{side}_time"]:%H:%M}'
+        route = [f'{english_city_name(data[f"{side}_city"])} · {data[f"{side}_date"]:%d.%m.%Y} {data[f"{side}_time"]:%H:%M}'
                  for side in ('pickup', 'return')]
         labels = [card['label'] for card in special if card['code'] in selected_codes and card.get('request_only')]
         special_mailto = 'mailto:' + owner_email + '?' + urlencode({

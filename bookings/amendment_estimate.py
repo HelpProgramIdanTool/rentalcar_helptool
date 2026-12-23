@@ -3,6 +3,7 @@ from datetime import datetime
 from string import Template
 
 from django import forms
+from quotes.date_widgets import DottedDateInput
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.shortcuts import get_object_or_404, render
@@ -31,11 +32,11 @@ LANGUAGE_CODES = {'Hebrew': 'he', 'English': 'en', 'Russian': 'ru', 'Polish': 'p
 class AmendmentEstimateForm(forms.Form):
     vehicle_group = forms.ModelChoiceField(label=_('Класс автомобиля'), queryset=VehicleGroup.objects.none())
     pickup_date = forms.DateField(label=_('Дата получения'), input_formats=['%Y-%m-%d'],
-        widget=forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date'}))
+        widget=DottedDateInput())
     pickup_time = forms.TimeField(label=_('Время получения'),
         widget=forms.TimeInput(format='%H:%M', attrs={'type': 'time'}))
     return_date = forms.DateField(label=_('Дата возврата'), input_formats=['%Y-%m-%d'],
-        widget=forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date'}))
+        widget=DottedDateInput())
     return_time = forms.TimeField(label=_('Время возврата'),
         widget=forms.TimeInput(format='%H:%M', attrs={'type': 'time'}))
     preferred_language = forms.ChoiceField(label=_('Язык ответа клиенту'),

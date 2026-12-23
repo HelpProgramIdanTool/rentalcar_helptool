@@ -1,5 +1,6 @@
 """Private operator follow-up, independent of supplier mail, settlement and vouchers."""
 from django import forms
+from quotes.date_widgets import DottedDateInput
 from django.contrib.auth.decorators import login_required
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect
@@ -30,7 +31,7 @@ class TaskForm(forms.ModelForm):
         fields = ['kind', 'description', 'due']
         labels = {'description': 'Что нужно сделать', 'due': 'Напомнить'}
         widgets = {
-            'due': forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date'}),
+            'due': DottedDateInput(),
             'description': forms.Textarea(attrs={'rows': 2, 'dir': 'auto'}),
         }
 

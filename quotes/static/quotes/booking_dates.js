@@ -9,7 +9,7 @@
 
   function isoDate(value) {
     const text = value.trim();
-    const parts = /^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(text);
+    const parts = /^(\d{1,2})[.-](\d{1,2})[.-](\d{4})$/.exec(text);
     if (parts) {
       const [, day, month, year] = parts;
       return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
@@ -33,7 +33,7 @@
         syncCalendars();
         return;
       }
-      field.value = calendar.value.split('-').reverse().join('-');
+      field.value = calendar.value.split('-').reverse().join('.');
       field.dispatchEvent(new Event('input', {bubbles: true}));
       field.dispatchEvent(new Event('change', {bubbles: true}));
     });

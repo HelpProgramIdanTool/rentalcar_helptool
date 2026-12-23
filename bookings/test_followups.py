@@ -17,6 +17,22 @@ from .customer_flags import phone_key
 from .models import Booking, BookingAmendment, BookingTask, BookingTaskFile
 
 
+class ReminderDateTests(SimpleTestCase):
+    def test_reminder_uses_day_first_even_in_english(self):
+        from datetime import date
+        from django.utils.translation import override
+        from .followups import TaskForm
+
+        with override('en'):
+            for value in ('2026-12-27', '27.12.2026', '27-12-2026'):
+                form = TaskForm({'task-due': value}, prefix='task')
+                self.assertIn('value="27.12.2026"', str(form['due']))
+                self.assertIn('data-dotted-date', str(form['due']))
+                form.is_valid()
+                self.assertEqual(form.cleaned_data['due'], date(2026, 12, 27))
+            self.assertIn('due', TaskForm({'due': '31.02.2026'}).errors)
+
+
 class PhoneKeyTests(SimpleTestCase):
     def test_mobile_formats_and_short_numbers(self):
         for number in ['050-123-4567', '972 50 1234567+', '00972-50-1234567']:

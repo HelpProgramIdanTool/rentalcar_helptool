@@ -1,4 +1,5 @@
 from django import forms
+from quotes.date_widgets import DottedDateInput
 import re
 from .models import Reconciliation
 
@@ -44,7 +45,7 @@ class PaymentForm(forms.ModelForm):
     class Meta:
         model = Reconciliation
         fields = ['payment_confirmed_by_owner','invoice_number','invoice_date','invoice_amount','received','received_date','employee_paid','employee_paid_date']
-        widgets = {key: forms.DateInput(attrs={'type':'date'}) for key in ('invoice_date','received_date','employee_paid_date')}
+        widgets = {key: DottedDateInput() for key in ('invoice_date','received_date','employee_paid_date')}
 
 
 class CalculationForm(forms.ModelForm):

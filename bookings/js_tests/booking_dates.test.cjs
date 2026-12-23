@@ -39,22 +39,22 @@ function calendars(pickup, returned) {
 }
 
 test('a saved pickup sets the return minimum while keeping a valid return', () => {
-  const {returnCalendar, returnDate} = calendars('31-12-2026', '02-01-2027');
+  const {returnCalendar, returnDate} = calendars('31.12.2026', '02.01.2027');
   assert.equal(returnCalendar.min, '2026-12-31');
   assert.equal(returnCalendar.value, '2027-01-02');
   returnCalendar.change('2026-12-30');
-  assert.equal(returnDate.value, '02-01-2027');
+  assert.equal(returnDate.value, '02.01.2027');
   assert.equal(returnCalendar.value, '2027-01-02');
 });
 
 test('a later pickup clears the earlier return and lets the operator choose the same day', () => {
-  const {pickupCalendar, pickupDate, returnCalendar, returnDate} = calendars('30-12-2026', '31-12-2026');
+  const {pickupCalendar, pickupDate, returnCalendar, returnDate} = calendars('30.12.2026', '31.12.2026');
   pickupCalendar.change('2027-01-02');
-  assert.equal(pickupDate.value, '02-01-2027');
+  assert.equal(pickupDate.value, '02.01.2027');
   assert.equal(returnCalendar.min, '2027-01-02');
   assert.equal(returnDate.value, '');
   returnCalendar.change('2027-01-02');
-  assert.equal(returnDate.value, '02-01-2027');
+  assert.equal(returnDate.value, '02.01.2027');
 });
 
 test('typing and pasting a pickup update the minimum, including ISO and single-digit dates', () => {
@@ -63,7 +63,7 @@ test('typing and pasting a pickup update the minimum, including ISO and single-d
   pickupDate.dispatchEvent(new Event('input'));
   assert.equal(returnCalendar.min, '2027-02-03');
   pickupDate.value = '2027-03-31';
-  returnDate.value = '01-04-2027';
+  returnDate.value = '01.04.2027';
   pickupDate.dispatchEvent(new Event('input'));
   assert.equal(returnCalendar.min, '2027-03-31');
   assert.equal(returnCalendar.value, '2027-04-01');

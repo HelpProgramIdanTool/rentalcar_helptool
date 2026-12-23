@@ -94,7 +94,7 @@ def parse_booking_text(raw):
             time = datetime.strptime(time, '%H:%M').strftime('%H:%M')
         except ValueError:
             raise ValueError('Проверьте даты и время в исходном тексте.')
-        data[side+'_date'] = parsed.strftime('%d-%m-%Y')
+        data[side+'_date'] = parsed.strftime('%d.%m.%Y')
         data[side+'_time'] = time
         cities = {
             city.casefold(): city

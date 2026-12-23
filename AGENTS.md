@@ -1,5 +1,8 @@
 # AGENTS.md — how to help on this project
 
+Display dates as DD.MM.YYYY in all user interfaces and messages, regardless of browser language. Keep machine-readable dates in their required formats.
+
+
 This file is for the **AI coding agent** (Codex). Read it before helping.
 
 ## Start here - every new session, and after every pull

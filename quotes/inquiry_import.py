@@ -43,7 +43,7 @@ def parse_free_text_inquiry(raw):
     month_match = re.search(r"(?:נחיתה|איסוף).*?ב\s*(\d{1,2})\s*ל([א-ת]+).*?(\d{1,2}:\d{2})", text, re.S)
     if month_match and month_match.group(2) in HEBREW_MONTHS:
         day, month = int(month_match.group(1)), HEBREW_MONTHS[month_match.group(2)]
-        data["pickup_date"] = date(_future_year(day, month), month, day).strftime("%d-%m-%Y")
+        data["pickup_date"] = date(_future_year(day, month), month, day).strftime("%d.%m.%Y")
         data["pickup_time"] = month_match.group(3)
     numeric_dates = list(re.finditer(r"(?:ב|^)(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?", text))
     if numeric_dates:
@@ -52,7 +52,7 @@ def parse_free_text_inquiry(raw):
         year = int(first.group(3)) if first.group(3) else _future_year(day, month)
         if year < 100:
             year += 2000
-        data["return_date"] = date(year, month, day).strftime("%d-%m-%Y")
+        data["return_date"] = date(year, month, day).strftime("%d.%m.%Y")
 
     airport_words = ("שדה", "שדה התעופה")
     if any(word in text for word in airport_words) and ("לאסוף" in text or "איסוף" in text):
@@ -102,7 +102,7 @@ def _parse_customer_email(text, raw):
                 try:
                     parsed = date(year, int(match.group(2)), int(match.group(1)))
                     dates[side] = parsed
-                    data[f"{side}_date"] = parsed.strftime("%d-%m-%Y")
+                    data[f"{side}_date"] = parsed.strftime("%d.%m.%Y")
                 except ValueError:
                     warnings.append(f"Дата {description} {match.group(0)} не существует. Проверьте её.")
         time_match = re.search(r"(?:בשעה|שעה)\s*(\d{1,2})[.:](\d{2})(?!\d)", segment)
@@ -247,7 +247,7 @@ def _read_route(sections, city_names, data, warnings, *, compact=False):
         parsed_date = ""
         for date_format in ("%Y-%m-%d", "%d/%m/%Y", "%d.%m.%Y", "%d-%m-%Y"):
             try:
-                parsed_date = datetime.strptime(date, date_format).strftime("%d-%m-%Y")
+                parsed_date = datetime.strptime(date, date_format).strftime("%d.%m.%Y")
                 break
             except ValueError:
                 continue

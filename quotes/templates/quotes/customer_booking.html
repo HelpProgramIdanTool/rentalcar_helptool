@@ -44,7 +44,7 @@ input[type=checkbox]{width:24px;height:24px;vertical-align:middle}button,.help{d
 <section class="card"><h2><bdi>{{ option.supplier_name_snapshot }}</bdi> · {% if website %}{{ website.title }}{% else %}{{ option.customer_vehicle_name }}{% endif %}</h2>
 <p>{{ option.vehicle_models_snapshot }}</p>
 {% if website %}
-{% for stop in website.overview.stops %}<p><strong>{{ stop.label }}</strong> · <bdi dir="ltr">{{ stop.city }}</bdi> · {{ stop.service }} · <bdi dir="ltr">{{ stop.datetime|date:'d-m-Y H:i' }}</bdi>{% if forloop.first %} {{ pickup_address_display }}{% else %} {{ return_address_display }}{% endif %}</p>{% endfor %}
+{% for stop in website.overview.stops %}<p><strong>{{ stop.label }}</strong> · <bdi dir="ltr">{{ stop.city }}</bdi> · {{ stop.service }} · <bdi dir="ltr">{{ stop.datetime|date:'d.m.Y H:i' }}</bdi>{% if forloop.first %} {{ pickup_address_display }}{% else %} {{ return_address_display }}{% endif %}</p>{% endfor %}
 <p><strong>{{ website.copy.trip_duration }}</strong> · {{ quote.rental_days }} {% if quote.rental_days == 1 %}{{ website.copy.day_unit }}{% else %}{{ website.copy.days_unit }}{% endif %}</p>
 <details class="website-inclusions">
   <summary>{{ website.copy.included }}</summary>

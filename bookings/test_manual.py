@@ -391,7 +391,7 @@ class ManualBookingTests(TestCase):
         response = self.client.get(self.url)
         self.assertContains(response, 'data-field="invoice_name" hidden')
         self.assertContains(response, 'id="id_wants_invoice"')
-        self.assertContains(response, 'placeholder="ДД-ММ-ГГГГ"')
+        self.assertContains(response, 'placeholder="ДД.ММ.ГГГГ"')
 
     def test_compact_customer_and_location_fields(self):
         response = self.client.get(self.url)

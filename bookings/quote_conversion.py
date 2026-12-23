@@ -137,8 +137,8 @@ class BookingFromOfferForm(FirstInquiryForm):
             label=_("Автомобиль и фирма"), queryset=groups,
         )
         for name in ("pickup_date", "return_date"):
-            self.fields[name].input_formats = ["%Y-%m-%d", "%d-%m-%Y"]
-            self.fields[name].widget = forms.DateInput(format="%d-%m-%Y", attrs={"placeholder": "ДД-ММ-ГГГГ", "autocomplete": "off"})
+            self.fields[name].input_formats = ["%Y-%m-%d", "%d.%m.%Y", "%d-%m-%Y"]
+            self.fields[name].widget = forms.DateInput(format="%d.%m.%Y", attrs={"placeholder": "ДД.ММ.ГГГГ", "autocomplete": "off"})
 
     def clean(self):
         if self.data.get('driver_detail_mode') == 'conditional':

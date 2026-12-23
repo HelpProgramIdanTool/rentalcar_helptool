@@ -131,7 +131,7 @@ class WebsiteQuotePilotTests(TestCase):
             response = self.client.get(f'{self.url}?lang={language}')
             self.assertNotContains(response, 'example=krakow')
             self.assertNotContains(response, response.context['copy']['example'])
-            self.assertNotContains(response, 'value="19-04-2027"')
+            self.assertNotContains(response, 'value="19.04.2027"')
         # Exercise the shared form independently of the current staff-only access gate.
         self.client.force_login(get_user_model().objects.create_user(username='test-customer'))
         with patch('quotes.website_quote_pilot._pilot_only'):
@@ -140,13 +140,13 @@ class WebsiteQuotePilotTests(TestCase):
                 self.assertNotContains(response, 'example=krakow')
                 self.assertNotContains(response, 'class="pilot-label"')
                 self.assertFalse(response.context['example'])
-                self.assertNotContains(response, 'value="19-04-2027"')
+                self.assertNotContains(response, 'value="19.04.2027"')
 
     def test_hebrew_example_uses_catalogue_labels_and_illustrations(self):
         response = self.client.get(f'{self.url}?lang=he&example=krakow')
         self.assertContains(response, '<html lang="he" dir="rtl">')
         self.assertContains(response, 'TEST רכב בינוני')
-        self.assertContains(response, 'value="19-04-2027"')
+        self.assertContains(response, 'value="19.04.2027"')
         for photo in ('kodiaq', 'peugeot5008', 'superb', 'yaris', 'corolla', 'octavia-estate', 'qashqai', 'xc40', 'xc60', 'q7', 'lexus-nx', 'proace', 'd-max', 'transit'):
             self.assertContains(response, f'fleet-{photo}')
         self.assertContains(response, 'תמונה להמחשה')
@@ -173,7 +173,7 @@ class WebsiteQuotePilotTests(TestCase):
                 form = response.context['form']
                 self.assertEqual(dict(form.fields['pickup_city'].choices)['Warszawa'], 'Warsaw')
                 self.assertNotContains(response, 'Варшава')
-                self.assertContains(response, 'placeholder="DD-MM-YYYY"', count=2)
+                self.assertContains(response, 'placeholder="DD.MM.YYYY"', count=2)
                 self.assertEqual(len(form.fields['return_time'].choices), 49)
                 self.assertContains(response, '<option value="23:30">23:30</option>', count=2)
         response = self.client.post(self.url, {**self.data, 'pickup_time': '08:15'})
@@ -430,8 +430,8 @@ class WebsiteQuotePilotTests(TestCase):
                     self.assertIn(f'class="stop-service">{copy["services"][pickup]}</span>', first)
                     expected = copy['return_address_service'] if dropoff == 'ADDRESS' else copy['services'][dropoff]
                     self.assertIn(f'class="stop-service">{expected}</span>', second)
-                    self.assertIn('19-04-2027 08:00', first)
-                    self.assertIn('28-04-2027 19:00', second)
+                    self.assertIn('19.04.2027 08:00', first)
+                    self.assertIn('28.04.2027 19:00', second)
 
     def test_continue_opens_all_booking_details_without_creating_a_request(self):
         self.configure_booking()
@@ -450,12 +450,12 @@ class WebsiteQuotePilotTests(TestCase):
         self.assertNotIn('driver_2_name', response.context['booking_form'].fields)
         self.assertFalse(WebsiteQuoteSubmission.objects.exists())
         response = self.client.post(f'{self.url}?lang=en', {**choose, 'action': 'results'})
-        self.assertContains(response, '19-04-2027 08:00')
+        self.assertContains(response, '19.04.2027 08:00')
         self.assertContains(response, 'Back to trip details and vehicle groups')
         self.assertContains(response, response.context['copy']['offers_next_email'])
         self.assertNotContains(response, 'Price breakdown')
         edited = self.client.post(self.url, {'selection': response.context['selection_token'], 'action': 'edit'})
-        self.assertContains(edited, 'value="19-04-2027"')
+        self.assertContains(edited, 'value="19.04.2027"')
         self.assertIn('midsize-suv', edited.context['form']['categories'].value())
         self.assertEqual((Booking.all_objects.count(), Quote.objects.count()), before)
         self.assertFalse(mail.outbox)

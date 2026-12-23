@@ -16,7 +16,7 @@
         {% for stop in trip_summary.stops %}
         <p class="booking-stop">
           <span><strong>{{ stop.label }}</strong> · <bdi dir="ltr">{{ stop.city }}</bdi> · <span class="stop-service">{{ stop.service }}</span></span>
-          <bdi dir="ltr">{{ stop.datetime|date:"d-m-Y H:i" }}</bdi>
+          <bdi dir="ltr">{{ stop.datetime|date:"d.m.Y H:i" }}</bdi>
         </p>
         {% endfor %}
       </div>

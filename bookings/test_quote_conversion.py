@@ -62,7 +62,7 @@ class QuoteConversionTests(TestCase):
         response = self.client.get(self.url)
         self.assertContains(response, "old@example.com")
         self.assertNotContains(response, 'name="transmission_filter"')
-        self.assertContains(response, 'value="01-10-2026"')
+        self.assertContains(response, 'value="01.10.2026"')
         self.assertContains(response, 'name="driver_1_name"')
         self.assertContains(response, 'name="driver_2_name"')
         self.assertNotContains(response, 'name="driver_2_first_name"')

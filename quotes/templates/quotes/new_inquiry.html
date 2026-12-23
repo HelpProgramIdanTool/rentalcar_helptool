@@ -295,8 +295,8 @@
   function toggleChildSeats(){document.querySelector('#child-seat-count').hidden=!childSeat.checked;document.querySelector('#id_child_seat_quantity').disabled=!childSeat.checked;}
   childSeat.addEventListener('change',toggleChildSeats);
 
-  function displayDate(iso) { const [y,m,d] = iso.split('-'); return `${d}-${m}-${y}`; }
-  function isoDate(display) { const match = /^(\d{2})-(\d{2})-(\d{4})$/.exec(display); return match ? `${match[3]}-${match[2]}-${match[1]}` : ''; }
+  function displayDate(iso) { const [y,m,d] = iso.split('-'); return iso ? [d,m,y].join('.') : ''; }
+  function isoDate(display) { const match = /^(\d{2})[.-](\d{2})[.-](\d{4})$/.exec(display); return match ? `${match[3]}-${match[2]}-${match[1]}` : ''; }
   const pickupText = document.querySelector('#id_pickup_date');
   const returnText = document.querySelector('#id_return_date');
   const pickupCalendar = document.querySelector('#pickup-calendar');

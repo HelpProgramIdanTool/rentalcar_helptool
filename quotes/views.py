@@ -115,8 +115,8 @@ def _quote_form_initial(quote):
         "address": customer.address, "wants_invoice": customer.wants_invoice,
         "invoice_name": customer.invoice_name, "invoice_tax_id": customer.invoice_tax_id,
         "invoice_address": customer.invoice_address, "invoice_email": customer.invoice_email,
-        "pickup_date": pickup.strftime("%d-%m-%Y"), "pickup_time": pickup.strftime("%H:%M"),
-        "return_date": returned.strftime("%d-%m-%Y"), "return_time": returned.strftime("%H:%M"),
+        "pickup_date": pickup.strftime("%d.%m.%Y"), "pickup_time": pickup.strftime("%H:%M"),
+        "return_date": returned.strftime("%d.%m.%Y"), "return_time": returned.strftime("%H:%M"),
         "pickup_city": quote.pickup_city, "pickup_service": quote.pickup_service,
         "pickup_address": quote.pickup_address, "return_city": quote.return_city,
         "return_service": quote.return_service, "return_address": quote.return_address,
@@ -824,7 +824,7 @@ def customer_lookup(request):
         return JsonResponse({"found": False, **flags_for()})
     events = [
         {
-            "date": event.event_date.strftime("%d-%m-%Y"),
+            "date": event.event_date.strftime("%d.%m.%Y"),
             "title": event.title,
             "type": event.get_event_type_display(),
             "severity": event.get_severity_display(),

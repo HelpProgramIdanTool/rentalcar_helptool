@@ -1,5 +1,6 @@
 from django.utils.translation import gettext_lazy as _
 from django import forms
+from quotes.date_widgets import DottedDateInput
 from django.db.models import Q, Value
 from django.db.models.functions import Coalesce, NullIf
 from django.utils import timezone
@@ -52,9 +53,9 @@ class QuoteListFilterForm(forms.Form):
     status = forms.ChoiceField(label=_("Статус"), required=False,
                               choices=[("", "Все статусы"), *QUOTE_STATUS_LABELS.items()])
     pickup_from = forms.DateField(label=_("Получение с"), required=False,
-                                 widget=forms.DateInput(attrs={"type": "date"}))
+                                 widget=DottedDateInput())
     pickup_to = forms.DateField(label=_("Получение до"), required=False,
-                               widget=forms.DateInput(attrs={"type": "date"}))
+                               widget=DottedDateInput())
 
     def clean(self):
         data = super().clean()
@@ -181,14 +182,14 @@ class FirstInquiryForm(forms.Form):
 
     pickup_date = forms.DateField(
         label=_("Дата получения"),
-        input_formats=["%d-%m-%Y"],
-        widget=forms.TextInput(attrs={"placeholder": "ДД-ММ-ГГГГ", "autocomplete": "off"}),
+        input_formats=["%d.%m.%Y", "%d-%m-%Y"],
+        widget=forms.TextInput(attrs={"placeholder": "ДД.ММ.ГГГГ", "autocomplete": "off"}),
     )
     pickup_time = forms.ChoiceField(label=_("Время получения"), choices=TIME_CHOICES, initial="10:00")
     return_date = forms.DateField(
         label=_("Дата возврата"),
-        input_formats=["%d-%m-%Y"],
-        widget=forms.TextInput(attrs={"placeholder": "ДД-ММ-ГГГГ", "autocomplete": "off"}),
+        input_formats=["%d.%m.%Y", "%d-%m-%Y"],
+        widget=forms.TextInput(attrs={"placeholder": "ДД.ММ.ГГГГ", "autocomplete": "off"}),
     )
     return_time = forms.ChoiceField(label=_("Время возврата"), choices=TIME_CHOICES, initial="10:00")
     pickup_city = forms.ChoiceField(label=_("Город получения"), choices=CITY_CHOICES)

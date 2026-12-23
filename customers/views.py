@@ -3,6 +3,7 @@ from django.core.paginator import Paginator
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, render, redirect
 from django import forms
+from quotes.date_widgets import DottedDateInput
 from django.db import transaction
 from django.utils.translation import gettext_lazy as _
 
@@ -21,8 +22,8 @@ class ContactForm(forms.Form):
 
 
 class ContactPeriod(forms.Form):
-    start = forms.DateField(required=False, label=_('Создано с'), widget=forms.DateInput(attrs={'type': 'date'}))
-    end = forms.DateField(required=False, label=_('Создано до'), widget=forms.DateInput(attrs={'type': 'date'}))
+    start = forms.DateField(required=False, label=_('Создано с'), widget=DottedDateInput())
+    end = forms.DateField(required=False, label=_('Создано до'), widget=DottedDateInput())
 
     def clean(self):
         data = super().clean()

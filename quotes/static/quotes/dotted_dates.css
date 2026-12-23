@@ -1,0 +1,7 @@
+.dotted-date { display:inline-grid; width:100%; min-width:0; grid-template-columns:minmax(0,1fr) 40px; align-items:center; gap:4px; }
+.dotted-date input[data-dotted-date] { width:100%; min-width:0; box-sizing:border-box; }
+.dotted-date .date-trigger { position:relative; height:40px; border-radius:8px; background:#e9f1ff; color:#19498d; display:grid; place-items:center; }
+.dotted-date .date-trigger::before { content:""; width:16px; height:15px; border:2px solid; border-radius:3px; background:linear-gradient(currentColor,currentColor) 0 3px/100% 2px no-repeat; }
+.dotted-date .date-trigger:focus-within { outline:2px solid #155eef; }
+.dotted-date .date-trigger input[type=date] { position:absolute; inset:0; width:100%; height:100%; min-width:0; margin:0; padding:0; opacity:0; cursor:pointer; }
+.dotted-date .date-trigger input::-webkit-calendar-picker-indicator { position:absolute; inset:0; width:100%; height:100%; cursor:pointer; }

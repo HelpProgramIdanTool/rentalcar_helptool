@@ -49,8 +49,8 @@ class AmendmentEstimateTests(TestCase):
                         preferred_language='Hebrew')
         for name, value in expected.items():
             self.assertEqual(response.context['form'][name].value(), value)
-        self.assertContains(response, 'value="2026-10-01"')
-        self.assertContains(response, 'value="2026-10-04"')
+        self.assertContains(response, 'value="01.10.2026"')
+        self.assertContains(response, 'value="04.10.2026"')
         self.assertIsNone(response.context['result'])
         self.assertNotContains(response, 'data-copy-amendment hidden')
 

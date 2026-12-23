@@ -5,7 +5,7 @@
     <div>
       <dt>{{ stop.label }}</dt>
       <dd><bdi dir="ltr">{{ stop.city }}</bdi> · {{ stop.service }}</dd>
-      <dd><bdi dir="ltr">{{ stop.datetime|date:"d-m-Y H:i" }}</bdi></dd>
+      <dd><bdi dir="ltr">{{ stop.datetime|date:"d.m.Y H:i" }}</bdi></dd>
     </div>
     {% endfor %}
     <div><dt>{{ copy.trip_duration }}</dt><dd><bdi>{{ days }}</bdi> {% if days == 1 %}{{ copy.day_unit }}{% else %}{{ copy.days_unit }}{% endif %}</dd></div>

@@ -1,7 +1,7 @@
 const rentalForm = document.querySelector('#rental-form');
 
 function calendarDate(value) {
-  const date = value.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  const date = value.match(/^(\d{2})[.-](\d{2})[.-](\d{4})$/);
   return date ? `${date[3]}-${date[2]}-${date[1]}` : '';
 }
 
@@ -24,7 +24,7 @@ if (rentalForm) {
     calendar.hidden = false;
     text.addEventListener('input', syncCalendar);
     calendar.addEventListener('change', () => {
-      text.value = calendar.value.split('-').reverse().join('-');
+      text.value = calendar.value.split('-').reverse().join('.');
       text.dispatchEvent(new Event('input', { bubbles: true }));
     });
     syncCalendar();
