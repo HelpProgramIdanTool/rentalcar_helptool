@@ -127,7 +127,8 @@ def store_website_offer(payload, user, trip, recipient, options, wording):
     return trip
 
 
-def submit_website_booking(request, payload, trip, choice, details, cfg, labels, wording):
+def submit_website_booking(request, payload, trip, choice, form, cfg, labels, wording):
+    details = form.cleaned_data
     recipient = {'customer_name': details['driver_1_name'], 'customer_email': details['email']}
     quote = store_website_offer(payload, request.user, trip, recipient, [choice], wording)
     option = quote.options.get(vehicle_group=choice['group'], is_included=True)
@@ -138,7 +139,7 @@ def submit_website_booking(request, payload, trip, choice, details, cfg, labels,
             raise ValidationError(wording['booking_unavailable'])
         link = CustomerBookingLink.objects.get(quote=quote, revoked=False)
         if request.POST.get('action') == 'review':
-            owner_review(link, option, cfg, labels, request.POST)
+            owner_review(link, option, cfg, labels, form)
         else:
             try:
                 booking, delivery = reserve_customer_request(link, option.pk, cfg, details)

@@ -66,8 +66,8 @@ input[type=checkbox]{width:24px;height:24px;vertical-align:middle}button,.help{d
 <p>{% if quote.cross_border_requested %}{{ labels.cross_border_as_quoted }}{% else %}{{ labels.cross_border_not_requested }}{% endif %}</p>
 {% if option.customer_comment %}<p>{{ option.customer_comment|linebreaksbr }}</p>{% endif %}
 </section>
-{% if status == 'blocked' %}<p class="notice">{{ blocked_reason }}</p>
-{% elif status == 'manual_saved' %}<p class="card">{{ labels.manual_saved }}</p>
+{% if status == 'blocked' %}<p class="notice">{{ blocked_reason }}</p>{% endif %}
+{% if status == 'manual_saved' %}<p class="card">{{ labels.manual_saved }}</p>
 {% else %}
 {% if status == 'invalid' %}<p class="notice" role="alert">{{ labels.invalid }}</p>{% endif %}
 {% if status == 'csrf_error' %}<p class="notice" role="alert">{{ labels.csrf_error }}</p>{% endif %}
@@ -78,10 +78,10 @@ input[type=checkbox]{width:24px;height:24px;vertical-align:middle}button,.help{d
 <label class="checkbox-row">{{ form.consent }}<span>{{ form.consent.label }}</span></label>{{ form.consent.errors }}
 {{ form.review_message.label_tag }}{{ form.review_message.errors }}{{ form.review_message }}
 <div{% if website %} class="booking-actions"{% endif %}>
-<button type="submit">{{ website.copy.send_supplier|default:labels.send }}</button>
-<button type="submit" class="secondary" name="action" value="review" formnovalidate>{{ website.copy.send_review|default:labels.owner_review_button }}</button>
+{% if status != 'blocked' %}<button type="submit">{{ website.copy.send_supplier|default:labels.send }}</button>{% endif %}
+<button type="submit" class="secondary" name="action" value="review">{{ website.copy.send_review|default:labels.owner_review_button }}</button>
 </div>
 </form>{% endif %}{% endif %}
-{% if status == 'blocked' %}<form method="post" class="card">{% csrf_token %}{{ form.review_message.label_tag }}{{ form.review_message }}<button type="submit" name="action" value="review" formnovalidate>{{ labels.owner_review_button }}</button><p><a href="{{ manual }}">{{ labels.manual }}</a></p></form>{% endif %}
+{% if status == 'blocked' %}<p><a href="{{ manual }}">{{ labels.manual }}</a></p>{% endif %}
 {% endif %}
 </main></body></html>

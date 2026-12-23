@@ -152,7 +152,7 @@ class CustomerBookingTests(TestCase):
         group.save(update_fields=['customer_name_en'])
         before = baseline(self.quote)
         self.assertContains(self.client.get(self.public_url), 'TEST NINE SEATS INCLUDING DRIVER')
-        self.client.post(self.public_url, {'action':'review', 'review_message':'CHECK'})
+        self.client.post(self.public_url, {**self.public_data,'action':'review', 'review_message':'CHECK'})
         self.assertIn('TEST NINE SEATS INCLUDING DRIVER', mail.outbox[0].body)
         self.assertEqual(before, baseline(self.quote))
 
@@ -206,7 +206,7 @@ class CustomerBookingTests(TestCase):
             self.assertContains(page,text)
         for label in ('cross_border_as_quoted', 'deposit'):
             self.assertContains(page, self.cfg.wording['English'][label])
-        self.client.post(self.public_url,{'action':'review','cross_border_requested':'','review_message':'CHECK'})
+        self.client.post(self.public_url,{**self.public_data,'child_seat_1_height':'95','action':'review','cross_border_requested':'','review_message':'CHECK'})
         body=mail.outbox[0].body
         self.assertIn('300.00 PLN', body)
         self.assertIn(reverse('quotes:customer_review', args=[self.link.pk]), body)
@@ -452,6 +452,11 @@ class CustomerBookingTests(TestCase):
 
     def test_seat_details_are_carried_into_operator_review(self):
         data=self.seat_offer()
+        missing = self.client.post(self.public_url, {**self.public_data, 'action':'review'})
+        self.assertEqual(missing.context['status'], 'invalid')
+        self.assertContains(missing, self.cfg.wording['English']['seat_required'])
+        self.link.refresh_from_db()
+        self.assertNotEqual(self.link.state, CustomerBookingLink.OWNER_REVIEW)
         self.client.post(self.public_url,{**data,'action':'review'})
         self.client.force_login(self.user)
         response=self.client.get(reverse('quotes:booking_from_offer',args=[self.quote.quote_number,self.option.pk]))
@@ -591,6 +596,30 @@ class CustomerBookingTests(TestCase):
         self.assertFalse(Booking.objects.exists())
         self.assertEqual(len(mail.outbox),0)
 
+    def test_email_link_requires_complete_details_before_review(self):
+        self.cfg.email_owner_on_review = True
+        self.cfg.save()
+        for field, value in [('phone',''), ('driver_1_name','ישראל ישראלי'),
+                             ('driver_2_name','Иван Иванов'), ('driver_2_name','Test'),
+                             ('driver_2_name','Test -'), ('driver_2_name',''), ('consent','')]:
+            with self.subTest(field=field, value=value):
+                response = self.client.post(self.public_url, {**self.public_data, 'driver_count':2,
+                                                            'action':'review', field:value})
+                self.assertIn(field, response.context['form'].errors)
+                self.assertNotContains(response, 'formnovalidate')
+                self.link.refresh_from_db()
+                self.assertNotEqual(self.link.state, CustomerBookingLink.OWNER_REVIEW)
+                self.assertFalse(mail.outbox)
+                self.assertFalse(Booking.objects.exists())
+
+    def test_review_stores_only_checked_names_and_normalizes_punctuation(self):
+        response = self.client.post(self.public_url, {**self.public_data, 'action':'review',
+            'driver_count':1, 'driver_1_name':"  Anne-Marie   O’Neil ", 'driver_2_name':'Ignored Name'})
+        self.assertEqual(response.status_code, 302)
+        self.link.refresh_from_db()
+        self.assertEqual(self.link.draft_data['driver_1_name'], "Anne-Marie O'Neil")
+        self.assertNotIn('driver_2_name', self.link.draft_data)
+
     def test_owner_review_sends_only_owner_once_and_blocks_parallel_direct_order(self):
         self.cfg.email_owner_on_review = True
         self.cfg.save(update_fields=['email_owner_on_review'])
@@ -616,7 +645,7 @@ class CustomerBookingTests(TestCase):
         self.cfg.email_owner_on_review = True
         self.cfg.save(update_fields=['email_owner_on_review'])
         with patch('quotes.customer_booking.EmailMultiAlternatives.send',side_effect=SMTPException('test')):
-            self.client.post(self.public_url,{'action':'review','review_message':'TEST RETAIN'})
+            self.client.post(self.public_url,{**self.public_data,'action':'review','review_message':'TEST RETAIN'})
         self.link.refresh_from_db()
         self.assertEqual(self.link.draft_data['_review_delivery'],'FAILED')
         self.assertEqual(self.link.draft_data['review_message'],'TEST RETAIN')
@@ -631,14 +660,15 @@ class CustomerBookingTests(TestCase):
     def test_owner_review_respects_non_live_mail_mode(self):
         self.cfg.email_owner_on_review = True
         self.cfg.save(update_fields=['email_owner_on_review'])
-        self.client.post(self.public_url,{'action':'review','review_message':'TEST REVIEW'})
+        self.client.post(self.public_url,{**self.public_data,'action':'review','review_message':'TEST REVIEW'})
         self.assertEqual(len(mail.outbox),0)
         self.link.refresh_from_db()
         self.assertEqual(self.link.draft_data['_review_delivery'],'FAILED')
 
     def test_owner_review_keeps_third_driver_after_direct_price_check_blocks(self):
         self.client.post(self.public_url,{**self.public_data,'driver_count':'3','driver_3_name':'TEST THIRD'})
-        self.client.post(self.public_url,{'action':'review','review_message':'PLEASE CHECK'})
+        self.client.post(self.public_url,{**self.public_data,'driver_count':'3','driver_3_name':'TEST THIRD',
+                                         'action':'review','review_message':'PLEASE CHECK'})
         self.link.refresh_from_db()
         self.assertEqual(self.link.draft_data['driver_count'],'3')
         self.assertEqual(self.link.draft_data['driver_3_name'],'TEST THIRD')
@@ -785,8 +815,15 @@ class CustomerBookingTests(TestCase):
         self.assertNotContains(self.client.get(reverse('quotes:attention_queue')), url)
         self.assertEqual(self.client.get(self.public_url).context['status'], 'sent')
 
+    def legacy_review_without_phone(self):
+        url, data, _ = self.open_operator_review()
+        self.link.refresh_from_db()
+        self.link.draft_data['phone'] = ''
+        self.link.save(update_fields=['draft_data'])
+        return url, data, self.client.get(url)
+
     def test_missing_fields_can_be_corrected_in_review_before_sending(self):
-        url, data, page = self.open_operator_review(phone='')
+        url, data, page = self.legacy_review_without_phone()
         self.assertIn('phone', page.context['form'].errors)
         self.assertNotContains(page, 'name="send_token"')
         corrected = {**data, 'phone': self.public_data['phone']}
@@ -844,7 +881,7 @@ class CustomerBookingTests(TestCase):
         self.assertEqual(len(mail.outbox), 0)
 
     def test_removing_an_incomplete_request_needs_no_form_fields(self):
-        url, _data, page = self.open_operator_review(phone='')
+        url, _data, page = self.legacy_review_without_phone()
         self.assertIn('phone', page.context['form'].errors)
         self.assertContains(page, 'Убрать из очереди')
         self.assertRedirects(self.client.post(url, {'action': 'dismiss'}), reverse('quotes:attention_queue'))

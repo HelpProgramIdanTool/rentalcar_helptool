@@ -416,11 +416,11 @@ def website_quote_pilot(request):
                 sending = action in ('send_booking', 'review')
                 booking_form = DetailsForm(post if sending else None, quote=trip, labels=booking_labels,
                     include_email=True, website_copy=wording, priced_drivers=True,
-                    initial=booking_initial, incomplete_review=action == 'review')
+                    initial=booking_initial)
                 if sending and booking_form.is_valid():
                     try:
                         return submit_website_booking(request, payload, trip, booking_choice,
-                            booking_form.cleaned_data, cfg, booking_labels, wording)
+                            booking_form, cfg, booking_labels, wording)
                     except ValidationError as error:
                         notice = error.messages[0]
         else:

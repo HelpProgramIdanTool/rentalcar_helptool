@@ -490,15 +490,23 @@ class WebsiteQuotePilotTests(TestCase):
         returned = self.client.get(f'{self.url}?resume={booking.source_quote_id}')
         self.assertTrue(returned.context['results'][0]['checked'])
 
-    def test_direct_send_requires_a_flight_answer_and_review_accepts_missing_details(self):
+    def test_direct_send_and_review_require_complete_booking_details(self):
         self.configure_booking()
         self.configure_driver_terms()
         form = self.booking_details(driver_count=1)
         missing = self.client.post(f'{self.url}?lang=en', form)
         self.assertIn('flight', missing.context['booking_form'].errors)
         self.assertFalse(WebsiteQuoteSubmission.objects.exists())
-        done = self.client.post(f'{self.url}?lang=en', {**form, 'action': 'review', 'phone': '', 'consent': '',
-                                                       'no_flight': 'on'})
+        review = {**form, 'action': 'review', 'no_flight': 'on'}
+        for field, value in [('no_flight',''), ('phone',''), ('consent',''), ('email',''),
+                             ('driver_1_name','שם משפחה'), ('driver_1_name','Test')]:
+            rejected = self.client.post(f'{self.url}?lang=en', {**review, field:value})
+            error = 'flight' if field == 'no_flight' else field
+            self.assertIn(error, rejected.context['booking_form'].errors)
+            self.assertFalse(WebsiteQuoteSubmission.objects.exists())
+            self.assertFalse(CustomerBookingLink.objects.exists())
+            self.assertFalse(mail.outbox)
+        done = self.client.post(f'{self.url}?lang=en', review)
         self.assertEqual(done.status_code, 302)
         link = CustomerBookingLink.objects.get()
         self.assertEqual(link.state, CustomerBookingLink.OWNER_REVIEW)
@@ -575,7 +583,10 @@ class WebsiteQuotePilotTests(TestCase):
         self.assertEqual(edited.context['form']['driver_2_age'].value(), 20)
         self.assertEqual(edited.context['results'], [])
         submitted = {**selection, 'action': 'review', 'email': 'test@example.com', 'driver_1_name': 'Test Renter',
-                     'driver_2_name': 'Test Driver'}
+                     'driver_2_name': 'Test Driver', 'phone':'123456789', 'no_flight':'on', 'consent':'on'}
+        missing_name = self.client.post(self.url, {**submitted, 'driver_2_name':''})
+        self.assertIn('driver_2_name', missing_name.context['booking_form'].errors)
+        self.assertFalse(WebsiteQuoteSubmission.objects.exists())
         for change in ({'driver_count': 1}, {'driver_2_age': 26}, {'driver_2_license_months': 24}):
             rejected = self.client.post(self.url, {**submitted, **change})
             self.assertContains(rejected, rejected.context['copy']['driver_reprice'])

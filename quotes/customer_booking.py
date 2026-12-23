@@ -83,12 +83,11 @@ def prepare_offer(quote, options, *, presentation=None):
 
 class DetailsForm(forms.Form):
     def __init__(self, *args, quote, labels, operator_review=False, website_copy=None,
-                 include_email=False, driver_limit=None, incomplete_review=False, priced_drivers=False, **kwargs):
+                 include_email=False, driver_limit=None, priced_drivers=False, **kwargs):
         self.quote, self.labels = quote, labels
         self.operator_review = operator_review
         self.priced_drivers = priced_drivers and not operator_review
         self.driver_mismatch = False
-        self.incomplete_review = incomplete_review
         super().__init__(*args, **kwargs)
         initial = {'phone': quote.customer.phone_1, 'address': quote.customer.address,
                    'pickup_address': quote.pickup_address, 'return_address': quote.return_address}
@@ -155,7 +154,7 @@ class DetailsForm(forms.Form):
             name = ' '.join(filter(None, [quote.customer.first_name, quote.customer.last_name])) if index == 1 else ''
             self.fields[f'driver_{index}_name'] = forms.CharField(label=f'{index}. {labels["name"]}',
                 max_length=100 if include_email and index == 1 else 200, initial=name,
-                required=active, disabled=not active, widget=forms.TextInput(attrs={'data-driver-name': ''}))
+                required=active, disabled=not active, widget=forms.TextInput(attrs={'data-driver-name': '', 'dir': 'ltr'}))
             rows = (quote.driver_requirements or {}).get('drivers', [])
             known = rows[index - 1] if index <= len(rows) else {}
             try:
@@ -201,9 +200,8 @@ class DetailsForm(forms.Form):
         for field in self.fields.values():
             for code in ('required', 'invalid', 'min_value', 'max_value', 'max_length'):
                 field.error_messages[code] = labels['invalid']
-        if incomplete_review:
-            for key, field in self.fields.items():
-                field.required = key in ('email', 'driver_1_name', 'driver_count')
+        for index in range(1, maximum + 1):
+            self.fields[f'driver_{index}_name'].error_messages['required'] = labels['latin_error']
         for key, field in self.fields.items():
             if not operator_review and language_hint in field.label:
                 title = field.label.replace(f'({language_hint})', '').replace(f' {language_hint}', '').rstrip(' ,')
@@ -261,8 +259,6 @@ class DetailsForm(forms.Form):
         if phone.endswith('+'):
             phone = '+' + phone[:-1]
         digits = phone.removeprefix('+')
-        if self.incomplete_review and not phone:
-            return ''
         if not digits.isdecimal() or len(digits) < 7 or len(phone) > 30:
             raise forms.ValidationError(self.labels['phone_error'])
         return phone
@@ -273,7 +269,7 @@ class DetailsForm(forms.Form):
             self.add_error(None, self.counter_copy['driver_reprice'])
         for seat in self.seat_groups:
             fields = seat['fields'] + ([seat['legacy_age']] if seat['legacy_age'] is not None else [])
-            if (not self.incomplete_review and all(data.get(field.name) in (None, '') for field in fields)
+            if (all(data.get(field.name) in (None, '') for field in fields)
                     and not any(field.name in self._errors for field in fields)):
                 seat['error'] = self.labels['seat_required']
                 self.add_error(None, f'{self.labels["seat"]} {seat["index"]}: {seat["error"]}')
@@ -282,11 +278,15 @@ class DetailsForm(forms.Form):
         for name, value in list(data.items()):
             if name.startswith('child_seat_') and name.endswith('_type_number') and not value.isascii():
                 self.add_error(name, self.labels['seat_type_error'])
-            if name.endswith('_name') and value and not re.fullmatch(r"[A-Za-z][A-Za-z '\-]+ [A-Za-z][A-Za-z '\-]*", value):
-                self.add_error(name, self.labels['latin_error'])
+            if name.endswith('_name') and value:
+                parts = value.replace('’', "'").split()
+                if len(parts) < 2 or not all(re.fullmatch(r"[A-Za-z]+(?:['-][A-Za-z]+)*", part) for part in parts):
+                    self.add_error(name, self.labels['latin_error'])
+                else:
+                    data[name] = ' '.join(parts)
         if data.get('no_flight'):
             data['flight'] = ''
-        elif ('flight' in data and (data['flight'] or not self.incomplete_review)
+        elif ('flight' in data
               and not re.fullmatch(r'[A-Za-z0-9]{2,3}\s?\d{1,5}', data['flight'])):
             self.add_error('flight', self.labels['flight_error'])
         placeholders = {value.strip().casefold() for value in self.labels.get('address_placeholders', [])}
@@ -305,7 +305,7 @@ class DetailsForm(forms.Form):
         known_count = max(len(known_rows), known_count, int(bool(self.quote.driver_requirements.get('exception'))))
         count = data.get('driver_count', self.quote.driver_count)
         marked_count = sum(bool(data.get(f'driver_{i}_young')) for i in range(1, count + 1))
-        if marked_count < known_count and not self.incomplete_review:
+        if marked_count < known_count:
             raise forms.ValidationError(self.labels['invalid'])
         for index in range(1, count + 1):
             if not data.get(f'driver_{index}_young'):
@@ -475,17 +475,18 @@ def saved_price_rows(option, labels, *, presentation=None):
         return []
 
 
-def owner_review(link, option, cfg, labels, submitted):
+def owner_review(link, option, cfg, labels, form):
     """Save the request for the operator and optionally notify by email."""
-    merged = {**{k: v for k, v in link.draft_data.items() if not k.startswith('_')}, **submitted.dict()}
-    form = DetailsForm(merged, quote=link.quote, labels=labels, **website_booking_form_options(option, link.quote))
+    if not form.is_valid():
+        raise forms.ValidationError(labels['invalid'])
     with transaction.atomic():
         quote = Quote.objects.select_for_update().get(pk=link.quote_id)
         locked = CustomerBookingLink.objects.select_for_update().get(pk=link.pk)
         if locked.booking_id or quote.bookings.exists() or locked.state in CustomerBookingLink.REVIEW_STATES:
             return
-        values = {key: str(form.data.get(key, ''))[:2000 if key == 'review_message' else 250]
-                  for key in form.fields if key != 'consent'}
+        values = {key: ('on' if value else '') if isinstance(value, bool) else
+                  ('' if value is None else str(value))
+                  for key, value in form.cleaned_data.items() if key != 'consent' and not form.fields[key].disabled}
         values['driver_count'] = str(form.selected_count)
         values['_review_delivery'] = 'SENDING' if cfg.email_owner_on_review else 'SKIPPED'
         values['_option_id'] = option.pk
@@ -613,8 +614,8 @@ def customer_booking(request, token, option_id):
         status = 'owner_review'
     elif link.state == CustomerBookingLink.DISMISSED:
         status = 'owner_review_dismissed'
-    elif request.method == 'POST' and request.POST.get('action') == 'review':
-        owner_review(link, option, cfg, labels, request.POST)
+    elif request.method == 'POST' and request.POST.get('action') == 'review' and form.is_valid():
+        owner_review(link, option, cfg, labels, form)
         return redirect(request.path)
     elif not allowed(link, option):
         status = 'blocked'
