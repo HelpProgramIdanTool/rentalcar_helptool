@@ -67,10 +67,13 @@
     {% endif %}
     <details class="review-panel" {% if not letter or form.errors %}open{% endif %}>
       <summary>{% translate 'Данные заявки' %}</summary>
+      {% if not option %}<fieldset disabled style="border:0;padding:0;min-width:0">{% endif %}
       {% include 'quotes/customer_booking_fields.html' %}
+      {% if not option %}</fieldset>{% else %}
       <p class="review-actions">
         <button type="submit" class="review-refresh" name="action" value="preview">{% translate 'Проверить и подготовить письмо' %}</button>
       </p>
+      {% endif %}
     </details>
   </form>
 {% endif %}

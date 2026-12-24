@@ -8,6 +8,13 @@ from quotes.models import CustomerBookingLink
 from .models import Booking, BookingTask, SupplierEmailDelivery
 
 
+def review_option_id(link):
+    value = link.draft_data.get('_option_id')
+    if isinstance(value, str) and value.isascii() and value.isdigit() and len(value) <= 19:
+        value = int(value)
+    return value if type(value) is int and 0 < value < 2**63 else None
+
+
 def _manages_all_bookings(user, employee):
     return user.is_superuser or (user.is_staff and employee is None) or (
         employee and employee.status == Employee.Status.ACTIVE

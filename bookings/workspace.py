@@ -100,7 +100,7 @@ class VoucherUploadForm(forms.Form):
 @transaction.atomic
 @never_cache
 def attention_queue(request):
-    from .attention import attention_bookings, attention_customer_requests, visible_bookings, open_tasks
+    from .attention import attention_bookings, attention_customer_requests, visible_bookings, open_tasks, review_option_id
     from quotes.models import QuoteOption
     error = ""
     number = ""
@@ -168,10 +168,10 @@ def attention_queue(request):
     reviews = attention_customer_requests(request.user, dismissed=show_dismissed).select_related('quote__customer')
     review_page = Paginator(reviews, 20).get_page(
         request.GET.get('requests_page'))
-    option_ids = [review.draft_data.get('_option_id') for review in review_page]
+    option_ids = [review_option_id(review) for review in review_page]
     options = QuoteOption.objects.filter(pk__in=[pk for pk in option_ids if isinstance(pk, int)], is_included=True).in_bulk()
     for review in review_page:
-        option = options.get(review.draft_data.get('_option_id'))
+        option = options.get(review_option_id(review))
         review.option = option if option and option.quote_id == review.quote_id else None
     for row in page:
         row.queue_number = number if row.pk == edited_booking_id else row.supplier_booking_number

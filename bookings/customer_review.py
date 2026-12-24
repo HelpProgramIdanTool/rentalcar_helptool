@@ -15,7 +15,7 @@ from django.views.decorators.http import require_http_methods
 from config.email_addresses import parse_email_addresses
 from quotes import customer_booking as customer_flow
 from quotes.models import CustomerBookingLink, Quote
-from .attention import attention_customer_requests, visible_customer_requests
+from .attention import attention_customer_requests, visible_customer_requests, review_option_id
 from .message_content import booking_price_error
 from .models import Booking
 from .quote_conversion import create_draft, fingerprint, preview_draft, review_snapshot
@@ -75,7 +75,7 @@ def _prepare(link, option, form):
 
 def _review_page(request, link, cfg):
     quote = link.quote
-    option = quote.options.filter(pk=link.draft_data.get('_option_id'), is_included=True).select_related(
+    option = quote.options.filter(pk=review_option_id(link), is_included=True).select_related(
         'supplier', 'vehicle_group__supplier').first()
     labels = (cfg.wording.get('English') or cfg.wording.get(quote.language)) if cfg else None
     dismissed = link.state == CustomerBookingLink.DISMISSED
@@ -92,6 +92,11 @@ def _review_page(request, link, cfg):
         return context, None
     if Booking.all_objects.filter(source_quote=quote).exists():
         context['error'] = _('По этой оферте уже есть заказ. Проверьте карточку в списке заказов.')
+        return context, None
+    if option is None:
+        # A revised offer may no longer contain the customer's original selection.
+        context['error'] = _('Выбранный вариант больше недоступен. Откройте оферту и проверьте условия.')
+        context['form'] = customer_flow.DetailsForm(link.draft_data, quote=quote, labels=labels, operator_review=True)
         return context, None
     form = customer_flow.DetailsForm(request.POST if request.method == 'POST' else link.draft_data,
                                    quote=quote, labels=labels, operator_review=True,

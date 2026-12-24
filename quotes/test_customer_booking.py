@@ -916,6 +916,28 @@ class CustomerBookingTests(TestCase):
         self.assertEqual(response.context['booking_attention_count'], 0)
         self.assertNotContains(response, reverse('quotes:customer_review', args=[older.pk]))
 
+    def test_review_with_unavailable_option_keeps_details_and_blocks_send(self):
+        url, data, page = self.open_operator_review()
+        token = page.context['send_token']
+        self.link.refresh_from_db()
+        original = self.link.draft_data.copy()
+        self.option.is_included = False
+        self.option.save(update_fields=['is_included'])
+        for key in (self.option.pk, None, 'invalid', [self.option.pk]):
+            with self.subTest(option_id=key):
+                self.link.draft_data = {**original, '_option_id': key}
+                self.link.save(update_fields=['draft_data'])
+                self.assertContains(self.client.get(reverse('quotes:attention_queue')), url)
+                for response in (self.client.get(url), self.client.post(url, {
+                        **data, 'action': 'send', 'send_token': token})):
+                    self.assertContains(response, 'Выбранный вариант больше недоступен')
+                    self.assertContains(response, data['driver_1_name'])
+                    self.assertContains(response, reverse('quotes:inquiry_saved', args=[self.quote.quote_number]))
+                    self.assertNotContains(response, 'name="send_token"')
+                    self.assertNotContains(response, 'value="preview"')
+                self.assertFalse(Booking.objects.exists())
+                self.assertFalse(mail.outbox)
+
     def test_changed_price_disables_approval_even_with_a_saved_preview(self):
         url, data, page = self.open_operator_review()
         self.assertTrue(page.context['send_token'])
