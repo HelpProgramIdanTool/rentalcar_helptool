@@ -5,6 +5,11 @@
 <style>
   .booking-date {display:flex; gap:6px}
   .booking-date input {min-width:0}
+  #booking-errors {padding:16px;background:#fff2ef;border:1px solid #b42318;border-radius:10px;color:#86251c}
+  #booking-errors a {color:inherit;font-weight:bold}
+  #booking-errors ul {margin:6px 0}
+  .booking-form [aria-invalid=true] {border:2px solid #b42318}
+  .booking-form :target, #booking-errors, #booking-review {scroll-margin-top:80px}
 </style>
 <style>.booking-form{max-width:1000px}.booking-fields,.driver-name-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}.booking-fields label,.driver-name-fields label{display:block;font-weight:600;margin-bottom:5px}.booking-fields input:not([type=checkbox]),.booking-fields select,.booking-fields textarea,.driver-name-fields input:not([type=checkbox]){box-sizing:border-box;width:100%;padding:8px;font:inherit}.booking-fields textarea{height:75px}.location-zone{padding:16px;border:1px solid #d5dfec;border-radius:10px;display:grid;gap:12px;align-content:start}.location-zone h2{margin:0;font-size:20px}.driver-section,.child-seat-section{margin:20px 0}.driver-section h2,.child-seat-section h2{font-size:20px;margin:0 0 12px}.driver-count-box{width:130px;margin-bottom:14px}.driver-count-box input{width:80px!important}.driver-name-fields p{display:flex;align-items:center;gap:8px;margin:10px 0 0}.driver-name-fields p label{display:inline;margin:0}.child-seat-list{display:grid;gap:12px}.child-seat-row{padding:14px;border:1px solid #d5dfec;border-radius:10px;background:#f8fafc}.child-seat-row h3{margin:0 0 10px}.child-seat-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.child-seat-fields label{display:block;font-weight:600}.child-seat-fields input{box-sizing:border-box;width:100%;padding:8px;font:inherit}@media(max-width:700px){.child-seat-fields{grid-template-columns:1fr}}.errorlist{color:#b42318}.review{margin:22px 0;padding:20px;background:#eef5ff;border:1px solid #b5c9ed;border-radius:8px}.price-change{background:#fff4df;border-color:#e6a540}.booking-form button{padding:12px 18px;background:#155eef;color:white;border:0;border-radius:8px;font:inherit}</style>
 {% if manual_entry %}
@@ -25,7 +30,16 @@
 {% if pending_review %}<p><a href="{% url 'quotes:customer_review' pending_review.pk %}">{% translate 'Открыть заявку клиента' %}</a></p>{% endif %}
 {% if customer_review_message %}<section><h2>Сообщение клиента для проверки</h2><p>{{ customer_review_message|linebreaksbr }}</p></section>{% endif %}
 {% if additional_booking %}<input type="hidden" name="additional_booking" value="yes">{% endif %}
-{{ form.non_field_errors }}
+{% if form.errors %}
+<section id="booking-errors" role="alert" tabindex="-1">
+  <strong>{% translate "Проверьте данные заказа" %}</strong>
+  {{ form.non_field_errors }}
+  <ul>{% for field in form %}{% for error in field.errors %}
+    <li>{% if field.is_hidden %}{{ field.label }}{% else %}<a href="#{{ field.id_for_label }}">{{ field.label }}</a>{% endif %} — {{ error }}</li>
+  {% endfor %}{% endfor %}</ul>
+  {% if review_token %}<a href="#booking-review">{% translate "Перейти к расчёту" %}</a>{% endif %}
+</section>
+{% endif %}
 {% if manual_entry %}<section style="margin-bottom:22px">
 <label for="booking-paste"><strong>Вставить готовые данные заказа</strong></label>
 <textarea id="booking-paste" rows="9" style="display:block;width:100%;box-sizing:border-box;margin:10px 0" placeholder="Водитель // Второй водитель&#10;Телефон&#10;Email&#10;Д/М/ГГ, ЧЧ:ММ, место получения&#10;Д/М/ГГ, ЧЧ:ММ, место возврата"></textarea>
@@ -89,7 +103,7 @@
 <button name="action" value="reset_deposit">{% translate "Изменить" %} введённый депозит</button>
 {% endif %}
 {% if review_token %}
-<section class="review {% if changed %}price-change{% endif %}" role="alert" aria-live="polite">
+<section id="booking-review" tabindex="-1" class="review {% if changed %}price-change{% endif %}" role="alert" aria-live="polite">
 {% if edit_mode %}<h2>Новые условия заказа</h2><p>{% translate "Прежняя сумма" %}: {{ booking.total_price_gross }} {{ booking.currency }}</p>{% elif changed %}<h2>{% translate "Цена" %} отличается от оферты</h2>{% else %}<h2>{% translate "Актуальный расчёт" %}</h2>{% endif %}
 <p>{{ result.supplier }} · {{ result.group }}</p>
 {% if not manual_entry %}<p>{% translate "Цена оферты" %}: {{ option.total_price_gross }} {{ option.currency }}</p>{% endif %}
@@ -107,6 +121,11 @@
 {% endif %}</form>
 <script>
 const bookingForm=document.querySelector('.booking-form');
+window.addEventListener('load',()=>{
+  if(document.getElementById('missing-deposit'))return;
+  const target=document.getElementById('booking-errors') || document.getElementById('booking-review');
+  if(target){target.focus({preventScroll:true});target.scrollIntoView({block:'start'});}
+});
 const invoiceToggle=document.getElementById('id_wants_invoice');
 const bookingFields=bookingForm.querySelector('.booking-fields');
 function groupLocation(title,names){const boxes=names.map(name=>bookingFields.querySelector(`[data-field="${name}"]`)).filter(Boolean);if(!boxes.length)return;const zone=document.createElement('section');zone.className='location-zone';zone.dataset.zone=names[0].split('_')[0];const heading=document.createElement('h2');heading.textContent=title;zone.append(heading);boxes[0].insertAdjacentElement('beforebegin',zone);boxes.forEach(box=>zone.append(box));}

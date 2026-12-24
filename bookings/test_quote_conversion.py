@@ -15,6 +15,36 @@ from .models import Booking
 
 
 class QuoteConversionTests(TestCase):
+    def test_customer_draft_with_serialized_empty_driver_details(self):
+        from quotes.models import CustomerBookingLink
+        self.supplier.minimum_driver_age = 21
+        self.supplier.minimum_license_months = 12
+        self.supplier.customer_conditions = {'driver_rules': {
+            'version': 1, 'surcharge_age_below': 24, 'surcharge_license_months_below': 12,
+        }}
+        self.supplier.save()
+        CustomerBookingLink.objects.create(
+            quote=self.quote, expires_at=self.quote.return_datetime,
+            draft_data={"driver_count": "1", "driver_1_name": "Test Driver",
+                        "driver_1_young": "False", "driver_1_age": "None",
+                        "driver_1_license_months": "None"},
+        )
+        data, response = self.review(
+            driver_detail_mode="conditional", driver_count=1, driver_1_name="Test Driver",
+            pickup_date="11.08.2027", pickup_time="09:00", return_date="22.08.2027", return_time="15:00",
+        )
+        self.assertContains(response, 'id="booking-review"')
+        self.assertEqual(self.create(data, response).status_code, 302)
+        self.assertEqual(Booking.objects.count(), 1)
+
+    def test_errors_are_summarized_before_booking_fields(self):
+        response = self.client.post(self.url, {**self.data, 'return_date': '01.09.2026'})
+        summary = response.content.decode().split('<div class="booking-fields">')[0]
+        self.assertIn('id="booking-errors"', summary)
+        self.assertIn('href="#id_return_date"', summary)
+        self.assertIn('Возврат должен быть позже получения.', summary)
+        self.assertFalse(Booking.objects.exists())
+
     def test_referring_contact_transfers_without_commission_or_changing_renter(self):
         from customers.models import ReferralContact
         contact = ReferralContact.objects.create(name='TEST REFERRER')

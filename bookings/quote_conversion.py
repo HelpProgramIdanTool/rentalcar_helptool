@@ -538,6 +538,12 @@ def from_offer(request, quote_number, option_id):
         if draft.get('driver_1_name'):
             initial['full_name'] = draft['driver_1_name']
         for index in range(1, min(int(draft.get('driver_count') or quote.driver_count), 20) + 1):
+            # Older blocked submissions stored missing numbers as the string "None".
+            # Django validates initial values even on disabled fields.
+            for suffix in ('age', 'license_months'):
+                key = f'driver_{index}_{suffix}'
+                if initial.get(key) == 'None':
+                    initial.pop(key)
             if f'driver_{index}_young' in draft:
                 initial[f'driver_{index}_young'] = forms.BooleanField(required=False).to_python(draft[f'driver_{index}_young'])
                 continue

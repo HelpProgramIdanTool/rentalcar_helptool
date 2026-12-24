@@ -644,7 +644,10 @@ def customer_booking(request, token, option_id):
                 Quote.objects.select_for_update().get(pk=quote.pk)
                 saved = CustomerBookingLink.objects.select_for_update().get(pk=link.pk)
                 if not saved.booking_id:
-                    saved.draft_data = {key: str(value)[:250] for key, value in form.cleaned_data.items() if key != 'consent'}
+                    saved.draft_data = {
+                        key: '' if value is None else str(value)[:250]
+                        for key, value in form.cleaned_data.items() if key != 'consent'
+                    }
                     saved.save(update_fields=['draft_data'])
             status = 'blocked'
     elif request.method == 'POST':

@@ -447,6 +447,9 @@ class CustomerBookingTests(TestCase):
         response=self.client.post(self.public_url,data)
         self.assertEqual(response.context['status'],'blocked')
         self.assertContains(response,self.cfg.wording['English']['blocked_price_review'])
+        self.link.refresh_from_db()
+        self.assertEqual(self.link.draft_data['driver_1_age'], '')
+        self.assertEqual(self.link.draft_data['driver_1_license_months'], '')
         self.assertFalse(Booking.objects.exists())
         self.assertEqual(len(mail.outbox),0)
 
