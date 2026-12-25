@@ -69,6 +69,38 @@ class PublicQuoteTests(TestCase):
         response = self.client.post(self.url, self.data)
         self.assertNotContains(response, response.context['copy']['airport_desk'])
 
+    def test_edit_drivers_inside_checkout_preserves_car_contact_and_reprices(self):
+        extra = self.add_extra('YOUNG_DRIVER', 30)
+        extra.rates.update(calculation_type='PER_DRIVER_DAY')
+        data = {**self.booking_details(driver_count=1), 'action':'reprice_drivers', 'driver_count':2,
+                'driver_profile':'review', 'driver_2_age':20, 'driver_2_license_months':8,
+                'review_message':'Keep me', 'no_flight':'on', 'return_city':'Other'}
+        result = self.client.post(self.url, data)
+        self.assertTrue(result.context['repriced'])
+        self.assertEqual(result.context['booking_choice']['group'], self.group)
+        self.assertEqual(result.context['booking_choice']['total'], 1375)
+        self.assertEqual(result.context['trip'].return_city, self.data['return_city'])
+        self.assertNotEqual(data['selection'], result.context['selection_token'])
+        form = result.context['booking_form']
+        for field in ('driver_1_name','review_message','email','phone','no_flight'):
+            self.assertEqual(form[field].value(), data[field])
+        self.assertFalse(form['consent'].value())
+        self.assertTrue(form['driver_2_young'].value())
+        self.assertEqual(Quote.objects.count(), self.before)
+        self.assertFalse(mail.outbox)
+        review = self.client.post(self.url, {**data, 'action':'review', 'selection':result.context['selection_token']})
+        self.assertEqual(review.status_code, 302)
+        self.assertEqual(CustomerBookingLink.objects.get().quote.driver_count, 2)
+
+    def test_invalid_driver_edit_keeps_original_offer_open(self):
+        data = {**self.booking_details(driver_count=1), 'action':'reprice_drivers', 'driver_profile':'review'}
+        for change in ({}, {'driver_1_age': 17, 'driver_1_license_months': 1}):
+            result = self.client.post(self.url, {**data, **change})
+            self.assertContains(result, 'data-reopen')
+            self.assertEqual(result.context['selection_token'], data['selection'])
+            self.assertEqual(result.context['booking_form']['email'].value(), data['email'])
+            self.assertFalse(mail.outbox)
+
     def test_guest_form_is_separate_and_no_employee_example(self):
         self.assertEqual(self.client.get(reverse('quotes:website_quote_pilot')).status_code, 302)
         response = self.client.get(self.url+'?example=krakow')
@@ -198,6 +230,7 @@ class PublicQuoteTests(TestCase):
         self.assertNotContains(first, '/website-quote/pilot/')
         self.assertNotEqual(first.context['status'], 'blocked')
         self.assertContains(first, first.context['website']['copy']['no_card'])
+        self.assertContains(first, first.context['website']['copy']['flight_requirement'])
         self.assertNotContains(first, 'name="verification_code"')
 
     def test_customer_sees_payment_and_code_explanation_before_sending(self):
@@ -214,6 +247,9 @@ class PublicQuoteTests(TestCase):
             self.assertContains(details, wording['verify_first'])
             self.assertContains(details, wording['no_card'])
             self.assertContains(details, wording['request_code'])
+            flight = details.context['booking_form'].fields['flight']
+            self.assertIn(wording['flight_requirement'], flight.label)
+            self.assertNotIn(details.context['booking_labels']['field_conditional'], flight.label)
         self.assertFalse(mail.outbox)
 
     def test_unverified_inquiries_are_still_limited(self):

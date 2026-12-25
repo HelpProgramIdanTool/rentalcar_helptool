@@ -3,6 +3,19 @@
     {% csrf_token %}
     <input type="hidden" name="selection" value="{{ selection_token }}">
     <input type="hidden" name="{{ selection.selected_options.html_name }}" value="{{ booking_choice.group.pk }}">
+    <dialog id="driver-editor" aria-labelledby="driver-editor-title"{% if driver_error %} data-reopen{% endif %}>
+      <fieldset disabled data-edit-fields>
+        <h2 id="driver-editor-title">{{ copy.edit_drivers }}</h2>
+        {% if driver_error %}<p role="alert" class="notice">{{ driver_error }}</p>{% endif %}
+        {% include 'quotes/website_quote_pilot_field.html' with field=driver_editor.driver_count %}
+        {% include 'quotes/website_quote_pilot_field.html' with field=driver_editor.driver_profile %}
+        {% include 'quotes/website_quote_driver_fields.html' with form=driver_editor %}
+        <div class="checkout-actions">
+          <button type="submit" class="primary" name="action" value="reprice_drivers" formnovalidate>{{ copy.driver_apply }}</button>
+          <button type="button" class="secondary" data-close-editor>{{ copy.driver_cancel }}</button>
+        </div>
+      </fieldset>
+    </dialog>
     <button type="submit" class="back-control" name="action" value="results" formnovalidate>{% include 'quotes/website_quote_back_arrow.html' %} {{ copy.back_to_options }}</button>
     <header class="section-title">
       <h1 id="results-title">{{ copy.booking_contact }}</h1>
@@ -10,6 +23,7 @@
       {% if public %}<div class="booking-assurance"><strong>{{ copy.no_card }}</strong><p>{{ copy.verify_first }}</p></div>{% endif %}
     </header>
 
+    {% if repriced %}<p class="booking-assurance" role="status">{{ copy.driver_updated }}</p>{% endif %}
     <section class="chosen-offer" aria-label="{{ copy.selection_title }}">
       <div>
         <h2><bdi>{{ booking_choice.supplier.supplier_name }}</bdi> · {{ booking_choice.category_name }}</h2>

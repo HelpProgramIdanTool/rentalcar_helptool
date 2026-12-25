@@ -159,6 +159,10 @@ form :is(input, select, textarea):is([aria-invalid="true"], :user-invalid):focus
 .checkbox-field .field-heading { min-block-size: 2.75rem; margin: 0; }
 .price-drivers, .price-driver { min-inline-size: 0; border: 1px solid var(--border); border-radius: .65rem; }
 .price-drivers { margin: .85rem 0 0; padding: .6rem .8rem .85rem; background: #f0f7f4; }
+#driver-editor { margin: auto; width: min(36rem, 94vw); max-height: 90dvh; padding: 1rem; border: 1px solid var(--border); border-radius: 1rem; color: inherit; }
+#driver-editor::backdrop { background: #102b3c80; }
+#driver-editor > fieldset { display: grid; gap: .85rem; border: 0; padding: 0; min-width: 0; }
+#driver-editor .field-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
 .price-driver { margin: .55rem 0 0; padding: .5rem .7rem .75rem; background: var(--paper); }
 .price-driver .field-grid { max-inline-size: 36rem; }
 .price-driver .field > input { max-inline-size: 12rem; }

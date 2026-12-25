@@ -45,9 +45,27 @@ if (rentalForm) {
     });
     syncCalendar();
   }
-  const driverProfile = rentalForm.elements.driver_profile;
-  const driverCount = rentalForm.elements.driver_count;
-  const driverSection = rentalForm.querySelector('[data-price-drivers]');
+}
+const editor = document.querySelector('#driver-editor');
+if (editor) {
+  const fields = editor.querySelector('[data-edit-fields]');
+  const open = () => {
+    fields.disabled = false;
+    editor.showModal();
+  };
+  document.querySelector('[data-edit-drivers]').addEventListener('click', open);
+  const cancelEdit = () => {
+    fields.disabled = true;
+    editor.close();
+  };
+  editor.querySelector('[data-close-editor]').addEventListener('click', cancelEdit);
+  editor.addEventListener('cancel', cancelEdit);
+  if (editor.hasAttribute('data-reopen')) open();
+}
+for (const container of document.querySelectorAll('#rental-form, #driver-editor')) {
+  const driverProfile = container.querySelector('[name=driver_profile]');
+  const driverCount = container.querySelector('[name=driver_count]');
+  const driverSection = container.querySelector('[data-price-drivers]');
   const driverRows = [...driverSection.querySelectorAll('[data-price-driver]')];
   const syncDrivers = () => {
     const show = driverProfile.value === 'review';

@@ -208,9 +208,12 @@ class DetailsForm(forms.Form):
                 field.label = format_html('{} <strong class="booking-language">{}</strong>', title, language_hint)
             if key.startswith('child_seat_'):
                 continue  # These fields share one group requirement, not four separate requirements.
-            conditional = key.endswith(('_age', '_license_months')) or key == 'flight' and allow_no_flight
+            conditional = key.endswith(('_age', '_license_months'))
             required = field.required or key.endswith('_name')
-            marker = labels.get('field_conditional' if conditional else 'field_required' if required else 'field_optional', '')
+            if key == 'flight' and allow_no_flight:
+                marker = website_copy['flight_requirement']
+            else:
+                marker = labels.get('field_conditional' if conditional else 'field_required' if required else 'field_optional', '')
             if marker and key != 'no_flight':
                 field.label = format_html('{} ({})' if operator_review else
                                           '{} <span class="booking-requirement">{}</span>', field.label, marker)

@@ -441,7 +441,8 @@ class WebsiteQuotePilotTests(TestCase):
         response = self.client.post(f'{self.url}?lang=en', {**choose, 'action': 'choose'})
         self.assertContains(response, 'Booking details')
         self.assertContains(response, response.context['copy']['edit_drivers'])
-        self.assertNotContains(response, 'name="driver_count"')
+        self.assertContains(response, '<fieldset disabled data-edit-fields>')
+        self.assertContains(response, 'value="reprice_drivers"')
         self.assertNotContains(response, 'data-driver-exception')
         self.assertContains(response, '<strong class="booking-language">in English</strong>')
         self.assertContains(response, 'I don’t have a flight number')
@@ -575,8 +576,11 @@ class WebsiteQuotePilotTests(TestCase):
         self.assertTrue(form['driver_2_young'].value())
         self.assertEqual(form['driver_2_age'].value(), 20)
         self.assertEqual(form['driver_2_license_months'].value(), 8)
-        self.assertNotContains(checkout, 'name="driver_2_age"')
-        self.assertNotContains(checkout, 'name="driver_2_license_months"')
+        editor, booking = checkout.content.decode().split('</dialog>')
+        self.assertIn('<fieldset disabled data-edit-fields>', editor)
+        for field in ('driver_2_age', 'driver_2_license_months'):
+            self.assertIn(f'name="{field}"', editor)
+            self.assertNotIn(f'name="{field}"', booking)
         self.assertContains(checkout, 'class="priced-profile"', count=1)
         selection = {'selection': response.context['selection_token'], 'selected_options': [str(self.group.pk)]}
         edited = self.client.post(self.url, {**selection, 'action': 'edit'})

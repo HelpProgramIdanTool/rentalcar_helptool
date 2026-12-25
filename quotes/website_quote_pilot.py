@@ -376,7 +376,7 @@ def quote_flow(request, *, public):
     action = post.get('action') if post is not None else 'results' if returning else None
     if public and action == 'resend_send_booking':
         action = action.removeprefix('resend_')
-    booking_action = action in ('choose', 'book', 'send_booking', 'review')
+    booking_action = action in ('choose', 'book', 'send_booking', 'review', 'reprice_drivers')
     selecting = booking_action or action in ('offer', 'edit', 'results')
     payload = None
     token_source = post if post is not None else returning or {}
@@ -432,6 +432,9 @@ def quote_flow(request, *, public):
     booking_choice = None
     booking_form = None
     booking_labels = {}
+    driver_editor = form
+    driver_error = ''
+    repriced = False
     details = None
     if results:
         token = token_source['selection'] if feedback else selection_token(identity, lang, form.cleaned_data, results, calculation=calculation)
@@ -455,8 +458,38 @@ def quote_flow(request, *, public):
                 notice = wording['booking_unavailable']
             else:
                 booking_choice, = chosen
+                if action == 'reprice_drivers':
+                    # Preserve the signed route, extras and categories. Only driver inputs may change.
+                    revised = {key: value for key, value in payload['trip'].items() if not key.startswith('driver_')}
+                    revised.update({key: value for key, value in post.items()
+                                    if key.startswith('driver_') and key in form.fields})
+                    driver_editor = WebsiteQuotePilotForm(revised, wording=wording, categories=[*regular, *hybrids, *special])
+                    driver_error = wording['driver_edit_error']
+                    if driver_editor.is_valid():
+                        pricing = driver_editor.pricing_form(suppliers)
+                        if pricing.is_valid():
+                            candidate = quote_for_price_preview(pricing.cleaned_data, language=trip.language)
+                            offers, reasons = priced_options(candidate, driver_editor.cleaned_data, memberships, wording)
+                            same = next((item for item in offers if item['group'].pk == booking_choice['group'].pk), None)
+                            if same:
+                                trip, results, booking_choice, form = candidate, offers, same, driver_editor
+                                details = trip_details(trip, form.cleaned_data, wording)
+                                calculation = uuid4()
+                                if public:
+                                    WebsiteQuoteSubmission.objects.create(pk=calculation, public_at=timezone.now(), has_prices=True)
+                                token = selection_token(identity, lang, form.cleaned_data, results, calculation=calculation)
+                                driver_error = ''
+                                repriced = True
+                            else:
+                                driver_error = reasons.get(booking_choice['supplier'].supplier_name, wording['driver_edit_unavailable'])
                 trip.customer = Customer()
-                booking_initial = quoted_driver_fields(payload['trip'])
+                booking_initial = quoted_driver_fields(form.cleaned_data)
+                if action == 'reprice_drivers':
+                    for key, value in post.items():
+                        if (key in ('email', 'phone', 'address', 'pickup_address', 'return_address', 'flight',
+                                    'no_flight', 'review_message') or key.startswith('child_seat_')
+                                or (key.startswith('driver_') and key.endswith('_name'))):
+                            booking_initial[key] = value
                 if action == 'book':
                     # Forms opened just before rollout can carry the former contact step.
                     booking_initial.update(driver_1_name=post.get('customer_name', ''), email=post.get('customer_email', ''))
@@ -532,6 +565,7 @@ def quote_flow(request, *, public):
         'date_fields': ('pickup_date', 'return_date'), 'trip_summary': details, 'special_mailto': special_mailto,
         'offer_sent': offer_sent, 'resume_url': f'?resume={return_key}#results' if offer_sent else '',
         'booking_choice': booking_choice, 'booking_form': booking_form, 'booking_labels': booking_labels,
+        'driver_editor': driver_editor, 'driver_error': driver_error, 'repriced': repriced,
         'partner_names': ('Kaizen Rent', 'Car Free', 'MM Cars', 'One Rent'),
         'show_result_section': (form.is_bound and action != 'edit') or bool(notice),
         'handover_fields': [

@@ -17,7 +17,7 @@
   <div class="priced-count">
     <strong>{{ form.counter_copy.priced_driver_count }} · {{ form.selected_count }}</strong>
     {% if pilot_checkout %}
-    <button type="submit" class="back-control" name="action" value="edit" formnovalidate formaction="?lang={{ lang }}#id_driver_count">{% include 'quotes/website_quote_back_arrow.html' %} {{ form.counter_copy.edit_drivers }}</button>
+    <button type="button" class="back-control" data-edit-drivers aria-haspopup="dialog" aria-controls="driver-editor">{{ form.counter_copy.edit_drivers }}</button>
     {% else %}
     <p class="field-hint">{{ form.counter_copy.driver_contact }}</p>
     {% endif %}
