@@ -30,6 +30,7 @@
         {% if not public and request.user.is_staff %}<p class="pilot-label">{{ copy.pilot }}</p>{% endif %}
         <h1>{{ copy.title }}</h1>
         <p>{{ copy.intro }}</p>
+        {% if public %}<div class="booking-assurance"><strong>{{ copy.no_card }}</strong><p>{{ copy.process }}</p></div>{% endif %}
         <p class="partner-names">{% for supplier in partner_names %}<bdi>{{ supplier }}</bdi>{% if not forloop.last %} · {% endif %}{% endfor %}</p>
         <div class="intro-actions">
           <a href="#ask-idan" class="personal-link">
@@ -250,7 +251,7 @@
                   {% include 'quotes/website_quote_pilot_field.html' with field=selection.customer_name %}
                   {% include 'quotes/website_quote_pilot_field.html' with field=selection.customer_email %}
                 </div>
-                {% include 'quotes/website_verify.html' %}
+                {% if public %}<input type="text" name="contact_fax" value="" hidden tabindex="-1" autocomplete="off">{% endif %}
                 <button type="submit" class="secondary" name="action" value="offer">{{ copy.offer_action }}</button>
               </div>
             </div>

@@ -33,7 +33,7 @@ from .inquiry_import import suitable_group
 from .localization import presentation_for, translate_text
 from .location_catalog import city_choices
 from .models import CustomerBookingSettings, QuoteOption, WebsiteQuoteSubmission
-from .website_access import allow_request, visitor, verify
+from .website_access import allow_request, allow_unverified_request, visitor, verify
 from .price_preview import complete_preview_price, quote_for_price_preview
 from .services import calculate_quote_options
 from .website_quote_checkout import (
@@ -374,7 +374,7 @@ def quote_flow(request, *, public):
         returning = None
     offer_sent = bool(returning and returning['sent'] and request.GET.get('sent'))
     action = post.get('action') if post is not None else 'results' if returning else None
-    if public and action in ('resend_review', 'resend_send_booking', 'resend_offer'):
+    if public and action == 'resend_send_booking':
         action = action.removeprefix('resend_')
     booking_action = action in ('choose', 'book', 'send_booking', 'review')
     selecting = booking_action or action in ('offer', 'edit', 'results')
@@ -465,16 +465,20 @@ def quote_flow(request, *, public):
                     include_email=True, website_copy=wording, priced_drivers=True,
                     initial=booking_initial)
                 ready = sending and booking_form.is_valid()
-                if ready and public:
-                    verification = verify(request, booking_form.cleaned_data['email'], wording)
+                if ready and public and action == 'send_booking':
+                    verification = verify(request, booking_form.cleaned_data['email'], wording,
+                                          order=f"{payload['calculation']}:{booking_choice['group'].pk}")
+                elif ready and public and not allow_unverified_request(request, booking_form.cleaned_data['email']):
+                    ready = False
+                    notice = wording['request_limit']
                 if ready and not verification:
                     try:
                         return submit_website_booking(request, payload, trip, booking_choice,
                             booking_form, cfg, booking_labels, wording, public=public)
                     except ValidationError as error:
                         notice = error.messages[0]
-        elif public and (challenge := verify(request, selection.cleaned_data['customer_email'], wording)):
-            verification = challenge
+        elif public and not allow_unverified_request(request, selection.cleaned_data['customer_email']):
+            notice = wording['request_limit']
         else:
             try:
                 saved = store_website_offer(payload, author, trip, selection.cleaned_data, chosen, wording)

@@ -79,25 +79,25 @@ class PublicQuoteTests(TestCase):
         self.assertEqual(Client(enforce_csrf_checks=True).post(self.url, self.data).status_code, 403)
 
     def test_stolen_selection_and_bad_code_do_not_send(self):
-        data = self.selection()
+        data = {**self.booking_details(), 'no_flight':'on'}
         foreign = Client().post(self.url, data)
         self.assertFalse(foreign.context['selection_token'])
         code = self.challenge(data)
         self.client.post(self.url, {**data, 'verification_code': code+'1'})
-        self.client.post(self.url, {**data, 'verification_code': code, 'customer_email':'other@example.com'})
+        self.client.post(self.url, {**data, 'verification_code': code, 'email':'other@example.com'})
         self.assertEqual(len(mail.outbox), 2)
         self.assertEqual(Quote.objects.count(), self.before)
 
     def test_offer_once_owner_notice_and_statistics(self):
         data = self.selection()
-        data['verification_code'] = self.challenge(data)
         with self.captureOnCommitCallbacks(execute=True):
             result = self.client.post(self.url, data)
         self.assertEqual(result.status_code, 302)
         self.assertTrue(result.url.startswith(self.url+'?sent='))
         self.assertTrue(self.client.get(result.url).context['offer_sent'])
         self.assertEqual(self.client.post(self.url, data).status_code, 302)
-        self.assertEqual(len(mail.outbox), 3)
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertIn('/customer-booking/', mail.outbox[0].body)
         self.assertEqual(mail.outbox[-1].to, ['owner@example.com'])
         self.assertIsNone(WebsiteQuoteSubmission.objects.get().quote.created_by_user_id)
         self.assertEqual(WebsiteQuoteSubmission.objects.get().owner_notice, 'SENT')
@@ -120,7 +120,6 @@ class PublicQuoteTests(TestCase):
         invalid = self.client.post(self.url, {**data, 'action': 'choose'})
         self.assertContains(invalid, invalid.context['copy']['one_for_booking'])
         self.assertIsNone(invalid.context['booking_choice'])
-        data['verification_code'] = self.challenge(data)
         self.assertEqual(self.client.post(self.url, data).status_code, 302)
         quote = WebsiteQuoteSubmission.objects.get().quote
         resume = self.client.get(self.url + f'?resume={quote.pk}')
@@ -128,6 +127,10 @@ class PublicQuoteTests(TestCase):
                  'selected_options': [str(self.group.pk)], 'email': 'renter@example.com',
                  'phone': '972-52-0000000+', 'driver_count': 1, 'driver_1_name': 'Test Driver',
                  'consent': 'on', 'no_flight': 'on', 'address': ''}
+        prompt = self.client.post(self.url, order)
+        self.assertContains(prompt, 'name="verification_code"')
+        self.assertFalse(Booking.objects.exists())
+        order['verification_code'] = re.search(r'\b[0-9]{6}\b', mail.outbox[-1].body)[0]
         result = self.client.post(self.url, order)
         self.assertEqual(result.status_code, 302, result.context and result.context.get('notice'))
         self.assertEqual(quote.options.filter(is_included=True).count(), 2)
@@ -148,8 +151,8 @@ class PublicQuoteTests(TestCase):
 
     def test_review_only_does_not_send_supplier_order(self):
         data = {**self.booking_details(action='review'), 'no_flight':'on'}
-        data['verification_code'] = self.challenge(data)
         self.assertEqual(self.client.post(self.url,data).status_code, 302)
+        self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(CustomerBookingLink.objects.get().state, 'OWNER_REVIEW')
         self.assertFalse(Booking.objects.exists())
         self.assertEqual(mail.outbox[-1].to, ['owner@example.com'])
@@ -181,13 +184,12 @@ class PublicQuoteTests(TestCase):
 
     def test_verification_mail_failure_is_visible(self):
         with patch('quotes.website_access.send_mail', side_effect=OSError):
-            response = self.client.post(self.url, self.selection())
+            response = self.client.post(self.url, {**self.booking_details(), 'no_flight':'on'})
         self.assertTrue(response.context['verification']['error'])
         self.assertEqual(Quote.objects.count(), self.before)
 
     def test_guest_quote_link_opens_in_another_browser_and_keeps_guest_origin(self):
         data = self.selection()
-        data['verification_code'] = self.challenge(data)
         self.client.post(self.url, data)
         link = CustomerBookingLink.objects.get()
         url = reverse('quotes:customer_booking', args=[pilot.secret(link), link.quote.options.get().pk])
@@ -195,6 +197,32 @@ class PublicQuoteTests(TestCase):
         self.assertEqual(first.status_code, 200)
         self.assertNotContains(first, '/website-quote/pilot/')
         self.assertNotEqual(first.context['status'], 'blocked')
+        self.assertContains(first, first.context['website']['copy']['no_card'])
+        self.assertNotContains(first, 'name="verification_code"')
+
+    def test_customer_sees_payment_and_code_explanation_before_sending(self):
+        for lang in ('he', 'en'):
+            url = self.url + '?lang=' + lang
+            start = self.client.get(url)
+            wording = start.context['copy']
+            self.assertContains(start, wording['no_card'])
+            self.assertContains(start, wording['process'])
+            prices = self.client.post(url, self.data)
+            self.assertNotContains(prices, wording['verify_first'])
+            details = self.client.post(url, {'action':'choose', 'selection':prices.context['selection_token'],
+                                             'selected_options':[str(self.group.pk)]})
+            self.assertContains(details, wording['verify_first'])
+            self.assertContains(details, wording['no_card'])
+            self.assertContains(details, wording['request_code'])
+        self.assertFalse(mail.outbox)
+
+    def test_unverified_inquiries_are_still_limited(self):
+        with patch('quotes.website_quote_pilot.allow_unverified_request', return_value=False):
+            for data in (self.selection(), {**self.booking_details(action='review'), 'no_flight':'on'}):
+                result = self.client.post(self.url, data)
+                self.assertContains(result, result.context['copy']['request_limit'])
+        self.assertFalse(mail.outbox)
+        self.assertEqual(Quote.objects.count(), self.before)
 
     def test_invalid_driver_never_sends_a_code_or_saves_order(self):
         data = {**self.booking_details(), 'driver_2_name':'שם בעברית', 'no_flight':'on'}
@@ -204,7 +232,7 @@ class PublicQuoteTests(TestCase):
         self.assertFalse(Booking.objects.exists())
 
     def test_code_attempt_limit_blocks_even_correct_code(self):
-        data = self.selection()
+        data = {**self.booking_details(), 'no_flight':'on'}
         code = self.challenge(data)
         for _ in range(5):
             self.client.post(self.url, {**data,'verification_code':'wrong'})

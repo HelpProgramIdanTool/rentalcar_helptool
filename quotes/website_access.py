@@ -36,12 +36,19 @@ def allow_request(request, identity):
             and allow('network', request.META.get('REMOTE_ADDR', ''), 240, 60))
 
 
-def verify(request, email, copy):
+def allow_unverified_request(request, email):
+    return (allow('inquiry-address', email.strip().lower(), 4, 3600)
+            and allow('inquiry-visitor', visitor(request).pk, 5, 3600)
+            and allow('inquiry-mail', 'all', 60, 3600))
+
+
+def verify(request, email, copy, *, order):
     """Return None only after proving control of the destination in this session."""
     now = int(timezone.now().timestamp())
     address = email.strip().lower()
     entry = request.session.get('quote_check', {})
-    matches = entry.get('address') == address and entry.get('expires', 0) > now
+    matches = (entry.get('address') == address and entry.get('expires', 0) > now
+               and entry.get('order') == order)
     resend = request.POST.get('action', '').startswith('resend_')
 
     def prompt(key, active=True):
@@ -65,7 +72,7 @@ def verify(request, email, copy):
             return prompt('code_limit')
         if not secrets.compare_digest(entry['digest'], digest(entry['nonce'], code)):
             return prompt('code_bad')
-        request.session['quote_check'] = {'address': address, 'verified': True, 'expires': now + 1800}
+        request.session['quote_check'] = {'address': address, 'verified': True, 'order': order, 'expires': now + 1800}
         return authorized()
 
     if not (allow('resend', address, 1, 60) and allow('recipient', address, 4, 3600)
@@ -79,6 +86,6 @@ def verify(request, email, copy):
     if sent != 1:
         return prompt('code_failed', False)
     nonce = secrets.token_hex(16)
-    request.session['quote_check'] = {'address': address, 'expires': now + 600,
+    request.session['quote_check'] = {'address': address, 'order': order, 'expires': now + 600,
                                       'digest': digest(nonce, code), 'nonce': nonce}
     return prompt('code_sent')

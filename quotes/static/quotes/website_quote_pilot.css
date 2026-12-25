@@ -393,6 +393,9 @@ input[type=checkbox] { flex: none; inline-size: 1.2rem; block-size: 1.2rem; marg
 .supplier-help[open] summary [aria-hidden] { background: var(--accent-dark); color: white; }
 .supplier-help > div { background: var(--mint); padding: .8rem; border-radius: .6rem; margin-block: .4rem; font-size: 1.125rem; }
 .supplier-help p + p { margin-block-start: .45rem; }
+.booking-assurance { background: #e8f6ef; color: #104c40; padding: .8rem 1rem; border-inline-start: .28rem solid #146552; border-radius: .6rem; margin-block: .8rem; }
+.booking-assurance strong { display: block; color: #104c40; font-size: 1.25rem; }
+.booking-assurance p { color: #204e46; margin: .35rem 0 0; font-size: 1.125rem; }
 .hybrid-label { display: inline-block; color: var(--accent-dark); font-size: 1rem; background: var(--mint); border-radius: .3rem; padding: .15rem .4rem; }
 .select-option { display: flex; align-items: center; min-block-size: 2.75rem; gap: .4rem; cursor: pointer; font-size: 1.125rem; font-weight: 700; }
 .result-vehicle { grid-area: vehicle; display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: .65rem; align-items: center; }

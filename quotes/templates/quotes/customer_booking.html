@@ -60,6 +60,7 @@ input[type=checkbox]{width:24px;height:24px;vertical-align:middle}button,.help{d
 {% endif %}
 <p><strong>{{ labels.total }}: <bdi>{{ option.total_price_gross }} {{ option.currency }}</bdi></strong></p>
 <p>{{ labels.deposit }}: <bdi>{{ option.deposit_amount }} {{ option.deposit_currency }}</bdi></p>
+{% if website.copy.no_card %}<p><strong>{{ website.copy.no_card }}</strong></p>{% endif %}
 {% if website.overview.prepayment %}
 {% include 'quotes/website_quote_prepayment.html' with heading=website.copy.prepayment_title notice_text=website.overview.prepayment only %}
 {% endif %}

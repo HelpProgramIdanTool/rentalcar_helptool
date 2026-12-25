@@ -7,6 +7,7 @@
     <header class="section-title">
       <h1 id="results-title">{{ copy.booking_contact }}</h1>
       <p>{{ copy.booking_contact_help }}</p>
+      {% if public %}<div class="booking-assurance"><strong>{{ copy.no_card }}</strong><p>{{ copy.verify_first }}</p></div>{% endif %}
     </header>
 
     <section class="chosen-offer" aria-label="{{ copy.selection_title }}">
@@ -39,7 +40,7 @@
     </div>
     {% include 'quotes/website_verify.html' %}
     <div class="checkout-actions">
-      <button type="submit" class="primary" name="action" value="send_booking">{{ copy.send_supplier }}</button>
+      <button type="submit" class="primary" name="action" value="send_booking">{% if verification.active %}{{ copy.verify_send }}{% elif public %}{{ copy.request_code }}{% else %}{{ copy.send_supplier }}{% endif %}</button>
       <button type="submit" class="secondary" name="action" value="review">{{ copy.send_review }}</button>
     </div>
   </form>
