@@ -162,7 +162,7 @@ def attention_queue(request):
                 changes={"operator_user_id": request.user.pk}, created_by=actor)
             messages.success(request, "Подтверждение сохранено. Стоимость заказа не изменена.")
             return redirect("quotes:attention_queue")
-    bookings = attention_bookings(request.user)
+    bookings = attention_bookings(request.user).select_related('vehicle_group')
     page = Paginator(bookings, 30).get_page(request.GET.get("page"))
     show_dismissed = request.GET.get('requests') == 'removed'
     reviews = attention_customer_requests(request.user, dismissed=show_dismissed).select_related('quote__customer')
@@ -174,6 +174,7 @@ def attention_queue(request):
         option = options.get(review_option_id(review))
         review.option = option if option and option.quote_id == review.quote_id else None
     for row in page:
+        row.vehicle_name, row.vehicle_code = booking_vehicle_label(row)
         row.queue_number = number if row.pk == edited_booking_id else row.supplier_booking_number
     today = timezone.localdate()
     tasks = open_tasks(request.user).select_related('booking')

@@ -53,6 +53,7 @@
   <p><strong>{% translate "Email" %} в заказе:</strong> <bdi>{{ booking.customer_email_snapshot|default:'не указан' }}</bdi></p>
   <p><strong>{% translate "Водители" %}:</strong> {% for driver in booking.drivers.all %}<bdi>{{ driver.first_name }} {{ driver.last_name }}</bdi>{% if not forloop.last %}; {% endif %}{% empty %}{% translate "не указаны" %}{% endfor %}</p>
   <p>{{ booking.supplier }} · {{ booking.pickup_datetime|date:'d.m.Y H:i' }} — {{ booking.return_datetime|date:'d.m.Y H:i' }}</p>
+  <p><strong>{% translate "Класс автомобиля" %}:</strong> {% if booking.vehicle_name %}<bdi>{{ booking.vehicle_name }}{% if booking.vehicle_code %} ({{ booking.vehicle_code }}){% endif %}</bdi>{% else %}{% translate "не указан" %}{% endif %}</p>
   <p><strong>{% if booking.status == 'UPDATE_PENDING' %}Ожидает подтверждения изменений{% elif booking.status == 'DRAFT' %}{% translate 'Проверьте отправку письма поставщику' %}{% else %}Нет номера поставщика{% endif %}</strong></p>
   <p>{% translate "Ожидание с" %} {{ booking.waiting_since|date:'d.m.Y H:i' }} · прошло {{ booking.waiting_since|timesince }}</p>
   <p><a href="{% url 'quotes:supplier_message' booking.pk %}{% if booking.status == 'UPDATE_PENDING' %}?change=1{% endif %}">{% translate "Письмо" %} и история отправок</a></p>

@@ -8,7 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from customers.models import Customer
-from suppliers.models import Supplier
+from suppliers.models import Supplier, VehicleGroup
 from .attention import attention_bookings
 from .models import Booking, SupplierEmailDelivery
 
@@ -60,6 +60,18 @@ class AttentionQueueTests(TestCase):
         SupplierEmailDelivery.objects.create(booking=booking, token=uuid4(), status='MANUAL',
             sent_at=timezone.now(), recipient='supplier@example.com', subject='Invented update', body='Test')
         return booking
+
+    def test_queue_shows_ordered_class_code_and_imported_class(self):
+        group = VehicleGroup.objects.create(supplier=self.supplier, group_code='TEST-A',
+            group_name='Internal group', customer_name_en='Test automatic')
+        self.booking(status=Booking.Status.WAITING_CONFIRMATION, vehicle_group=group)
+        self.booking(status=Booking.Status.UPDATE_PENDING,
+            source_quote_snapshot={'historical_import': {'raw': {'D': 'Test historical class'}}})
+        self.booking(status=Booking.Status.WAITING_CONFIRMATION)
+        response = self.client.get(self.url)
+        self.assertContains(response, 'Класс автомобиля:</strong> <bdi>Test automatic (TEST-A)</bdi>')
+        self.assertContains(response, 'Класс автомобиля:</strong> <bdi>Test historical class</bdi>')
+        self.assertContains(response, 'Класс автомобиля:</strong> не указан')
 
     def test_queue_excludes_drafts_cancelled_archived_and_confirmed(self):
         for status in [Booking.Status.DRAFT, Booking.Status.CANCELLED, Booking.Status.CONFIRMED]:
