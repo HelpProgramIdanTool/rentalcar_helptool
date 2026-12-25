@@ -54,12 +54,22 @@ class PublicQuoteTests(TestCase):
 
     def test_company_help_shows_only_confirmed_desks_for_this_side(self):
         from suppliers.models import SupplierLocation
+        from .website_quote_pilot import pilot_copy
+        self.supplier.supplier_name = 'Test Network'
+        self.supplier.save(update_fields=['supplier_name'])
         location = SupplierLocation.objects.create(supplier=self.supplier, location_name='Test airport',
             location_code='DESK', city='Kraków', location_type='AIRPORT', airport_code='KRK',
             has_rental_desk=True, supports_return=False)
         for lang in ('he', 'en'):
-            response = self.client.post(self.url+'?lang='+lang, self.data)
+            from copy import deepcopy
+            copy = deepcopy(pilot_copy())
+            copy[lang]['coverage']['testnetwork'] = 'TEST-NETWORK-' + lang
+            with patch('quotes.website_quote_pilot.pilot_copy', return_value=copy):
+                response = self.client.post(self.url+'?lang='+lang, self.data)
             self.assertContains(response, 'class="supplier-help"')
+            help_text = response.content.decode().split('class="supplier-help"', 1)[1].split('</details>', 1)[0]
+            self.assertIn('TEST-NETWORK-' + lang, help_text)
+            self.assertNotIn('Krak', help_text)
             self.assertContains(response, response.context['copy']['airport_desk'], count=1)
             option, = response.context['results']
             self.assertEqual(option['pickup_desk'], 'KRK')
@@ -68,6 +78,7 @@ class PublicQuoteTests(TestCase):
         location.save()
         response = self.client.post(self.url, self.data)
         self.assertNotContains(response, response.context['copy']['airport_desk'])
+        self.assertEqual(response.context['results'][0]['coverage'], '')
 
     def test_edit_drivers_inside_checkout_preserves_car_contact_and_reprices(self):
         extra = self.add_extra('YOUNG_DRIVER', 30)

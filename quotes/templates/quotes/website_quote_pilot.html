@@ -158,7 +158,7 @@
                   <details class="supplier-help">
                     <summary class="supplier"><bdi>{{ option.supplier.supplier_name }}</bdi><span aria-hidden="true">?</span><span class="sr-only">{{ copy.firm_details }}</span></summary>
                     <div>
-                      {% if option.coverage %}<p><strong>{{ copy.coverage }}</strong> · <bdi dir="ltr">{{ option.coverage|join:", " }}</bdi></p>{% endif %}
+                      {% if option.coverage %}<p><strong>{{ option.coverage }}</strong></p>{% endif %}
                       <p>{{ copy.vip_benefits.0.title }}</p>
                       <p>{{ copy.vip_description }}</p>
                     </div>

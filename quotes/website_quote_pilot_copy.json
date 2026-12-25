@@ -88,7 +88,12 @@
     "edit_trip": "חזרה לפרטי הנסיעה ולבחירת רכב",
     "firm_details": "מה שונה בחברה הזאת?",
     "airport_desk": "דלפק בשדה",
-    "coverage": "בין הערים שבהן החברה פועלת בפולין",
+    "coverage": {
+      "kaizenrent": "לחברה סניפים ונקודות השכרה ברחבי פולין.",
+      "onerent": "לחברה סניפים בפריסה ארצית בפולין.",
+      "carfree": "לחברה סניפים ונקודות איסוף ברחבי פולין.",
+      "mmcars": "החברה מציעה שירותי מסירה ואיסוף של רכבים ברחבי פולין."
+    },
     "select_option": "בחרו בהצעה הזאת",
     "selection_title": "הזמנה או קבלת הצעה במייל",
     "selection_help": "להזמנה סמנו הצעה אחת בלבד. לקבלת הצעות במייל אפשר לסמן כמה הצעות.",
@@ -325,7 +330,12 @@
     "edit_trip": "Back to trip details and vehicle groups",
     "firm_details": "What’s different about this company?",
     "airport_desk": "Airport desk",
-    "coverage": "Service locations in Poland include",
+    "coverage": {
+      "kaizenrent": "The company has branches and rental locations across Poland.",
+      "onerent": "The company has a nationwide branch network in Poland.",
+      "carfree": "The company has branches and pickup points across Poland.",
+      "mmcars": "The company offers vehicle delivery and collection across Poland."
+    },
     "select_option": "Select this offer",
     "selection_title": "Book or email your offers",
     "selection_help": "Select just one offer to book. You can select several to receive by email.",

@@ -293,31 +293,27 @@ def priced_options(quote, data, choices, wording):
     return sorted(results, key=lambda item: (item['hybrid'], item['category_order'], item['currency'], item['total'])), driver_reasons
 
 
-def describe_companies(trip, results):
+def describe_companies(trip, results, wording):
     companies = offer_company_comparison((QuoteOption(supplier=row['supplier']) for row in results), trip.language)
     by_name = {}
     if companies:
         for firm in companies['companies']:
             by_name[firm['name']] = [row for key, row in zip(companies['keys'], firm['rows'])
                                     if key in ('age', 'fuel') and row['value'] != companies['unknown']]
-    locations = SupplierLocation.objects.filter(
-        supplier_id__in={row['supplier'].pk for row in results}, is_active=True,
-    ).only('supplier_id', 'city', 'country', 'location_type', 'airport_code',
-           'supports_pickup', 'supports_return', 'has_rental_desk')
-    coverage, desks = {}, set()
-    for location in locations:
-        if location.country.strip().casefold() in ('poland', 'pl', 'polska') and location.city.strip():
-            coverage.setdefault(location.supplier_id, set()).add(english_city_name(location.city))
-        if location.location_type == SupplierLocation.LocationType.AIRPORT and location.has_rental_desk:
-            for side in ('pickup', 'return'):
-                if getattr(location, f'supports_{side}'):
-                    desks.add((location.supplier_id, location.airport_code, side))
     airports = {side: airport_code_for_city(getattr(trip, f'{side}_city'))
                 for side in ('pickup', 'return') if getattr(trip, f'{side}_service') == 'AIRPORT'}
+    locations = SupplierLocation.objects.filter(
+        supplier_id__in={row['supplier'].pk for row in results}, is_active=True,
+        location_type=SupplierLocation.LocationType.AIRPORT, has_rental_desk=True,
+        airport_code__in=list(airports.values()),
+    ).only('supplier_id', 'airport_code', 'supports_pickup', 'supports_return')
+    desks = {(location.supplier_id, location.airport_code, side)
+             for location in locations for side in airports if getattr(location, f'supports_{side}')}
     for row in results:
         supplier = row['supplier']
         row['company_facts'] = by_name.get(supplier.supplier_name, [])
-        row['coverage'] = sorted(coverage.get(supplier.pk, ()))[:4]
+        name = ''.join(supplier.supplier_name.casefold().split())
+        row['coverage'] = wording['coverage'].get(name, '')
         for side in ('pickup', 'return'):
             code = airports.get(side)
             row[f'{side}_desk'] = code if code and (supplier.pk, code, side) in desks else ''
@@ -438,7 +434,7 @@ def quote_flow(request, *, public):
     details = None
     if results:
         token = token_source['selection'] if feedback else selection_token(identity, lang, form.cleaned_data, results, calculation=calculation)
-        comparison = describe_companies(trip, results)
+        comparison = describe_companies(trip, results, wording)
         details = trip_details(trip, form.cleaned_data, wording)
         if details['prepayment']:
             for option in results:
