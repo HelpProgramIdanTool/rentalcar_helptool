@@ -387,6 +387,12 @@ input[type=checkbox] { flex: none; inline-size: 1.2rem; block-size: 1.2rem; marg
 .result-heading { grid-area: heading; display: flex; justify-content: space-between; align-items: flex-start; gap: .25rem .6rem; flex-wrap: wrap; }
 .result-heading > div { min-inline-size: 0; }
 .supplier { display: block; color: var(--accent-dark); font-size: 1.125rem; font-weight: 700; }
+.supplier-help summary { display: flex; align-items: center; gap: .5rem; cursor: pointer; list-style: none; }
+.supplier-help summary::-webkit-details-marker { display: none; }
+.supplier-help summary [aria-hidden] { display: grid; place-items: center; width: 2rem; height: 2rem; flex: none; border: 1px solid #8eafa5; border-radius: 50%; background: var(--mint); }
+.supplier-help[open] summary [aria-hidden] { background: var(--accent-dark); color: white; }
+.supplier-help > div { background: var(--mint); padding: .8rem; border-radius: .6rem; margin-block: .4rem; font-size: 1.125rem; }
+.supplier-help p + p { margin-block-start: .45rem; }
 .hybrid-label { display: inline-block; color: var(--accent-dark); font-size: 1rem; background: var(--mint); border-radius: .3rem; padding: .15rem .4rem; }
 .select-option { display: flex; align-items: center; min-block-size: 2.75rem; gap: .4rem; cursor: pointer; font-size: 1.125rem; font-weight: 700; }
 .result-vehicle { grid-area: vehicle; display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: .65rem; align-items: center; }
@@ -408,6 +414,15 @@ input[type=checkbox] { flex: none; inline-size: 1.2rem; block-size: 1.2rem; marg
 .total-and-deposit .total { color: var(--accent-dark); font-size: 1.55rem; }
 .offer-inclusions { grid-area: breakdown; min-inline-size: 0; font-size: 1.125rem; }
 .offer-inclusions p { margin-block-start: .35rem; }
+.optional-costs { margin-block-start: .65rem; padding: .65rem; color: #693809; background: #fff7eb; border-radius: .6rem; }
+.optional-costs ul { padding: 0; margin: .25rem 0 0; list-style: none; }
+.optional-costs li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .15rem .5rem; padding-block: .4rem; border-top: 1px solid #e8d5be; }
+.optional-costs bdi { font-weight: 750; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.optional-costs .rate-missing { color: #55504a; }
+.checkout-path.booking-path:has(button:disabled) { background: #f5f7f9; border-color: #cbd4dc; }
+.booking-path button.primary:disabled { background: #dce2e7; color: #435260; border-color: #bbc7d1; box-shadow: none; cursor: not-allowed; opacity: 1; }
+.booking-path #booking-help [data-booking-locked] { padding: .7rem; background: #fff3da; color: #693809; border-inline-start: .25rem solid #b4690a; border-radius: .4rem; font-weight: 700; }
+.selection-tip[role=status] { font-weight: 700; color: var(--accent-dark); }
 .result > .guide-link { grid-area: guide; }
 .guide-link {
   min-inline-size: 0;

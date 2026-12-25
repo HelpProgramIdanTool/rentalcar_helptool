@@ -545,6 +545,7 @@ def calculate_quote_options(quote, *, vehicle_group=None, price_vehicle=True):
         if quote.cross_border_requested:
             not_requested.discard("CROSS_BORDER")
         excluded_items = []
+        optional_prices = dict.fromkeys(not_requested)
         for canonical_code in optional_labels:
             if canonical_code not in not_requested:
                 continue
@@ -559,7 +560,14 @@ def calculate_quote_options(quote, *, vehicle_group=None, price_vehicle=True):
             ).first()
             if not optional_extra:
                 continue
+            if any(line['extra'].pk == optional_extra.pk for line in lines):
+                optional_prices.pop(canonical_code)
             optional_rate = _active_extra_rate(optional_extra, pickup_date, quote.rental_days)
+            if optional_rate and canonical_code in optional_prices:
+                optional_prices[canonical_code] = {
+                    "amount": _quoted_extra_price(optional_extra, optional_rate, Decimal(quote.rental_days)),
+                    "currency": optional_rate.currency,
+                }
             if optional_rate:
                 excluded_items.append(
                     f"{optional_labels[canonical_code]} — {_rate_description(optional_rate)}"
@@ -586,6 +594,7 @@ def calculate_quote_options(quote, *, vehicle_group=None, price_vehicle=True):
             "extra_lines": lines,
             "unavailable_requests": unavailable_requests,
             "extras_total": extras_total,
+            "optional_prices": optional_prices,
             "total": subtotal + subagent_adjustment,
             "subagent_adjustment": subagent_adjustment,
             "subagent_pricing_method": (

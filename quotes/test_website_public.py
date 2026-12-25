@@ -32,6 +32,43 @@ class PublicQuoteTests(TestCase):
         self.assertEqual(len(mail.outbox), 1)
         return re.search(r'\b[0-9]{6}\b', mail.outbox[0].body)[0]
 
+    def test_optional_prices_cover_whole_trip_but_do_not_increase_total(self):
+        seat = self.add_extra('CHILD_SEAT', 9)
+        seat.rates.update(calculation_type='PER_DAY', maximum_amount_gross=70)
+        for lang in ('he', 'en'):
+            response = self.client.post(self.url+'?lang='+lang, {**self.data, 'cross_border_requested': ''})
+            option, = response.context['results']
+            self.assertEqual(option['total'], 1025)
+            self.assertContains(response, '+70.00 PLN')
+            self.assertContains(response, '+50.00 PLN')
+            self.assertContains(response, response.context['copy']['rate_missing'])
+            self.assertContains(response, response.context['copy']['multiple_title'])
+            self.assertContains(response, response.context['copy']['booking_locked'])
+            self.assertContains(response, 'aria-describedby="booking-help"')
+        self.add_extra('SNOW_CHAINS', 0)
+        updated = self.client.post(self.url, {**self.data, 'child_seat_quantity': 2})
+        self.assertEqual(updated.context['results'][0]['total'], 1215)
+        self.assertNotContains(updated, '+50.00 PLN')
+        self.assertNotContains(updated, '+70.00 PLN')
+        self.assertContains(updated, updated.context['copy']['no_fee'])
+
+    def test_company_help_shows_only_confirmed_desks_for_this_side(self):
+        from suppliers.models import SupplierLocation
+        location = SupplierLocation.objects.create(supplier=self.supplier, location_name='Test airport',
+            location_code='DESK', city='Kraków', location_type='AIRPORT', airport_code='KRK',
+            has_rental_desk=True, supports_return=False)
+        for lang in ('he', 'en'):
+            response = self.client.post(self.url+'?lang='+lang, self.data)
+            self.assertContains(response, 'class="supplier-help"')
+            self.assertContains(response, response.context['copy']['airport_desk'], count=1)
+            option, = response.context['results']
+            self.assertEqual(option['pickup_desk'], 'KRK')
+            self.assertEqual(option['return_desk'], '')
+        location.has_rental_desk = False
+        location.save()
+        response = self.client.post(self.url, self.data)
+        self.assertNotContains(response, response.context['copy']['airport_desk'])
+
     def test_guest_form_is_separate_and_no_employee_example(self):
         self.assertEqual(self.client.get(reverse('quotes:website_quote_pilot')).status_code, 302)
         response = self.client.get(self.url+'?example=krakow')
@@ -80,6 +117,9 @@ class PublicQuoteTests(TestCase):
             rate.save()
         data = self.selection()
         data['selected_options'].append(str(second.pk))
+        invalid = self.client.post(self.url, {**data, 'action': 'choose'})
+        self.assertContains(invalid, invalid.context['copy']['one_for_booking'])
+        self.assertIsNone(invalid.context['booking_choice'])
         data['verification_code'] = self.challenge(data)
         self.assertEqual(self.client.post(self.url, data).status_code, 302)
         quote = WebsiteQuoteSubmission.objects.get().quote

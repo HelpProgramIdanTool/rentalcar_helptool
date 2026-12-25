@@ -22,8 +22,8 @@ from django.views.decorators.http import require_GET, require_http_methods
 from config.driver_eligibility import assess_supplier_drivers, conditional_driver_details
 from config.driver_fees import YOUNG_DRIVER_CODES
 from customers.models import Customer
-from suppliers.models import OfferCity, RentalCountry, Supplier, VehicleGroup
-from .airport_pickup import airport_service_messages
+from suppliers.models import OfferCity, RentalCountry, Supplier, SupplierLocation, VehicleGroup
+from .airport_pickup import airport_code_for_city
 from .company_comparison import offer_company_comparison
 from .country_rules import country_code, location_country, location_country_name, route_flags
 from .customer_booking import DetailsForm, config as booking_settings
@@ -281,6 +281,11 @@ def priced_options(quote, data, choices, wording):
         option['show_seats'] = choice.web_kind not in MULTISEAT_TYPES
         option['transmission'] = wording['transmissions'].get(choice.transmission or group.transmission, '')
         option['supplier_code'] = supplier.supplier_code
+        option['addons'] = [
+            {'label': wording['extras'][code], 'per_seat': code == 'CHILD_SEAT',
+             'price': option['optional_prices'][code]}
+            for code in EXTRA_KEYS if code in option['optional_prices']
+        ]
         for line in option['extra_lines']:
             code = line['extra'].extra_code
             line['display_name'] = wording['extras'].get(code) or translate_text(line['name'], presentation)
@@ -295,10 +300,27 @@ def describe_companies(trip, results):
         for firm in companies['companies']:
             by_name[firm['name']] = [row for key, row in zip(companies['keys'], firm['rows'])
                                     if key in ('age', 'fuel') and row['value'] != companies['unknown']]
-    handover = airport_service_messages(trip, {row['supplier'].pk for row in results}, trip.language)
+    locations = SupplierLocation.objects.filter(
+        supplier_id__in={row['supplier'].pk for row in results}, is_active=True,
+    ).only('supplier_id', 'city', 'country', 'location_type', 'airport_code',
+           'supports_pickup', 'supports_return', 'has_rental_desk')
+    coverage, desks = {}, set()
+    for location in locations:
+        if location.country.strip().casefold() in ('poland', 'pl', 'polska') and location.city.strip():
+            coverage.setdefault(location.supplier_id, set()).add(english_city_name(location.city))
+        if location.location_type == SupplierLocation.LocationType.AIRPORT and location.has_rental_desk:
+            for side in ('pickup', 'return'):
+                if getattr(location, f'supports_{side}'):
+                    desks.add((location.supplier_id, location.airport_code, side))
+    airports = {side: airport_code_for_city(getattr(trip, f'{side}_city'))
+                for side in ('pickup', 'return') if getattr(trip, f'{side}_service') == 'AIRPORT'}
     for row in results:
-        row['company_facts'] = by_name.get(row['supplier'].supplier_name, [])
-        row['handover'] = handover.get(row['supplier'].pk, '').splitlines()
+        supplier = row['supplier']
+        row['company_facts'] = by_name.get(supplier.supplier_name, [])
+        row['coverage'] = sorted(coverage.get(supplier.pk, ()))[:4]
+        for side in ('pickup', 'return'):
+            code = airports.get(side)
+            row[f'{side}_desk'] = code if code and (supplier.pk, code, side) in desks else ''
     return companies
 
 
@@ -312,7 +334,6 @@ def trip_details(trip, data, wording):
     if trip.cross_border_requested:
         extras['CROSS_BORDER'] = 1
     requested = [{'label': wording['extras'][code], 'quantity': extras[code]} for code in EXTRA_KEYS if code in extras]
-    excluded = [wording['extras'][code] for code in EXTRA_KEYS if code not in extras]
     stops = []
     for side in ('pickup', 'return'):
         service = data[f'{side}_service']
@@ -321,7 +342,7 @@ def trip_details(trip, data, wording):
                       'datetime': getattr(trip, f'{side}_datetime'), 'service': label})
     pickup_country = location_country(trip.pickup_city) or location_country_name(trip.pickup_city)
     prepayment = wording['prepayment_text'] if route_flags('PL', pickup_country, '')['prepayment'] else ''
-    return {'stops': stops, 'requested': requested, 'excluded': excluded, 'prepayment': prepayment}
+    return {'stops': stops, 'requested': requested, 'prepayment': prepayment}
 
 
 @never_cache

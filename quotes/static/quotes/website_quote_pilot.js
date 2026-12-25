@@ -1,4 +1,20 @@
 const rentalForm = document.querySelector('#rental-form');
+const quoteSelection = document.querySelector('#quote-selection');
+if (quoteSelection) {
+  const tip = quoteSelection.querySelector('.selection-tip');
+  const initial = tip.textContent;
+  const booking = quoteSelection.querySelector('.booking-path');
+  const syncPaths = () => {
+    const count = quoteSelection.querySelectorAll('[name="selected_options"]:checked').length;
+    booking.querySelector('button').disabled = count !== 1;
+    booking.querySelector('[data-booking-next]').hidden = count > 1;
+    booking.querySelector('[data-booking-locked]').hidden = count <= 1;
+    tip.textContent = count > 1 ? tip.dataset.multiple : count === 1 ? tip.dataset.single : initial;
+  };
+  quoteSelection.addEventListener('change', syncPaths);
+  window.addEventListener('pageshow', syncPaths);
+  syncPaths();
+}
 
 function calendarDate(value) {
   const date = value.match(/^(\d{2})[.-](\d{2})[.-](\d{4})$/);

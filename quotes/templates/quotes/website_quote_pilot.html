@@ -154,7 +154,14 @@
             <article class="result">
               <div class="result-heading">
                 <div>
-                  <bdi class="supplier">{{ option.supplier.supplier_name }}</bdi>
+                  <details class="supplier-help">
+                    <summary class="supplier"><bdi>{{ option.supplier.supplier_name }}</bdi><span aria-hidden="true">?</span><span class="sr-only">{{ copy.firm_details }}</span></summary>
+                    <div>
+                      {% if option.coverage %}<p><strong>{{ copy.coverage }}</strong> · <bdi dir="ltr">{{ option.coverage|join:", " }}</bdi></p>{% endif %}
+                      <p>{{ copy.vip_benefits.0.title }}</p>
+                      <p>{{ copy.vip_description }}</p>
+                    </div>
+                  </details>
                   <h3>{{ option.category_name }}{% if option.hybrid %} <span class="hybrid-label">{{ copy.hybrid }}</span>{% endif %}</h3>
                 </div>
                 <label class="select-option">
@@ -179,9 +186,10 @@
                   {% endif %}
                 </div>
               </div>
-              {% if option.handover or option.company_facts %}
+              {% if option.pickup_desk or option.return_desk or option.company_facts %}
               <section class="firm-details" aria-label="{{ copy.firm_details }}">
-                {% for instruction in option.handover %}<p>{{ instruction }}</p>{% endfor %}
+                {% if option.pickup_desk %}<p><strong>{{ copy.pickup }}</strong> · {{ copy.airport_desk }} <bdi>{{ option.pickup_desk }}</bdi></p>{% endif %}
+                {% if option.return_desk %}<p><strong>{{ copy.return }}</strong> · {{ copy.airport_desk }} <bdi>{{ option.return_desk }}</bdi></p>{% endif %}
                 {% for fact in option.company_facts %}<p><strong>{{ fact.label }}</strong> · {{ fact.value }}</p>{% endfor %}
               </section>
               {% endif %}
@@ -189,7 +197,7 @@
                 <div><dt>{{ copy.total }}</dt><dd class="total"><bdi dir="ltr">{{ option.total|floatformat:"2u" }} {{ option.currency }}</bdi></dd></div>
                 <div><dt>{{ copy.deposit }}</dt><dd>{% if option.deposit_amount is not None %}<bdi dir="ltr">{{ option.deposit_amount|floatformat:"2u" }} {{ option.deposit_currency }}</bdi>{% else %}{{ copy.deposit_pending }}{% endif %}</dd></div>
               </dl>
-              <details class="offer-inclusions">
+              <details class="offer-inclusions" open>
                 <summary>{{ copy.for_this_offer }}</summary>
                 <p><strong>{{ copy.included }}</strong></p>
                 <ul>
@@ -198,9 +206,21 @@
                   <li>{{ line.display_name }} {% if line.quantity > 1 %}<bdi dir="ltr">× {{ line.quantity|floatformat:"-2u" }}</bdi>{% endif %}</li>
                   {% endfor %}
                 </ul>
-                {% if trip_summary.excluded %}
-                <p><strong>{{ copy.not_included }}</strong></p>
-                <ul>{% for extra in trip_summary.excluded %}<li>{{ extra }}</li>{% endfor %}</ul>
+                {% if option.addons %}
+                <div class="optional-costs">
+                  <strong>{{ copy.not_included }}</strong>
+                  <ul>
+                    {% for extra in option.addons %}
+                    <li>
+                      <span>{{ extra.label }}{% if extra.per_seat %} {{ copy.per_seat }}{% endif %}</span>
+                      {% if extra.price %}
+                        {% if extra.price.amount %}<bdi dir="ltr">+{{ extra.price.amount|floatformat:"2u" }} {{ extra.price.currency }}</bdi>
+                        {% else %}<strong>{{ copy.no_fee }}</strong>{% endif %}
+                      {% else %}<span class="rate-missing">{{ copy.rate_missing }}</span>{% endif %}
+                    </li>
+                    {% endfor %}
+                  </ul>
+                </div>
                 {% endif %}
               </details>
               {% if option.seat_guide %}
@@ -212,13 +232,16 @@
           <section class="checkout form-section" aria-labelledby="checkout-title">
             <div class="section-title">
               <h2 id="checkout-title">{{ copy.selection_title }}</h2>
-              <p class="selection-tip">{{ copy.selection_help }}</p>
+              <p class="selection-tip" role="status" data-single="{{ copy.single_status }}" data-multiple="{{ copy.multiple_status }}">{{ copy.selection_help }}</p>
             </div>
             <div class="checkout-paths">
               <div class="checkout-path booking-path">
                 <h3>{{ copy.book_title }}</h3>
-                <p>{{ copy.booking_next }}</p>
-                <button type="submit" class="primary" name="action" value="choose" formnovalidate>{{ copy.book_action }} <span aria-hidden="true">{% if lang == 'he' %}&#8592;{% else %}&#8594;{% endif %}</span></button>
+                <div id="booking-help">
+                  <p data-booking-next>{{ copy.booking_next }}</p>
+                  <p data-booking-locked hidden>{{ copy.booking_locked }}</p>
+                </div>
+                <button type="submit" class="primary" name="action" value="choose" aria-describedby="booking-help" formnovalidate>{{ copy.book_action }} <span aria-hidden="true">{% if lang == 'he' %}&#8592;{% else %}&#8594;{% endif %}</span></button>
               </div>
               <div class="checkout-path">
                 <h3>{{ copy.offer_title }}</h3>
