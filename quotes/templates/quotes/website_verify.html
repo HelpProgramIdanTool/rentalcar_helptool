@@ -1,0 +1,17 @@
+{% if public %}
+  <input type="text" name="contact_fax" value="" hidden tabindex="-1" autocomplete="off">
+  {% if verification %}
+    <div class="email-check" tabindex="-1" data-action="{{ requested_action }}">
+      <strong><bdi>{{ verification.email }}</bdi></strong>
+      <p role="{% if verification.error %}alert{% else %}status{% endif %}">{{ verification.message }}</p>
+      {% if verification.active %}
+        <label>{{ copy.code_label }}
+          <input name="verification_code" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="6" size="8">
+        </label>
+        <button type="submit" name="action" value="resend_{{ requested_action }}">{{ copy.code_again }}</button>
+      {% endif %}
+    </div>
+  {% else %}
+    <p class="field-hint">{{ copy.verify_first }}</p>
+  {% endif %}
+{% endif %}

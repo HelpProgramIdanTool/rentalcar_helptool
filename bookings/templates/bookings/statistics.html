@@ -10,6 +10,7 @@
   <header class="statistics-header">
     <h1>{% translate "Статистика и подсчёты" %}</h1>
     <nav class="statistics-nav" aria-label="{% translate 'Статистика и подсчёты' %}">
+      <a href="{% url 'quotes:website_report' %}">Самостоятельный расчёт <span aria-hidden="true">→</span></a>
       <a href="{% url 'quotes:operations' %}">{% translate "Выдачи и возвраты за период" %} <span aria-hidden="true">→</span></a>
       <a href="{% url 'quotes:geography' %}?year={{ year }}">{% translate "География и календарь" %} <span aria-hidden="true">→</span></a>
     </nav>

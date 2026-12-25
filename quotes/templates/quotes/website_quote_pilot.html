@@ -27,7 +27,7 @@
     {% if not results and not offer_sent %}
     <div class="welcome">
       <div class="intro">
-        {% if request.user.is_staff %}<p class="pilot-label">{{ copy.pilot }}</p>{% endif %}
+        {% if not public and request.user.is_staff %}<p class="pilot-label">{{ copy.pilot }}</p>{% endif %}
         <h1>{{ copy.title }}</h1>
         <p>{{ copy.intro }}</p>
         <p class="partner-names">{% for supplier in partner_names %}<bdi>{{ supplier }}</bdi>{% if not forloop.last %} · {% endif %}{% endfor %}</p>
@@ -204,7 +204,7 @@
                 {% endif %}
               </details>
               {% if option.seat_guide %}
-              {% include 'quotes/website_quote_seat_guide.html' with guide=option.seat_guide copy=copy only %}
+              {% include 'quotes/website_quote_seat_guide.html' with guide=option.seat_guide copy=copy public=public only %}
               {% endif %}
             </article>
             {% endfor %}
@@ -227,6 +227,7 @@
                   {% include 'quotes/website_quote_pilot_field.html' with field=selection.customer_name %}
                   {% include 'quotes/website_quote_pilot_field.html' with field=selection.customer_email %}
                 </div>
+                {% include 'quotes/website_verify.html' %}
                 <button type="submit" class="secondary" name="action" value="offer">{{ copy.offer_action }}</button>
               </div>
             </div>

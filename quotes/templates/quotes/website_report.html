@@ -1,0 +1,25 @@
+{% extends 'customers/base.html' %}
+{% load static %}
+{% block title %}Самостоятельный расчёт{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'quotes/statistics.css' %}">{% endblock %}
+{% block content %}
+<div class="statistics-page">
+  <a href="{% url 'quotes:statistics' %}">← Статистика и подсчёты</a>
+  <h1>Самостоятельный расчёт</h1>
+  <p>Ссылки для клиентов · <a href="{{ public_url }}?lang=he">Иврит</a> · <a href="{{ public_url }}?lang=en">Английский</a></p>
+  <nav class="statistics-nav"><a href="?days=7">7 дней</a><a href="?days=30">30 дней</a><a href="?days=90">90 дней</a><a href="?days=all">Всё время</a></nav>
+  <h2>{% if days %}За последние {{ days }} дней{% else %}За всё время{% endif %}</h2>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px">
+  {% for key,value in totals.items %}
+    <div style="background:white;border:1px solid #d5dfec;border-radius:12px;padding:16px">
+      {% if key == 'calculations' %}Расчёты{% elif key == 'missing' %}Без цены{% elif key == 'requests' %}Обращения{% elif key == 'sent' %}Оферты по почте{% elif key == 'reviews' %}На проверку Идану{% elif key == 'waiting' %}Ждут подтверждения{% else %}Подтверждённые заказы{% endif %}
+      <strong style="display:block;font-size:1.75rem;color:#1454ad">{{ value }}</strong>
+    </div>
+  {% endfor %}
+  </div>
+  <p>Период определяется датой расчёта. Одно обращение — один расчёт, по которому клиент запросил оферту по почте, передал заявку на проверку или оформил заказ. Этапы могут пересекаться.</p>
+  <p>Заказы показаны по текущему статусу, включая заказы из письма. В подтверждённые входят также активные, завершённые и ожидающие подтверждения изменений.</p>
+  {% if alerts %}<h2>Проверить отправку писем</h2>
+  {% for row in alerts %}<p><a href="{% url 'quotes:inquiry_saved' row.quote.quote_number %}">{{ row.quote.quote_number }}</a> · {% if row.email_state == 'SENDING' %}отправка клиенту не подтверждена{% else %}проверь уведомление владельцу{% endif %}</p>{% endfor %}{% endif %}
+</div>
+{% endblock %}

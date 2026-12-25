@@ -37,6 +37,7 @@
       <label class="checkbox-row booking-consent">{{ form.consent }} <span>{{ form.consent.label }}</span></label>
       {{ form.consent.errors }}
     </div>
+    {% include 'quotes/website_verify.html' %}
     <div class="checkout-actions">
       <button type="submit" class="primary" name="action" value="send_booking">{{ copy.send_supplier }}</button>
       <button type="submit" class="secondary" name="action" value="review">{{ copy.send_review }}</button>

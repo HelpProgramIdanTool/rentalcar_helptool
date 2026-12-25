@@ -50,7 +50,7 @@
   <section class="child-seats">
     <h2>{{ labels.seats_title }}</h2>
     {% if seat_guide %}
-      {% include 'quotes/website_quote_seat_guide.html' with guide=seat_guide copy=form.counter_copy via_offer=option only %}
+      {% include 'quotes/website_quote_seat_guide.html' with guide=seat_guide copy=form.counter_copy via_offer=option public=public only %}
     {% elif not form.operator_review %}
       <p class="field-hint">{{ form.counter_copy.seat_guide_missing }}</p>
     {% endif %}

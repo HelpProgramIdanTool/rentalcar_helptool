@@ -1,5 +1,15 @@
 {
   "he": {
+    "code_subject": "קוד האימות שלכם | Poland Rent a Car",
+    "code_body": "קוד האימות שלכם הוא {code}. הקוד תקף ל־10 דקות. הקלידו אותו בטופס בלבד. אם לא ביקשתם קוד, אפשר להתעלם מההודעה.",
+    "code_sent": "שלחתי לכם קוד למייל. הקלידו אותו כאן ולחצו שוב על כפתור השליחה. הקוד תקף ל־10 דקות.",
+    "code_label": "קוד אימות בן 6 ספרות",
+    "code_again": "שלחו לי קוד חדש",
+    "code_bad": "הקוד שגוי. בדקו את הקוד במייל האחרון ונסו שוב.",
+    "code_failed": "לא הצלחתי לשלוח את הקוד. נסו שוב בעוד דקה או פנו אליי במייל.",
+    "code_limit": "היו כמה ניסיונות ברצף. המתינו מעט ונסו שוב או פנו אליי במייל.",
+    "request_limit": "התקבלו הרבה בקשות ברצף. חזרו לטופס ונסו שוב בעוד דקה.",
+    "verify_first": "לפני השליחה הראשונה תתבקשו לאמת את כתובת המייל בקוד קצר.",
     "title": "השכרת רכב בפולין בתנאי Idan VIP",
     "intro": "אני עידן, הנציג הרשמי של ארבע חברות השכרה מקומיות שבדקתי ובחרתי. כולן התחייבו לסטנדרט השירות ולחבילת הביטוח שסיכמתי עבור הלקוחות שלי. אפשר להתייעץ איתי אישית בכל שלב.",
     "vip_title": "יודעים מראש מה משלמים",
@@ -207,6 +217,16 @@
     }
   },
   "en": {
+    "code_subject": "Your verification code | Poland Rent a Car",
+    "code_body": "Your code is {code}. It expires in 10 minutes. Enter it only in the rental form. If you did not request a code, ignore this email.",
+    "code_sent": "I sent you a code by email. Enter it below and press send again. The code is valid for 10 minutes.",
+    "code_label": "Six-digit verification code",
+    "code_again": "Send a new code",
+    "code_bad": "That code didn’t match. Check the latest email and try again.",
+    "code_failed": "I couldn’t send the code. Try again in a minute or contact me by email.",
+    "code_limit": "Too many attempts. Please wait a while or contact me by email.",
+    "request_limit": "Too many requests. Go back to the form and try again in a minute.",
+    "verify_first": "Before sending your first request, you’ll confirm your email with a short code.",
     "title": "Car rental in Poland with Idan VIP",
     "intro": "I’m Idan, the official representative of four local rental companies I’ve vetted and selected. They’ve agreed to the service standards and insurance package I arranged for my customers. If you have a question at any stage, you can speak directly with me.",
     "vip_title": "Know the full price up front",

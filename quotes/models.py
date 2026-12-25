@@ -185,6 +185,17 @@ class WebsiteQuoteSubmission(models.Model):
     id = models.UUIDField(primary_key=True, editable=False)
     quote = models.OneToOneField(Quote, on_delete=models.CASCADE, null=True, blank=True)
     email_state = models.CharField(max_length=10, blank=True)
+    public_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    has_prices = models.BooleanField(default=False)
+    requested_review = models.BooleanField(default=False)
+    owner_notice = models.CharField(max_length=10, blank=True)
+
+
+class WebsiteRequestLimit(models.Model):
+    """Short-lived shared counters for all web workers. No raw addresses."""
+    bucket = models.CharField(primary_key=True, max_length=64)
+    expires = models.DateTimeField(db_index=True)
+    used = models.PositiveIntegerField(default=0)
 
 
 class QuoteTemplate(models.Model):

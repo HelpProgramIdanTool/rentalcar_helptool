@@ -1,7 +1,8 @@
-"""Staff preview of a standalone, read-only quote form for customers."""
+"""Separate employee and customer entry points to the same pricing flow."""
 
 import json
 import unicodedata
+from uuid import uuid4
 from datetime import time
 from functools import lru_cache
 from pathlib import Path
@@ -11,7 +12,7 @@ from django import forms
 from django.contrib.auth.decorators import login_required
 from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -31,7 +32,8 @@ from .forms import FirstInquiryForm
 from .inquiry_import import suitable_group
 from .localization import presentation_for, translate_text
 from .location_catalog import city_choices
-from .models import CustomerBookingSettings, QuoteOption
+from .models import CustomerBookingSettings, QuoteOption, WebsiteQuoteSubmission
+from .website_access import allow_request, visitor, verify
 from .price_preview import complete_preview_price, quote_for_price_preview
 from .services import calculate_quote_options
 from .website_quote_checkout import (
@@ -327,11 +329,32 @@ def trip_details(trip, data, wording):
 @require_http_methods(['GET', 'POST'])
 def website_quote_pilot(request):
     _pilot_only(request)
+    return quote_flow(request, public=False)
+
+
+@never_cache
+@require_http_methods(['GET', 'POST'])
+def website_quote(request):
+    if request.method == 'POST' and not allow_request(request, visitor(request)):
+        lang = 'en' if request.GET.get('lang') == 'en' else 'he'
+        return HttpResponse(pilot_copy()[lang]['request_limit'], status=429,
+                            headers={'Retry-After': '60'}, content_type='text/plain; charset=utf-8')
+    return quote_flow(request, public=True)
+
+
+def quote_flow(request, *, public):
+    identity = visitor(request) if public else request.user
+    author = None if public else request.user
+    verification = None
     post = request.POST if request.method == 'POST' else None
     return_key = request.GET.get('resume') or request.GET.get('sent')
     returning = request.session.get(RETURN_SESSION_KEY, {}).get(return_key) if post is None else None
+    if returning and bool(returning.get('public')) != public:
+        returning = None
     offer_sent = bool(returning and returning['sent'] and request.GET.get('sent'))
     action = post.get('action') if post is not None else 'results' if returning else None
+    if public and action in ('resend_review', 'resend_send_booking', 'resend_offer'):
+        action = action.removeprefix('resend_')
     booking_action = action in ('choose', 'book', 'send_booking', 'review')
     selecting = booking_action or action in ('offer', 'edit', 'results')
     payload = None
@@ -339,9 +362,9 @@ def website_quote_pilot(request):
     if selecting:
         try:
             if action in ('edit', 'results'):
-                payload = open_selection(token_source.get('selection', ''), request.user, max_age=8 * 60 * 60)
+                payload = open_selection(token_source.get('selection', ''), identity, max_age=8 * 60 * 60)
             else:
-                payload = open_selection(token_source.get('selection', ''), request.user)
+                payload = open_selection(token_source.get('selection', ''), identity)
         except signing.BadSignature:
             pass
     lang = payload['lang'] if payload else ('en' if request.GET.get('lang') == 'en' else 'he')
@@ -349,7 +372,7 @@ def website_quote_pilot(request):
     wording = pilot_copy()[lang]
     regular, hybrids, special, memberships = catalogue(hebrew, wording)
     # Test data is opt-in even when the same template is used for a customer.
-    staff_example = request.user.is_staff and request.method == 'GET' and request.GET.get('example') == 'krakow'
+    staff_example = not public and request.user.is_staff and request.method == 'GET' and request.GET.get('example') == 'krakow'
     initial = EXAMPLE if staff_example else None
     incoming = payload['trip'] if payload else None if selecting else post
     form = WebsiteQuotePilotForm(incoming, initial=initial, wording=wording, categories=[*regular, *hybrids, *special])
@@ -372,6 +395,9 @@ def website_quote_pilot(request):
         if not results and not notice:
             key = 'special_help' if manual_selected else 'driver_no_prices' if form.cleaned_data['driver_profile'] == 'review' else 'no_prices'
             notice = wording[key]
+    calculation = payload['calculation'] if public and payload else uuid4()
+    if public and not selecting and post and form.is_valid():
+        WebsiteQuoteSubmission.objects.create(pk=calculation, public_at=timezone.now(), has_prices=bool(results))
     feedback = (action == 'offer' or booking_action) and bool(payload)
     previous_choices = token_source.getlist('selected_options') if post is not None else token_source.get('selected_options', [])
     selection_data = post.copy() if feedback else None
@@ -387,7 +413,7 @@ def website_quote_pilot(request):
     booking_labels = {}
     details = None
     if results:
-        token = token_source['selection'] if feedback else selection_token(request.user, lang, form.cleaned_data, results)
+        token = token_source['selection'] if feedback else selection_token(identity, lang, form.cleaned_data, results, calculation=calculation)
         comparison = describe_companies(trip, results)
         details = trip_details(trip, form.cleaned_data, wording)
         if details['prepayment']:
@@ -398,7 +424,7 @@ def website_quote_pilot(request):
         chosen = [option for option in results if str(option['group'].pk) in ids]
         if not still_current(payload, chosen):
             notice = wording['price_changed']
-            token = selection_token(request.user, lang, form.cleaned_data, results)
+            token = selection_token(identity, lang, form.cleaned_data, results, calculation=calculation)
         elif booking_action and len(chosen) != 1:
             selection.add_error('selected_options', wording['one_for_booking'])
         elif booking_action:
@@ -417,22 +443,27 @@ def website_quote_pilot(request):
                 booking_form = DetailsForm(post if sending else None, quote=trip, labels=booking_labels,
                     include_email=True, website_copy=wording, priced_drivers=True,
                     initial=booking_initial)
-                if sending and booking_form.is_valid():
+                ready = sending and booking_form.is_valid()
+                if ready and public:
+                    verification = verify(request, booking_form.cleaned_data['email'], wording)
+                if ready and not verification:
                     try:
                         return submit_website_booking(request, payload, trip, booking_choice,
-                            booking_form, cfg, booking_labels, wording)
+                            booking_form, cfg, booking_labels, wording, public=public)
                     except ValidationError as error:
                         notice = error.messages[0]
+        elif public and (challenge := verify(request, selection.cleaned_data['customer_email'], wording)):
+            verification = challenge
         else:
             try:
-                saved = store_website_offer(payload, request.user, trip, selection.cleaned_data, chosen, wording)
+                saved = store_website_offer(payload, author, trip, selection.cleaned_data, chosen, wording)
             except ValidationError as error:
                 notice = error.messages[0]
             else:
-                state = send_website_offer(saved, request.user)
+                state = send_website_offer(saved, author)
                 if state == 'sent':
-                    remember_website_return(request, saved, token, ids, sent=True)
-                    return redirect(f'{reverse("quotes:website_quote_pilot")}?sent={saved.pk}#results')
+                    remember_website_return(request, saved, token, ids, sent=True, public=public)
+                    return redirect(f'{request.path}?sent={saved.pk}#results')
                 notice = wording[f'offer_email_{state}']
     if results and trip.extra_requests.get('CHILD_SEAT'):
         selected = {(option['supplier_code'], option['supplier'].supplier_name) for option in results}
@@ -467,6 +498,7 @@ def website_quote_pilot(request):
             'subject': wording['request_only'], 'body': '\n'.join([*labels, *route]),
         })
     response = render(request, 'quotes/website_quote_pilot.html', {
+        'public': public, 'verification': verification, 'requested_action': action,
         'lang': lang, 'direction': 'rtl' if hebrew else 'ltr', 'copy': wording,
         'form': form, 'results': results, 'days': days, 'notice': notice, 'trip': trip,
         'driver_reasons': driver_reasons if not results else {},
@@ -486,6 +518,7 @@ def website_quote_pilot(request):
         'category_sections': [section for section in category_sections if section['cards']],
     })
     response['X-Robots-Tag'] = 'noindex, nofollow'
+    response['Content-Language'] = lang
     response['Referrer-Policy'] = 'same-origin'
     return response
 
@@ -495,6 +528,12 @@ def website_quote_pilot(request):
 @require_GET
 def website_quote_pilot_seat_guide(request, code):
     _pilot_only(request)
+    return website_seat_guide(request, code)
+
+
+@never_cache
+@require_GET
+def website_seat_guide(request, code):
     suppliers = Supplier.objects.filter(
         supplier_code=code, status=Supplier.Status.ACTIVE,
     ).values_list('supplier_code', 'supplier_name')

@@ -5,7 +5,7 @@
     <span class="category-content">
       <span class="category-name">{{ card.label }}{% if card.hybrid %} <span class="hybrid-label">{{ copy.hybrid }}</span>{% endif %}</span>
       {% if card.examples %}
-      <span class="category-examples">{% for model in card.examples %}<bdi>{{ model }}</bdi>{% if not forloop.last %}, {% endif %}{% endfor %} {{ copy.or_similar }}</span>
+      <span class="category-examples"><bdi dir="ltr">{% for model in card.examples %}<bdi>{{ model }}</bdi>{% if not forloop.last %}, {% endif %}{% endfor %}</bdi> {{ copy.or_similar }}</span>
       {% endif %}
       {% if card.photo %}<span class="model-example">{{ copy.model_example }}</span>{% endif %}
       {% if card.request_only %}<span class="request-only">{{ copy.request_only }}</span>{% endif %}

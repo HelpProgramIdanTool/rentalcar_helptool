@@ -20,12 +20,16 @@ from .price_preview import preview_prices
 from bookings.paste_entry import paste_booking
 from .customer_booking import customer_booking
 from .location_catalog import public_locations
-from .website_quote_pilot import website_quote_pilot, website_quote_pilot_seat_guide
+from .website_report import report as website_report
+from .website_quote_pilot import website_quote_pilot, website_quote_pilot_seat_guide, website_quote, website_seat_guide
 
 app_name = "quotes"
 
 urlpatterns = [
     path('public/locations/', public_locations, name='public_locations'),
+    path('statistics/website/', website_report, name='website_report'),
+    path('website-quote/', website_quote, name='website_quote'),
+    path('website-quote/child-seat/<str:code>/', website_seat_guide, name='website_seat_guide'),
     path('website-quote/pilot/', website_quote_pilot, name='website_quote_pilot'),
     path('website-quote/pilot/child-seat/<str:code>/', website_quote_pilot_seat_guide, name='website_quote_pilot_seat_guide'),
     path('customer-booking/<str:token>/<int:option_id>/', customer_booking, name='customer_booking'),

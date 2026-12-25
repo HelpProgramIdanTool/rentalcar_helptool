@@ -410,8 +410,12 @@ def blocking_reason(link, option, *, operator_review=False):
         return 'unavailable'
     if not 1 <= q.driver_count <= 20:
         return 'driver_review'
-    if option.calculation_snapshot.get('requires_manual_booking', False) or q.created_by_user_id is None:
+    if option.calculation_snapshot.get('requires_manual_booking', False):
         return 'manual_review'
+    if q.created_by_user_id is None:
+        from .models import WebsiteQuoteSubmission
+        if not WebsiteQuoteSubmission.objects.filter(quote=q, public_at__isnull=False, has_prices=True).exists():
+            return 'manual_review'
     # Cross-border stays fixed to the saved offer. The shared booking calculator
     # checks its tariff/conditions; the public payload cannot toggle it.
     return ''
@@ -488,11 +492,14 @@ def owner_review(link, option, cfg, labels, form):
                   ('' if value is None else str(value))
                   for key, value in form.cleaned_data.items() if key != 'consent' and not form.fields[key].disabled}
         values['driver_count'] = str(form.selected_count)
-        values['_review_delivery'] = 'SENDING' if cfg.email_owner_on_review else 'SKIPPED'
+        from .models import WebsiteQuoteSubmission
+        public = WebsiteQuoteSubmission.objects.filter(quote=quote, public_at__isnull=False).update(requested_review=True)
+        notify = cfg.email_owner_on_review or public
+        values['_review_delivery'] = 'SENDING' if notify else 'SKIPPED'
         values['_option_id'] = option.pk
         locked.draft_data, locked.state = values, CustomerBookingLink.OWNER_REVIEW
         locked.save(update_fields=['draft_data', 'state'])
-    if not cfg.email_owner_on_review:
+    if not notify:
         return
     review_url = cfg.public_base_url.rstrip('/') + reverse('quotes:customer_review', args=[link.pk])
     pickup = timezone.localtime(quote.pickup_datetime)
@@ -687,7 +694,10 @@ def website_booking_display(request, option):
         return None
     overview = trip_details(quote, data, wording)
     back_url = ''
-    if request.user.is_staff and str(quote.pk) in request.session.get(RETURN_SESSION_KEY, {}):
+    entry = request.session.get(RETURN_SESSION_KEY, {}).get(str(quote.pk))
+    if entry and entry.get('public'):
+        back_url = f'{reverse("quotes:website_quote")}?resume={quote.pk}#results'
+    elif entry and request.user.is_staff:
         back_url = f'{reverse("quotes:website_quote_pilot")}?resume={quote.pk}#results'
     return {'copy': wording, 'title': option.customer_vehicle_name, 'overview': overview, 'back_url': back_url}
 

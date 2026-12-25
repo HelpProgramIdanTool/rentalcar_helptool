@@ -55,13 +55,13 @@ def _price_stamp(option):
     return hashlib.sha256(json.dumps(amount).encode()).hexdigest()
 
 
-def selection_token(user, lang, trip_data, results):
+def selection_token(user, lang, trip_data, results, *, calculation=None):
     trip = dict(trip_data)
     for side in ('pickup', 'return'):
         trip[f'{side}_date'] = trip[f'{side}_date'].isoformat()
         trip[f'{side}_time'] = trip[f'{side}_time'].strftime('%H:%M')
     return signing.dumps({
-        'calculation': str(uuid4()), 'user': str(user.pk), 'lang': lang, 'trip': trip,
+        'calculation': str(calculation or uuid4()), 'user': str(user.pk), 'lang': lang, 'trip': trip,
         'prices': {str(row['group'].pk): _price_stamp(row) for row in results},
     }, salt=SELECTION_SALT, compress=True)
 
@@ -85,12 +85,24 @@ def quoted_driver_fields(trip_data):
 
 
 @transaction.atomic
-def store_website_offer(payload, user, trip, recipient, options, wording):
-    selection, _ = WebsiteQuoteSubmission.objects.get_or_create(pk=payload['calculation'])
-    selection = WebsiteQuoteSubmission.objects.select_for_update().get(pk=selection.pk)
+def store_website_offer(payload, user, trip, recipient, options, wording, *, booking=False):
+    if user is not None:
+        WebsiteQuoteSubmission.objects.get_or_create(pk=payload['calculation'])
+    selection = WebsiteQuoteSubmission.objects.select_for_update().get(pk=payload['calculation'])
+    if (selection.public_at is not None) != (user is None):
+        raise ValidationError(wording['selection_expired'])
     if selection.quote_id:
         quote = selection.quote
-        if (quote.created_by_user_id != user.pk
+        if booking and user is None and selection.email_state == 'SENT':
+            choice, = options
+            if (quote.created_by_user_id is not None
+                    or quote.customer.email.casefold() != recipient['customer_email'].casefold()
+                    or not quote.options.filter(vehicle_group=choice['group'], is_included=True,
+                        total_price_gross=choice['total'], currency=choice['currency'],
+                        deposit_amount=choice['deposit_amount'], deposit_currency=choice['deposit_currency']).exists()):
+                raise ValidationError(wording['selection_already_used'])
+            return quote
+        if (quote.created_by_user_id != (user.pk if user else None)
                 or quote.customer.email != recipient['customer_email']
                 or quote.customer.first_name != recipient['customer_name']
                 or set(quote.options.filter(is_included=True).values_list('vehicle_group_id', flat=True))
@@ -103,7 +115,7 @@ def store_website_offer(payload, user, trip, recipient, options, wording):
     trip.created_by_user = user
     trip.pickup_location_text = f'{trip.pickup_city} · {wording["services"][trip.pickup_service]}'
     trip.return_location_text = f'{trip.return_city} · {wording["services"][trip.return_service]}'
-    trip.internal_notes = 'Website quote pilot'
+    trip.internal_notes = 'Website quote pilot' if user else 'Website self-service'
     luggage = payload['trip'].get('luggage', 0)
     if luggage:
         trip.customer_notes = f'{wording["fields"]["luggage"]} — {luggage}'
@@ -127,17 +139,23 @@ def store_website_offer(payload, user, trip, recipient, options, wording):
     return trip
 
 
-def submit_website_booking(request, payload, trip, choice, form, cfg, labels, wording):
+def submit_website_booking(request, payload, trip, choice, form, cfg, labels, wording, *, public=False):
     details = form.cleaned_data
     recipient = {'customer_name': details['driver_1_name'], 'customer_email': details['email']}
-    quote = store_website_offer(payload, request.user, trip, recipient, [choice], wording)
+    quote = store_website_offer(payload, None if public else request.user, trip, recipient, [choice], wording,
+                                booking=True)
     option = quote.options.get(vehicle_group=choice['group'], is_included=True)
     link = CustomerBookingLink.objects.filter(quote=quote, revoked=False).first()
     if not link or not (link.booking_id or link.state in CustomerBookingLink.REVIEW_STATES):
-        ensure_quote_document_blocks(quote)
-        if not prepare_offer(quote, [option]):
-            raise ValidationError(wording['booking_unavailable'])
-        link = CustomerBookingLink.objects.get(quote=quote, revoked=False)
+        if public and WebsiteQuoteSubmission.objects.filter(quote=quote, email_state='SENT').exists():
+            from .customer_booking import blocking_reason
+            if not link or blocking_reason(link, option):
+                raise ValidationError(wording['booking_unavailable'])
+        else:
+            ensure_quote_document_blocks(quote)
+            if not prepare_offer(quote, [option]):
+                raise ValidationError(wording['booking_unavailable'])
+            link = CustomerBookingLink.objects.get(quote=quote, revoked=False)
         if request.POST.get('action') == 'review':
             owner_review(link, option, cfg, labels, form)
         else:
@@ -149,7 +167,7 @@ def submit_website_booking(request, payload, trip, choice, form, cfg, labels, wo
             if delivery:
                 send_reserved(booking, delivery, cfg)
     token = request.POST['selection']
-    remember_website_return(request, quote, token, {str(choice['group'].pk)})
+    remember_website_return(request, quote, token, {str(choice['group'].pk)}, public=public)
     return redirect('quotes:customer_booking', token=secret(link), option_id=option.pk)
 
 
@@ -188,12 +206,15 @@ def send_website_offer(quote, user):
         quote = Quote.objects.select_for_update().get(pk=quote.pk)
         record_quote_email(quote, user, quote.customer.email, message.subject, html, attachments)
         WebsiteQuoteSubmission.objects.filter(pk=submission.pk).update(email_state='SENT')
+    if submission.public_at:
+        from .website_report import notify_offer
+        transaction.on_commit(lambda: notify_offer(quote), robust=True)
     return 'sent'
 
 
-def remember_website_return(request, quote, token, selected, *, sent=False):
+def remember_website_return(request, quote, token, selected, *, sent=False, public=False):
     key = str(quote.pk)
     entries = dict(request.session.get(RETURN_SESSION_KEY, {}))
     entries.pop(key, None)
-    entries[key] = {'selection': token, 'selected_options': sorted(selected), 'sent': sent}
+    entries[key] = {'selection': token, 'selected_options': sorted(selected), 'sent': sent, 'public': public}
     request.session[RETURN_SESSION_KEY] = dict(list(entries.items())[-8:])

@@ -1,0 +1,181 @@
+import re
+from unittest.mock import patch
+
+from django.core import mail
+from django.test import Client, TestCase, override_settings
+from django.urls import reverse
+
+from bookings.models import Booking
+from . import test_website_quote_pilot as pilot
+from .models import CustomerBookingLink, Quote, WebsiteQuoteSubmission
+
+
+@override_settings(WORK_MAIL_MODE='live')
+class PublicQuoteTests(TestCase):
+    add_extra = pilot.WebsiteQuotePilotTests.add_extra
+    selection = pilot.WebsiteQuotePilotTests.selection
+    booking_details = pilot.WebsiteQuotePilotTests.booking_details
+
+    def setUp(self):
+        pilot.WebsiteQuotePilotTests.setUp(self)
+        pilot.WebsiteQuotePilotTests.configure_booking(self)
+        pilot.WebsiteQuotePilotTests.configure_driver_terms(self)
+        self.client.logout()
+        self.before = Quote.objects.count()
+        self.url = reverse('quotes:website_quote')
+
+    def challenge(self, data):
+        response = self.client.post(self.url, data)
+        self.assertContains(response, 'name="verification_code"')
+        self.assertEqual(Quote.objects.count(), self.before)
+        self.assertFalse(Booking.objects.exists())
+        self.assertEqual(len(mail.outbox), 1)
+        return re.search(r'\b[0-9]{6}\b', mail.outbox[0].body)[0]
+
+    def test_guest_form_is_separate_and_no_employee_example(self):
+        self.assertEqual(self.client.get(reverse('quotes:website_quote_pilot')).status_code, 302)
+        response = self.client.get(self.url+'?example=krakow')
+        self.assertFalse(response.context['example'])
+        self.assertIn('no-store', response['Cache-Control'])
+        self.assertEqual(response['Content-Language'], 'he')
+        self.assertFalse(WebsiteQuoteSubmission.objects.exists())
+        self.assertEqual(Client(enforce_csrf_checks=True).post(self.url, self.data).status_code, 403)
+
+    def test_stolen_selection_and_bad_code_do_not_send(self):
+        data = self.selection()
+        foreign = Client().post(self.url, data)
+        self.assertFalse(foreign.context['selection_token'])
+        code = self.challenge(data)
+        self.client.post(self.url, {**data, 'verification_code': code+'1'})
+        self.client.post(self.url, {**data, 'verification_code': code, 'customer_email':'other@example.com'})
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertEqual(Quote.objects.count(), self.before)
+
+    def test_offer_once_owner_notice_and_statistics(self):
+        data = self.selection()
+        data['verification_code'] = self.challenge(data)
+        with self.captureOnCommitCallbacks(execute=True):
+            result = self.client.post(self.url, data)
+        self.assertEqual(result.status_code, 302)
+        self.assertTrue(result.url.startswith(self.url+'?sent='))
+        self.assertTrue(self.client.get(result.url).context['offer_sent'])
+        self.assertEqual(self.client.post(self.url, data).status_code, 302)
+        self.assertEqual(len(mail.outbox), 3)
+        self.assertEqual(mail.outbox[-1].to, ['owner@example.com'])
+        self.assertIsNone(WebsiteQuoteSubmission.objects.get().quote.created_by_user_id)
+        self.assertEqual(WebsiteQuoteSubmission.objects.get().owner_notice, 'SENT')
+        self.assertEqual(Client().get(result.url).context['offer_sent'], False)
+        self.assertEqual(self.report()['sent'], 1)
+
+    def test_return_to_two_emailed_options_and_book_one(self):
+        second = pilot.VehicleGroup.objects.get(pk=self.group.pk)
+        second.pk = None
+        second.group_code = 'ALT'
+        second.save()
+        self.comparison.vehicle_groups.add(second)
+        pilot.WebsiteVehicleGroup.objects.create(category=self.category, vehicle_group=second)
+        for rate in pilot.VehicleRate.objects.filter(vehicle_group=self.group):
+            rate.pk = None
+            rate.vehicle_group = second
+            rate.save()
+        data = self.selection()
+        data['selected_options'].append(str(second.pk))
+        data['verification_code'] = self.challenge(data)
+        self.assertEqual(self.client.post(self.url, data).status_code, 302)
+        quote = WebsiteQuoteSubmission.objects.get().quote
+        resume = self.client.get(self.url + f'?resume={quote.pk}')
+        order = {'action': 'send_booking', 'selection': resume.context['selection_token'],
+                 'selected_options': [str(self.group.pk)], 'email': 'renter@example.com',
+                 'phone': '972-52-0000000+', 'driver_count': 1, 'driver_1_name': 'Test Driver',
+                 'consent': 'on', 'no_flight': 'on', 'address': ''}
+        result = self.client.post(self.url, order)
+        self.assertEqual(result.status_code, 302, result.context and result.context.get('notice'))
+        self.assertEqual(quote.options.filter(is_included=True).count(), 2)
+        self.assertEqual(Quote.objects.count(), self.before + 1)
+        self.assertEqual(CustomerBookingLink.objects.get(quote=quote).booking_id, Booking.objects.get().pk)
+        self.assertEqual(self.report()['waiting'], 1)
+
+    def report(self):
+        url = reverse('quotes:website_report')
+        self.assertEqual(self.client.get(url).status_code, 302)
+        self.client.force_login(self.user)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        totals = response.context['totals']
+        self.assertEqual(totals['calculations'], 1)
+        self.assertEqual(totals['requests'], 1)
+        return totals
+
+    def test_review_only_does_not_send_supplier_order(self):
+        data = {**self.booking_details(action='review'), 'no_flight':'on'}
+        data['verification_code'] = self.challenge(data)
+        self.assertEqual(self.client.post(self.url,data).status_code, 302)
+        self.assertEqual(CustomerBookingLink.objects.get().state, 'OWNER_REVIEW')
+        self.assertFalse(Booking.objects.exists())
+        self.assertEqual(mail.outbox[-1].to, ['owner@example.com'])
+        self.assertEqual(self.report()['reviews'], 1)
+
+    def test_direct_order_is_deduplicated_and_has_no_operator_identity(self):
+        data = {**self.booking_details(), 'no_flight':'on'}
+        data['verification_code'] = self.challenge(data)
+        response = self.client.post(self.url, data)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.client.post(self.url, data).url, response.url)
+        order = Booking.objects.get()
+        self.assertIsNone(order.created_by_employee_id)
+        self.assertIsNone(order.created_by_user_id)
+        self.assertEqual(order.status, Booking.Status.WAITING_CONFIRMATION)
+        self.assertEqual(self.report()['waiting'], 1)
+
+    def test_no_price_and_honeypot(self):
+        self.assertEqual(self.client.post(self.url, {**self.data, 'contact_fax':'spam'}).status_code, 429)
+        self.client.post(self.url,{**self.data,'passengers':8})
+        self.assertFalse(WebsiteQuoteSubmission.objects.get().has_prices)
+        self.assertFalse(mail.outbox)
+
+    def test_rate_limit_is_shared(self):
+        from .website_access import allow
+        self.assertTrue(allow('test', 'recipient', 1, 60))
+        self.assertFalse(allow('test', 'recipient', 1, 60))
+        self.assertTrue(allow('test', 'other', 1, 60))
+
+    def test_verification_mail_failure_is_visible(self):
+        with patch('quotes.website_access.send_mail', side_effect=OSError):
+            response = self.client.post(self.url, self.selection())
+        self.assertTrue(response.context['verification']['error'])
+        self.assertEqual(Quote.objects.count(), self.before)
+
+    def test_guest_quote_link_opens_in_another_browser_and_keeps_guest_origin(self):
+        data = self.selection()
+        data['verification_code'] = self.challenge(data)
+        self.client.post(self.url, data)
+        link = CustomerBookingLink.objects.get()
+        url = reverse('quotes:customer_booking', args=[pilot.secret(link), link.quote.options.get().pk])
+        first = Client().get(url)
+        self.assertEqual(first.status_code, 200)
+        self.assertNotContains(first, '/website-quote/pilot/')
+        self.assertNotEqual(first.context['status'], 'blocked')
+
+    def test_invalid_driver_never_sends_a_code_or_saves_order(self):
+        data = {**self.booking_details(), 'driver_2_name':'שם בעברית', 'no_flight':'on'}
+        response = self.client.post(self.url, data)
+        self.assertIn('driver_2_name', response.context['booking_form'].errors)
+        self.assertFalse(mail.outbox)
+        self.assertFalse(Booking.objects.exists())
+
+    def test_code_attempt_limit_blocks_even_correct_code(self):
+        data = self.selection()
+        code = self.challenge(data)
+        for _ in range(5):
+            self.client.post(self.url, {**data,'verification_code':'wrong'})
+        response = self.client.post(self.url, {**data,'verification_code':code})
+        self.assertTrue(response.context['verification']['error'])
+        self.assertEqual(Quote.objects.count(), self.before)
+
+    def test_staff_pilot_excluded_from_public_report(self):
+        self.client.force_login(self.user)
+        self.url = reverse('quotes:website_quote_pilot')
+        self.assertEqual(self.client.post(self.url,self.selection()).status_code,302)
+        response = self.client.get(reverse('quotes:website_report'))
+        self.assertEqual(response.context['totals']['calculations'],0)
+        self.assertEqual(response.context['totals']['sent'],0)

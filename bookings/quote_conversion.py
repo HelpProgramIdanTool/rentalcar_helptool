@@ -474,7 +474,7 @@ def preview_draft(option, data, result, snapshot):
 def create_draft(option, data, result, snapshot, user, *, existing=None):
     """Called only inside the locked review transaction, after signed confirmation."""
     values = _draft_values(option, data, result, snapshot)
-    actor = Employee.objects.filter(login_user=user).first()
+    actor = Employee.objects.filter(login_user=user).first() if user else None
     if existing is None:
         booking = Booking(source_quote=option.quote if option.quote.pk else None,
                           created_by_employee=actor, created_by_user=user, **values)
@@ -499,7 +499,7 @@ def create_draft(option, data, result, snapshot, user, *, existing=None):
     booking.log_history(BookingHistoryEvent.EventType.DETAILS_CHANGED,
                         ("Updated existing booking; current price confirmed" if existing else
                          f"Created from {option.quote.quote_number}; current price confirmed"),
-                        changes={**snapshot, "operator_user_id": user.pk}, created_by=actor)
+                        changes={**snapshot, "operator_user_id": user.pk if user else None}, created_by=actor)
     return booking
 
 

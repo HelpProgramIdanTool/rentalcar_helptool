@@ -101,9 +101,24 @@ document.addEventListener('input', event => {
   }
 });
 
+// Enter in the code box must never activate the first (back or resend) button.
+document.querySelector('.email-check input')?.addEventListener('keydown', event => {
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  const action = event.target.closest('.email-check').dataset.action;
+  const button = [...event.target.form.querySelectorAll('button[name=action]')].find(el => el.value === action);
+  if (button) button.click();
+});
+
 // A response normally jumps to #results, often far from the invalid field.
 window.addEventListener('pageshow', event => {
   if (event.persisted) return;
+  const check = document.querySelector('.email-check');
+  if (check) {
+    (check.querySelector('input') || check).focus({preventScroll: true});
+    check.scrollIntoView({block: 'center'});
+    return;
+  }
   const first = [...document.querySelectorAll('.errorlist, .notice')].find(item => item.getClientRects().length);
   if (!first) return;
   first.tabIndex = -1;
