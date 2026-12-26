@@ -16,12 +16,6 @@ if (quoteSelection) {
   syncPaths();
 }
 
-function calendarDate(value) {
-  const date = value.trim().match(/^(\d{1,2})([./-])(\d{1,2})\2(\d{2}|\d{4})$/);
-  if (!date) return '';
-  const [, day, , month, year] = date;
-  return [year.length === 2 ? '20' + year : year, month.padStart(2, '0'), day.padStart(2, '0')].join('-');
-}
 
 if (rentalForm) {
   const pickupCity = rentalForm.elements.pickup_city;
@@ -31,26 +25,88 @@ if (rentalForm) {
   pickupCity.addEventListener('change', syncPayment);
   syncPayment();
 
-  const returnCalendar = rentalForm.querySelector('[data-rental-calendar="return_date"]');
-  const today = returnCalendar.min;
-  for (const calendar of rentalForm.querySelectorAll('[data-rental-calendar]')) {
-    const text = rentalForm.elements[calendar.dataset.rentalCalendar];
-    const syncCalendar = () => {
-      calendar.value = calendarDate(text.value);
-      if (text.name === 'pickup_date') returnCalendar.min = calendar.value || today;
-    };
-    calendar.hidden = false;
-    text.addEventListener('input', syncCalendar);
-    text.addEventListener('blur', () => {
-      syncCalendar();
-      if (calendar.value) text.value = calendar.value.split('-').reverse().join('.');
-    });
-    calendar.addEventListener('change', () => {
-      text.value = calendar.value.split('-').reverse().join('.');
-      text.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    syncCalendar();
+  const dialog = document.querySelector('#rental-calendar');
+  const pickup = rentalForm.elements.pickup_date;
+  const dropoff = rentalForm.elements.return_date;
+  const days = dialog.querySelector('.calendar-days');
+  const [previous, next] = dialog.querySelectorAll('.calendar-month button');
+  const locale = document.documentElement.lang === 'he' ? 'he-IL' : 'en-GB';
+  const firstDay = locale === 'he-IL' ? 0 : 1;
+  const monthLabel = new Intl.DateTimeFormat(locale, {month: 'long', year: 'numeric'});
+  const dayLabel = new Intl.DateTimeFormat(locale, {dateStyle: 'full'});
+  const weekday = new Intl.DateTimeFormat(locale, {weekday: 'short'});
+  // Local calendar dates only. Avoid timezone shifts when comparing rental days.
+  const pad = number => String(number).padStart(2, '0');
+  const iso = date => [date.getFullYear(), pad(date.getMonth()+1), pad(date.getDate())].join('-');
+  const selected = field => field.value.split('.').reverse().join('-');
+  let active, minimum, month;
+  for (let i = 0; i < 7; i++) {
+    const label = document.createElement('span');
+    label.textContent = weekday.format(new Date(2023, 0, 1 + firstDay + i));
+    dialog.querySelector('.calendar-week').append(label);
   }
+
+  function setDate(field, value) {
+    field.value = value.split('-').reverse().join('.');
+    for (const type of ['input', 'change']) field.dispatchEvent(new Event(type, {bubbles: true}));
+  }
+
+  function renderMonth() {
+    days.replaceChildren();
+    dialog.querySelector('.calendar-month strong').textContent = monthLabel.format(month);
+    previous.disabled = iso(month) <= minimum;
+    const offset = (month.getDay() - firstDay + 7) % 7;
+    const date = new Date(month);
+    while (date.getMonth() === month.getMonth()) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = date.getDate();
+      button.dataset.date = iso(date);
+      button.disabled = button.dataset.date < minimum;
+      button.setAttribute('aria-label', dayLabel.format(date));
+      button.setAttribute('aria-pressed', button.dataset.date === selected(active));
+      if (button.dataset.date === dialog.dataset.today) button.setAttribute('aria-current', 'date');
+      if (date.getDate() === 1) button.style.gridColumnStart = offset + 1;
+      days.append(button);
+      date.setDate(date.getDate() + 1);
+    }
+  }
+
+  function openCalendar(field) {
+    active = field;
+    minimum = dialog.dataset.today;
+    if (field === dropoff && selected(pickup) > minimum) minimum = selected(pickup);
+    const start = selected(field) >= minimum ? selected(field) : minimum;
+    month = new Date(start.slice(0, 7) + '-01T12:00');
+    if (Number.isNaN(month.getTime())) month = new Date(dialog.dataset.today.slice(0, 7) + '-01T12:00');
+    dialog.querySelector('#calendar-title').textContent = field.labels[0].textContent;
+    renderMonth();
+    dialog.showModal();
+    (days.querySelector('[aria-pressed="true"]:enabled') || days.querySelector(':enabled')).focus();
+  }
+
+  for (const field of [pickup, dropoff]) {
+    field.addEventListener('click', () => openCalendar(field));
+    field.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        openCalendar(field);
+      }
+    });
+  }
+  dialog.querySelector('header button').onclick = () => dialog.close();
+  previous.onclick = () => { month.setMonth(month.getMonth() - 1); renderMonth(); };
+  next.onclick = () => { month.setMonth(month.getMonth() + 1); renderMonth(); };
+  days.addEventListener('click', event => {
+    const value = event.target.dataset.date;
+    if (!value || value < minimum) return;
+    setDate(active, value);
+    dialog.close();
+    if (active === pickup && dropoff.value && selected(dropoff) < value) {
+      setDate(dropoff, '');
+      openCalendar(dropoff);
+    }
+  });
 }
 const editor = document.querySelector('#driver-editor');
 if (editor) {

@@ -192,7 +192,12 @@ class WebsiteQuotePilotTests(TestCase):
                 form = response.context['form']
                 self.assertEqual(dict(form.fields['pickup_city'].choices)['Warszawa'], 'Warsaw')
                 self.assertNotContains(response, 'Варшава')
-                self.assertContains(response, 'placeholder="DD.MM.YYYY"', count=2)
+                self.assertContains(response, 'aria-controls="rental-calendar"', count=2)
+                self.assertContains(response, 'id="rental-calendar"', count=1)
+                self.assertNotContains(response, 'type="date"')
+                for side in ('pickup', 'return'):
+                    self.assertIn('readonly', str(form[side + '_date']))
+                    self.assertIn('inputmode="none"', str(form[side + '_date']))
                 self.assertEqual(len(form.fields['return_time'].choices), 49)
                 self.assertContains(response, '<option value="23:30">23:30</option>', count=2)
         response = self.client.post(self.url, {**self.data, 'pickup_time': '08:15'})

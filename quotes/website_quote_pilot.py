@@ -130,7 +130,9 @@ class WebsiteQuotePilotForm(forms.Form):
             self.fields[f'{side}_date'] = forms.DateField(
                 input_formats=['%d.%m.%Y', '%d-%m-%Y'],
                 widget=forms.DateInput(format='%d.%m.%Y', attrs={
-                    'dir': 'ltr', 'placeholder': 'DD.MM.YYYY', 'autocomplete': 'off', 'data-rental-date': side,
+                    'dir': 'ltr', 'placeholder': wording['calendar'], 'autocomplete': 'off', 'data-rental-date': side,
+                    'readonly': True, 'inputmode': 'none', 'role': 'button', 'aria-haspopup': 'dialog',
+                    'aria-controls': 'rental-calendar',
                 }),
             )
             self.fields[f'{side}_time'] = forms.TypedChoiceField(

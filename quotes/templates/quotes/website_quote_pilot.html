@@ -109,6 +109,16 @@
         <button class="primary" type="submit">{{ copy.show_prices }} <span aria-hidden="true">{% if lang == 'he' %}&#8592;{% else %}&#8594;{% endif %}</span></button>
       </div>
     </form>
+    <dialog id="rental-calendar" data-today="{{ today }}" aria-labelledby="calendar-title">
+      <header><strong id="calendar-title"></strong><button type="button" aria-label="{{ copy.calendar_close }}">×</button></header>
+      <div class="calendar-month">
+        <button type="button" aria-label="{{ copy.calendar_previous }}">{% if lang == 'he' %}→{% else %}←{% endif %}</button>
+        <strong aria-live="polite"></strong>
+        <button type="button" aria-label="{{ copy.calendar_next }}">{% if lang == 'he' %}←{% else %}→{% endif %}</button>
+      </div>
+      <div class="calendar-week"></div>
+      <div class="calendar-days"></div>
+    </dialog>
     {% endif %}
 
     {% if offer_sent %}
