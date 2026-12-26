@@ -287,6 +287,16 @@ class PublicQuoteTests(TestCase):
         self.assertTrue(response.context['verification']['error'])
         self.assertEqual(Quote.objects.count(), self.before)
 
+    def test_report_explains_each_metric_and_period(self):
+        self.client.force_login(self.user)
+        for days in ('7', '30', '90', 'all'):
+            response = self.client.get(reverse('quotes:website_report'), {'days': days})
+            self.assertContains(response, 'class="report-help report-metric"', count=7)
+            self.assertContains(response, 'по дате расчёта')
+            self.assertContains(response, 'это одно обращение')
+            self.assertContains(response, 'сейчас ждут подтверждения')
+            self.assertContains(response, '<span aria-hidden="true">?</span>', count=8)
+
     def test_staff_pilot_excluded_from_public_report(self):
         self.client.force_login(self.user)
         self.url = reverse('quotes:website_quote_pilot')

@@ -20,6 +20,60 @@
   color: var(--statistics-accent);
 }
 
+.report-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  align-items: start;
+  gap: .75rem;
+}
+.report-metric {
+  background: white;
+  border: 1px solid var(--statistics-border);
+  border-radius: .75rem;
+}
+.report-help > summary {
+  display: grid;
+  grid-template-columns: minmax(0, auto) 2rem;
+  justify-content: start;
+  align-items: center;
+  gap: .25rem .65rem;
+  cursor: pointer;
+  list-style: none;
+  border-radius: .75rem;
+  overflow-wrap: anywhere;
+}
+.report-help > summary::-webkit-details-marker { display: none; }
+.report-metric > summary {
+  grid-template-columns: minmax(0, 1fr) 2rem;
+  padding: .85rem 1rem;
+  font-weight: 600;
+}
+.report-help summary [aria-hidden] {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: #edf4ff;
+  color: var(--statistics-accent);
+  font: bold 1.125rem/1 Arial, sans-serif;
+}
+.report-help:is([open], :hover, :focus-within) summary [aria-hidden] {
+  background: var(--statistics-accent);
+  color: white;
+}
+.report-metric strong {
+  grid-column: 1 / -1;
+  color: var(--statistics-accent);
+  font-size: 1.75rem;
+}
+.report-help > p {
+  padding: .85rem 1rem;
+  background: #f1f6ff;
+  border-radius: .65rem;
+  line-height: 1.55;
+}
+
 .statistics-page :focus-visible {
   outline: 2px solid var(--statistics-accent);
   outline-offset: 3px;
