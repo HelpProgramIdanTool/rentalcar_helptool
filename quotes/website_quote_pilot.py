@@ -1,6 +1,7 @@
 """Separate employee and customer entry points to the same pricing flow."""
 
 import json
+import re
 import unicodedata
 from uuid import uuid4
 from datetime import time
@@ -90,10 +91,16 @@ class WebsiteQuotePilotForm(forms.Form):
             data = data.copy()
             for name in ('pickup_date', 'return_date'):
                 value = data.get(name, '')
-                if isinstance(value, str) and len(value) == 10 and value[4] == '-' and value[7] == '-':
+                if not isinstance(value, str):
+                    continue
+                value = value.strip()
+                if re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', value):
                     data[name] = '.'.join(reversed(value.split('-')))
-                elif isinstance(value, str) and len(value) == 10 and value[2] == value[5] == '-':
-                    data[name] = value.replace('-', '.')
+                elif match := re.fullmatch(r'([0-9]{1,2})([./-])([0-9]{1,2})\2([0-9]{2}|[0-9]{4})', value):
+                    day, _, month, year = match.groups()
+                    if len(year) == 2:
+                        year = '20' + year
+                    data[name] = f'{day.zfill(2)}.{month.zfill(2)}.{year}'
             selected = data.getlist('categories') if hasattr(data, 'getlist') else data.get('categories', [])
             if 'premium-suv' in selected:
                 updated = [code for code in selected if code != 'premium-suv'] + list(PREMIUM_SUV_SIZES)
@@ -137,6 +144,8 @@ class WebsiteQuotePilotForm(forms.Form):
         for name, field in self.fields.items():
             field.label = wording['fields'][name]
             field.error_messages.update(wording['errors'])
+            if isinstance(field, forms.DateField):
+                field.error_messages['invalid'] = wording['invalid_date']
             if name in wording['hints']:
                 field.help_text = wording['hints'][name]
                 field.widget.attrs['aria-describedby'] = f'hint-{name}'

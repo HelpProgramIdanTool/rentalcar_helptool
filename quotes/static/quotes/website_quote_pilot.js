@@ -17,8 +17,10 @@ if (quoteSelection) {
 }
 
 function calendarDate(value) {
-  const date = value.match(/^(\d{2})[.-](\d{2})[.-](\d{4})$/);
-  return date ? `${date[3]}-${date[2]}-${date[1]}` : '';
+  const date = value.trim().match(/^(\d{1,2})([./-])(\d{1,2})\2(\d{2}|\d{4})$/);
+  if (!date) return '';
+  const [, day, , month, year] = date;
+  return [year.length === 2 ? '20' + year : year, month.padStart(2, '0'), day.padStart(2, '0')].join('-');
 }
 
 if (rentalForm) {
@@ -39,6 +41,10 @@ if (rentalForm) {
     };
     calendar.hidden = false;
     text.addEventListener('input', syncCalendar);
+    text.addEventListener('blur', () => {
+      syncCalendar();
+      if (calendar.value) text.value = calendar.value.split('-').reverse().join('.');
+    });
     calendar.addEventListener('change', () => {
       text.value = calendar.value.split('-').reverse().join('.');
       text.dispatchEvent(new Event('input', { bubbles: true }));

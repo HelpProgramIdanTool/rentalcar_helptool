@@ -165,6 +165,25 @@ class WebsiteQuotePilotTests(TestCase):
                 for key in ('vehicles_intro', 'vehicle_images_notice', 'vehicle_models_notice', 'vehicle_group_notice'):
                     self.assertIn(escape(response.context['copy'][key]), before_choices)
 
+    def test_same_day_short_year_and_slashes_in_public_form(self):
+        self.client.logout()
+        url = reverse('quotes:website_quote')
+        data = {**self.data, 'pickup_date': '29/12/2026', 'pickup_time': '09:00',
+                'return_date': '29/12/26', 'return_time': '21:00',
+                'pickup_service': 'ADDRESS', 'return_service': 'ADDRESS'}
+        for lang in ('he', 'en'):
+            response = self.client.post(url + '?lang=' + lang, data)
+            form = response.context['form']
+            self.assertTrue(form.is_valid(), form.errors)
+            for side in ('pickup', 'return'):
+                self.assertEqual(form[side + '_date'].value(), '29.12.2026')
+            self.assertEqual(response.context['days'], 1)
+            bad = self.client.post(url + '?lang=' + lang, {**data, 'return_date': '31/02/27'})
+            self.assertContains(bad, bad.context['copy']['invalid_date'])
+        for hour in ('09:00', '08:30'):
+            response = self.client.post(url, {**data, 'return_time': hour})
+            self.assertIn('return_date', response.context['form'].errors)
+
     def test_calendar_and_half_hour_choices_keep_the_existing_city_keys(self):
         OfferCity.objects.update_or_create(name='Warszawa', defaults={'label': 'Варшава', 'country': 'Poland'})
         for language in ('he', 'en'):
